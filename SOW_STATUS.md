@@ -32,6 +32,7 @@
 | 107 | Card CRUD Validation | Planned | Create/delete/duplicate payloads unimplemented |
 | 108 | Developer Diagnostics Hardening | Planned | Dev-mode toggles payloads to execute |
 | 109 | System Recovery & Notifications | Planned | Error recovery + notification payloads pending |
+| 110 | Pinning Behaviour Validation | Planned | Need payload automation for pin toggle/drag/unpin |
 
 ## References
 - `wintestlab_v7/SOW_ISSUES_IDENTIFIED.md`

@@ -1,9 +1,13 @@
 # Codex Optimisation Task Plan
 
 ## Active Tasks
-1. `sow-101-helper-cli-implementation.md` – Finish the helper CLI upgrades (viewport/device flags, validation mode, assertion-aware exits).
-2. `sow-102-forensic-assertion-persistence.md` – Persist assertion/evaluate summaries into forensic artefacts (e.g., `assertions.json`).
-3. `sow-103-network-duration-safety.md` – Normalise network snapshots and harden `ASSERT_NETWORK` duration handling.
+1. `sow-104-timeline-validation.md` – Build & run the timeline payload suite (zoom, drag, markers, keyboard, layout).
+2. `sow-105-chaos-resilience.md` – Automate chaos toggles and injection resilience checks.
+3. `sow-106-link-integrity.md` – Complete link lifecycle payloads (create/remove/path/collision/order) with assertions.
+4. `sow-107-card-crud-validation.md` – Implement create/delete/duplicate payloads and verify persistence.
+5. `sow-108-developer-diagnostics.md` – Exercise developer-mode diagnostics, anchor strict mode, and mutation telemetry.
+6. `sow-109-system-recovery.md` – Validate error recovery utilities, notifications, storyboard ↔ timeline sync.
+7. `sow-110-pin-behaviour.md` – Cover pin toggle, pinned drag repositioning, and unpin reset flows.
 
 ## Recently Completed (verify before closing out)
 - `sow-097-network-buffer-integration.md`
@@ -24,6 +28,9 @@
 - `sow-090-node-type-consistency-audit.md`
 - `sow-091-tech-tree-modularization-plan.md`
 - `sow-097-legacy-artifact-retirement.md` *(revisit after automation gaps close.)*
+- `sow-101-helper-cli-implementation.md`
+- `sow-102-forensic-assertion-persistence.md`
+- `sow-103-network-duration-safety.md`
 - `sow-104-timeline-validation.md`
 - `sow-105-chaos-resilience.md`
 - `sow-106-link-integrity.md`
