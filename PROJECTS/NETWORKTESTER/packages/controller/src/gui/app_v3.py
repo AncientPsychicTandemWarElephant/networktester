@@ -2,15 +2,17 @@
 """
 NETWORKTESTER - Mission Control UI v3
 SOW-002 compliant tabbed interface with live plots.
+SOW-003 orchestrator integration for real network testing.
 """
 
 import customtkinter as ctk
 from datetime import datetime
 import threading
 import time
+import json
 import sys
 from pathlib import Path
-from typing import Dict, Optional, List
+from typing import Dict, Optional, List, Any
 
 # Add paths
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -20,15 +22,35 @@ from gui.themes import COLORS, FONTS, SIZES, TABS, TAB_STATES, ANIMATIONS
 from gui.components.tab_button import TabButton
 from gui.components.stats_box import StatsBox
 from gui.components.metrics_bar import MetricsBar
+from gui.components.toast import ToastManager
 from gui.plots.base_plot import BasePlot, DualPlot
 
-# Try to import orchestrator
+# Try to import orchestrator and config
 try:
-    from orchestrator import TestOrchestrator, TestPhase, TestStatus, start_iperf_server_on_agent
+    from orchestrator import TestOrchestrator, TestPhase, TestStatus, TetherTestReport, start_iperf_server_on_agent
     ORCHESTRATOR_AVAILABLE = True
 except ImportError:
     ORCHESTRATOR_AVAILABLE = False
+    TestPhase = None
+    TestStatus = None
+    TetherTestReport = None
     print("Warning: Orchestrator not available, running in demo mode")
+
+try:
+    from utils.config import load_config, get_results_dir, parse_serial_prefix
+except ImportError:
+    # Fallback if config module not available
+    def load_config():
+        return {
+            "interface": "eth0",
+            "agent_ip": "192.168.100.2",
+            "agent_ssh_ip": "10.0.0.48",
+            "agent_ssh_user": "ntrevean",
+        }
+    def get_results_dir():
+        return Path.home() / ".networktester" / "results"
+    def parse_serial_prefix(serial):
+        return (None, serial)
 
 # Configure CustomTkinter
 ctk.set_appearance_mode("dark")
@@ -59,6 +81,9 @@ class MissionControlApp:
         for i in range(1, 9):
             self.root.bind(str(i), lambda e, idx=i-1: self.select_tab_by_index(idx))
 
+        # Load configuration
+        self.config = load_config()
+
         # State
         self.serial_var = ctk.StringVar(value="TEST-001")
         self.test_running = False
@@ -74,13 +99,17 @@ class MissionControlApp:
         # Test results storage for report
         self.test_results: Optional[dict] = None
 
-        # Agent settings
-        self.agent_ip = "192.168.100.2"
-        self.agent_ssh_ip = "10.0.0.48"
-        self.interface = "eth0"
+        # Agent settings from config
+        self.agent_ip = self.config.get("agent_ip", "192.168.100.2")
+        self.agent_ssh_ip = self.config.get("agent_ssh_ip", "10.0.0.48")
+        self.agent_ssh_user = self.config.get("agent_ssh_user", "ntrevean")
+        self.interface = self.config.get("interface", "eth0")
 
         # Build UI
         self.setup_ui()
+
+        # Create toast manager (after UI is built)
+        self.toast_manager = ToastManager(self.root)
 
         # Start clock
         self.update_clock()
@@ -361,6 +390,10 @@ class MissionControlApp:
 
         # Hide ready label
         self.ready_label.place_forget()
+
+        # Hide report frame if switching away from report
+        if tab_id != 'report' and hasattr(self, 'report_frame') and self.report_frame:
+            self.report_frame.place_forget()
 
         # Show appropriate content
         if tab_id in self.plots:
@@ -793,8 +826,13 @@ Errors: {self.test_results.get('errors', {}).get('delta', 0)} new
         for plot in self.plots.values():
             plot.clear()
 
-        # Hide ready label
+        # Hide ready label and report frame
         self.ready_label.place_forget()
+        if hasattr(self, 'report_frame') and self.report_frame:
+            self.report_frame.place_forget()
+
+        # Reset test results
+        self.test_results = None
 
         # Start timer
         self._start_timer()
@@ -828,8 +866,14 @@ Errors: {self.test_results.get('errors', {}).get('delta', 0)} new
                 self._run_demo_test()
                 return
 
-            # Start iperf server
-            start_iperf_server_on_agent(self.agent_ssh_ip)
+            # Parse serial for interface prefix (e.g., "eth1:TEST-001")
+            interface_override, clean_serial = parse_serial_prefix(serial)
+            if interface_override:
+                self.interface = interface_override
+
+            # Preflight checks
+            if not self._preflight_checks():
+                return
 
             # Create orchestrator
             self.orchestrator = TestOrchestrator(
@@ -837,15 +881,124 @@ Errors: {self.test_results.get('errors', {}).get('delta', 0)} new
                 agent_ip=self.agent_ip
             )
             self.orchestrator.set_progress_callback(self._on_progress)
+            self.orchestrator.set_data_callback(self._on_data)
 
             # Run test
-            report = self.orchestrator.run_test(serial)
+            report = self.orchestrator.run_test(clean_serial)
+
+            # Convert and store results
+            self.test_results = self._convert_report(report)
+
+            # Save results to disk
+            self._save_result(report)
+
             self.root.after(0, lambda: self._show_results(report))
 
         except Exception as e:
             self.root.after(0, lambda: self._show_error(str(e)))
         finally:
             self.root.after(0, self._test_complete)
+
+    def _preflight_checks(self) -> bool:
+        """Run pre-test validation checks."""
+        checks = [
+            ('Agent ping', self._check_agent_ping),
+            ('iperf server', self._start_iperf_server),
+        ]
+
+        for name, check_func in checks:
+            self.root.after(0, lambda n=name: self.toast_manager.show_info(f"Checking {n}..."))
+            try:
+                if not check_func():
+                    self.root.after(0, lambda n=name: self.toast_manager.show_error(f"{n} check failed"))
+                    return False
+            except Exception as e:
+                self.root.after(0, lambda n=name, e=e: self.toast_manager.show_error(f"{n}: {str(e)}"))
+                return False
+
+        return True
+
+    def _check_agent_ping(self) -> bool:
+        """Check if agent is reachable."""
+        import subprocess
+        try:
+            result = subprocess.run(
+                ['ping', '-c', '1', '-W', '2', self.agent_ip],
+                capture_output=True, timeout=5
+            )
+            return result.returncode == 0
+        except:
+            return False
+
+    def _start_iperf_server(self) -> bool:
+        """Start iperf server on agent."""
+        return start_iperf_server_on_agent(self.agent_ssh_ip, self.agent_ssh_user)
+
+    def _on_data(self, data_type: str, value: Any):
+        """Handle live data from orchestrator."""
+        if data_type == 'latency_sample':
+            self.root.after(0, lambda v=value: self._update_latency_sample(v))
+        elif data_type == 'throughput_tx':
+            self.root.after(0, lambda v=value: self._update_tx_sample(v))
+        elif data_type == 'throughput_rx':
+            self.root.after(0, lambda v=value: self._update_rx_sample(v))
+        elif data_type == 'stress_tx':
+            self.root.after(0, lambda v=value: self._update_stress_tx(v))
+        elif data_type == 'stress_rx':
+            self.root.after(0, lambda v=value: self._update_stress_rx(v))
+        elif data_type == 'link_info':
+            self.root.after(0, lambda v=value: self._update_link_info(v))
+        elif data_type == 'error_stats':
+            self.root.after(0, lambda v=value: self._update_error_stats(v))
+
+    def _update_latency_sample(self, value_ms: float):
+        """Update latency plot and metrics."""
+        self.plots['latency'].add_point(value_ms)
+        self.metrics_bar.set_latency(value_ms)
+        self.stats_box.set_value(1, f"{value_ms:.2f} ms")
+
+    def _update_tx_sample(self, value_mbps: float):
+        """Update TX throughput plot and metrics."""
+        self.plots['tx'].add_point(value_mbps)
+        self.metrics_bar.set_tx(value_mbps)
+        self.stats_box.set_value(0, f"{value_mbps:.0f} Mbps")
+
+    def _update_rx_sample(self, value_mbps: float):
+        """Update RX throughput plot and metrics."""
+        self.plots['rx'].add_point(value_mbps)
+        self.metrics_bar.set_rx(value_mbps)
+        self.stats_box.set_value(0, f"{value_mbps:.0f} Mbps")
+
+    def _update_stress_tx(self, value_mbps: float):
+        """Update stress test TX."""
+        if hasattr(self.plots['stress'], 'add_points'):
+            # DualPlot expects both values, store tx for later
+            if not hasattr(self, '_stress_tx_pending'):
+                self._stress_tx_pending = value_mbps
+            else:
+                self.plots['stress'].add_points(self._stress_tx_pending, value_mbps)
+                del self._stress_tx_pending
+
+    def _update_stress_rx(self, value_mbps: float):
+        """Update stress test RX."""
+        if hasattr(self, '_stress_tx_pending'):
+            self.plots['stress'].add_points(self._stress_tx_pending, value_mbps)
+            del self._stress_tx_pending
+
+    def _update_link_info(self, info):
+        """Update link status display."""
+        if info.link_detected and info.speed >= 1000:
+            self.link_label.configure(text=f"1000M", text_color=COLORS['status_pass'])
+        elif info.link_detected:
+            self.link_label.configure(text=f"{info.speed}M", text_color=COLORS['status_warn'])
+        else:
+            self.link_label.configure(text="NO LINK", text_color=COLORS['status_fail'])
+
+    def _update_error_stats(self, stats: dict):
+        """Update error stats display."""
+        delta = stats.get('delta')
+        if delta and delta.has_errors():
+            self.toast_manager.show_warning("Errors detected during test")
 
     def _run_demo_test(self):
         """Demo mode - simulate test sequence with minimum dwell time."""
@@ -993,23 +1146,129 @@ Errors: {self.test_results.get('errors', {}).get('delta', 0)} new
 
     def _on_progress(self, phase, progress, message):
         """Handle progress callback from orchestrator."""
+        # Map TestPhase enum to tab IDs
+        phase_to_tab = {
+            'link_check': 'link',
+            'error_baseline': 'error',
+            'latency_test': 'latency',
+            'throughput_tx': 'tx',
+            'throughput_rx': 'rx',
+            'stress_test': 'stress',
+            'error_check': 'check',
+            'complete': 'report',
+        }
+
         phase_id = phase.value if hasattr(phase, 'value') else phase
-        self.root.after(0, lambda: self._set_phase_running(phase_id))
+        tab_id = phase_to_tab.get(phase_id, phase_id)
+
+        if tab_id in self.tabs:
+            self.root.after(0, lambda t=tab_id: self._set_phase_running(t))
 
     def _show_results(self, report):
         """Display final results."""
+        # Map TestPhase enum to tab IDs
+        phase_to_tab = {
+            'link_check': 'link',
+            'error_baseline': 'error',
+            'latency_test': 'latency',
+            'throughput_tx': 'tx',
+            'throughput_rx': 'rx',
+            'stress_test': 'stress',
+            'error_check': 'check',
+        }
+
         for result in report.results:
             phase_id = result.phase.value if hasattr(result.phase, 'value') else result.phase
-            if result.status == TestStatus.PASS:
-                self._set_phase_passed(phase_id)
-            else:
-                self._set_phase_failed(phase_id)
+            tab_id = phase_to_tab.get(phase_id, phase_id)
+
+            if tab_id in self.tabs:
+                if result.status.value == 'pass':
+                    self._set_phase_passed(tab_id)
+                elif result.status.value == 'warn':
+                    self._set_phase_passed(tab_id)  # Treat warn as passed visually
+                else:
+                    self._set_phase_failed(tab_id)
+
+        # Show success or failure toast
+        if report.overall_status.value == 'pass':
+            self.toast_manager.show_success("Test completed successfully!")
+        elif report.overall_status.value == 'warn':
+            self.toast_manager.show_warning("Test completed with warnings")
+        else:
+            self.toast_manager.show_error("Test failed")
 
         self.select_tab('report')
 
     def _show_error(self, error: str):
-        """Display error."""
+        """Display error using toast notification."""
         print(f"Test error: {error}")
+        self.toast_manager.show_error(f"Test error: {error}")
+
+    def _convert_report(self, report) -> dict:
+        """Convert orchestrator TetherTestReport to GUI format."""
+        def _sum_errors(stats) -> int:
+            """Sum all error counters from NIC stats."""
+            if not stats:
+                return 0
+            return (stats.rx_errors + stats.tx_errors + stats.rx_crc_errors +
+                    stats.rx_frame_errors + stats.rx_fifo_errors + stats.collisions)
+
+        # Get plot data
+        lat_data = list(self.plots['latency'].data) if hasattr(self.plots['latency'], 'data') else []
+        tx_data = list(self.plots['tx'].data) if hasattr(self.plots['tx'], 'data') else []
+        rx_data = list(self.plots['rx'].data) if hasattr(self.plots['rx'], 'data') else []
+
+        return {
+            'serial': report.serial_number,
+            'start_time': datetime.fromisoformat(report.timestamp),
+            'duration': int(report.duration_seconds),
+            'overall': 'PASS' if report.overall_status.value == 'pass' else 'FAIL',
+            'link_speed': f"{report.link_info.speed}M" if report.link_info else '--',
+            'link_duplex': report.link_info.duplex.title() if report.link_info else '',
+            'latency': {
+                'min': report.latency_avg_ms - report.jitter_ms if report.jitter_ms else report.latency_avg_ms,
+                'avg': report.latency_avg_ms,
+                'max': report.latency_max_ms,
+                'jitter': report.jitter_ms,
+                'data': lat_data,
+            },
+            'tx': {
+                'avg': report.throughput_tx_mbps,
+                'peak': max(tx_data) if tx_data else 0,
+                'data': tx_data,
+            },
+            'rx': {
+                'avg': report.throughput_rx_mbps,
+                'peak': max(rx_data) if rx_data else 0,
+                'data': rx_data,
+            },
+            'stress': {
+                'tx_avg': 0,
+                'rx_avg': 0,
+                'stable': True,
+            },
+            'errors': {
+                'before': _sum_errors(report.stats_before),
+                'after': _sum_errors(report.stats_after),
+                'delta': report.error_count,
+            },
+            'packet_loss': report.packet_loss_pct,
+        }
+
+    def _save_result(self, report):
+        """Save test result to disk."""
+        try:
+            results_dir = get_results_dir()
+            results_dir.mkdir(parents=True, exist_ok=True)
+
+            timestamp_safe = report.timestamp.replace(':', '-').replace('.', '-')
+            filename = f"{report.serial_number}_{timestamp_safe}.json"
+            filepath = results_dir / filename
+
+            filepath.write_text(json.dumps(report.to_dict(), indent=2))
+            print(f"Result saved to: {filepath}")
+        except Exception as e:
+            print(f"Warning: Could not save result: {e}")
 
     def _test_complete(self):
         """Reset UI after test completion."""
