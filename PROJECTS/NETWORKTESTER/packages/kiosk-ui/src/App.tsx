@@ -28,6 +28,7 @@ const LoadTest = lazy(() => import('./pages/LoadTest'));
 const InterferenceTest = lazy(() => import('./pages/InterferenceTest'));
 const Settings = lazy(() => import('./pages/Settings'));
 const TestResults = lazy(() => import('./pages/TestResults'));
+const ProductionTestResults = lazy(() => import('./pages/ProductionTestResults'));
 
 function PageLoader() {
   return (
@@ -56,6 +57,7 @@ function AppContent() {
           <Route path="/interference-test" element={<InterferenceTest />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/results" element={<TestResults />} />
+          <Route path="/production-results" element={<ProductionTestResults />} />
         </Routes>
       </Suspense>
 
