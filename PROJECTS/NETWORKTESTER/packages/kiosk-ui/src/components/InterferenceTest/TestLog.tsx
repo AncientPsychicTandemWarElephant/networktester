@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import type { TestEvent } from './types';
 
 export interface TestLogProps {
@@ -35,7 +35,22 @@ function formatEventMessage(event: TestEvent): { text: string; color: string } {
   }
 }
 
-export function TestLog({ events }: TestLogProps) {
+interface LogEntryProps {
+  event: TestEvent;
+  index: number;
+}
+
+const LogEntry = memo(function LogEntry({ event, index }: LogEntryProps) {
+  const { text, color } = formatEventMessage(event);
+  return (
+    <div className="flex gap-2" data-testid={`log-entry-${index}`}>
+      <span className="text-gray-400 shrink-0">{event.timestamp}</span>
+      <span className={color}>{text}</span>
+    </div>
+  );
+});
+
+export const TestLog = memo(function TestLog({ events }: TestLogProps) {
   const logEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -43,30 +58,24 @@ export function TestLog({ events }: TestLogProps) {
   }, [events.length]);
 
   return (
-    <div className="bg-card border border-card-border rounded-lg p-4 h-full flex flex-col" data-testid="test-log-panel">
-      <h3 className="font-bold mb-3 border-b border-gray-700 pb-2">TEST LOG</h3>
+    <div className="bg-card border border-card-border rounded-lg p-3 h-full flex flex-col" data-testid="test-log-panel">
+      <h3 className="font-bold mb-2 text-sm text-gray-400">TEST LOG</h3>
       <div
-        className="flex-1 overflow-y-auto max-h-[300px] scroll-smooth font-mono text-sm space-y-1"
+        className="flex-1 overflow-y-auto max-h-[120px] scroll-smooth font-mono text-sm space-y-0.5 touch-scroll"
         role="log"
         aria-live="polite"
         aria-label="Test event log"
         data-testid="test-log"
       >
         {events.length === 0 ? (
-          <p className="text-gray-500 text-center py-4">No events yet</p>
+          <p className="text-gray-400 text-center py-2">No events yet</p>
         ) : (
-          events.map((event, i) => {
-            const { text, color } = formatEventMessage(event);
-            return (
-              <div key={i} className="flex gap-2" data-testid={`log-entry-${i}`}>
-                <span className="text-gray-500 shrink-0">{event.timestamp}</span>
-                <span className={color}>{text}</span>
-              </div>
-            );
-          })
+          events.map((event, i) => (
+            <LogEntry key={i} event={event} index={i} />
+          ))
         )}
         <div ref={logEndRef} />
       </div>
     </div>
   );
-}
+});

@@ -9,6 +9,7 @@ import {
   FeedbackButtons,
   TestLog,
   ResultsTimeline,
+  TrafficIndicator,
 } from '../../components/InterferenceTest';
 import { ConfigScreen } from './ConfigScreen';
 
@@ -97,7 +98,7 @@ export default function InterferenceTest() {
           <h1 className="text-xl font-bold">INTERFERENCE TEST RESULTS</h1>
         </header>
 
-        <main className="flex-1 p-4 overflow-auto">
+        <main className="flex-1 min-h-0 p-4 overflow-auto touch-scroll">
           <ResultsTimeline
             events={result.events}
             maxLevel={result.summary.maxLevelReached}
@@ -106,27 +107,27 @@ export default function InterferenceTest() {
           />
         </main>
 
-        <footer className="h-[100px] border-t border-card-border px-6 flex items-center justify-center gap-4">
+        <footer className="h-[80px] border-t border-card-border px-6 flex items-center justify-end gap-4">
+          <button
+            type="button"
+            onClick={handleExportLog}
+            className="w-[160px] h-[56px] rounded-xl font-bold text-lg bg-gray-700 hover:bg-gray-600 focus-ring btn-press"
+            aria-label="Export test log as JSON"
+            data-testid="export-button"
+          >
+            EXPORT LOG
+          </button>
           <button
             type="button"
             onClick={() => {
               resetTest();
               setScreen('test');
             }}
-            className="w-[180px] h-[70px] rounded-xl font-bold text-lg bg-blue-600 hover:bg-blue-700 focus-ring btn-press"
+            className="w-[200px] h-[56px] rounded-xl font-bold text-lg bg-blue-600 hover:bg-blue-700 focus-ring btn-press"
             aria-label="Return to test screen"
             data-testid="ok-button"
           >
             OK
-          </button>
-          <button
-            type="button"
-            onClick={handleExportLog}
-            className="w-[180px] h-[70px] rounded-xl font-bold text-lg bg-gray-700 hover:bg-gray-600 focus-ring btn-press"
-            aria-label="Export test log as JSON"
-            data-testid="export-button"
-          >
-            EXPORT LOG
           </button>
         </footer>
       </PageLayout>
@@ -161,55 +162,60 @@ export default function InterferenceTest() {
       {/* Warning Banner */}
       <WarningBanner isInjecting={isRunning} />
 
-      {/* Main Content */}
-      <main className="flex-1 p-4 overflow-auto">
-        <div className="space-y-4">
-          {/* Interference Slider */}
+      {/* Main Content - compact layout */}
+      <main className="flex-1 min-h-0 p-3 flex flex-col gap-2">
+        {/* Top row: Slider and Traffic Indicator */}
+        <div className="grid grid-cols-2 gap-3">
           <InterferenceSlider
             value={level}
             onChange={changeLevel}
             disabled={!isRunning}
             linkSpeedMbps={config.linkSpeedMbps}
           />
+          <TrafficIndicator
+            level={level}
+            isActive={isRunning}
+            linkSpeedMbps={config.linkSpeedMbps}
+          />
+        </div>
 
-          {/* Feedback and Log panels side by side */}
-          <div className="grid grid-cols-2 gap-4">
-            <FeedbackButtons
-              onFeedback={recordFeedback}
-              disabled={!isRunning}
-              customOptions={config.customFeedbackOptions}
-            />
-            <TestLog events={events} />
-          </div>
+        {/* Bottom row: Feedback and Log */}
+        <div className="grid grid-cols-2 gap-3 flex-1 min-h-0">
+          <FeedbackButtons
+            onFeedback={recordFeedback}
+            disabled={!isRunning}
+            customOptions={config.customFeedbackOptions}
+          />
+          <TestLog events={events} />
         </div>
       </main>
 
-      {/* Footer Controls */}
-      <footer className="h-[100px] border-t border-card-border px-6 flex items-center justify-center gap-4">
+      {/* Footer Controls - 80px with buttons right-aligned */}
+      <footer className="h-[80px] border-t border-card-border px-6 flex items-center justify-end gap-4">
         {testState === 'idle' && (
           <>
             <button
               type="button"
+              onClick={() => setScreen('config')}
+              className="w-[160px] h-[56px] rounded-xl font-bold text-lg bg-gray-700 hover:bg-gray-600 focus-ring btn-press"
+              aria-label="Open configuration"
+              data-testid="configure-button"
+            >
+              CONFIGURE
+            </button>
+            <button
+              type="button"
               onClick={handleStart}
               disabled={!isAgentConnected}
-              className={`w-[180px] h-[70px] rounded-xl font-bold text-lg transition-all focus-ring btn-press ${
+              className={`w-[200px] h-[56px] rounded-xl font-bold text-lg transition-all focus-ring btn-press ${
                 isAgentConnected
                   ? 'bg-green-600 hover:bg-green-700'
-                  : 'bg-gray-700 text-gray-500 cursor-not-allowed'
+                  : 'bg-gray-700 text-gray-400 cursor-not-allowed'
               }`}
               aria-label="Start injection"
               data-testid="start-button"
             >
               START INJECT
-            </button>
-            <button
-              type="button"
-              onClick={() => setScreen('config')}
-              className="w-[180px] h-[70px] rounded-xl font-bold text-lg bg-gray-700 hover:bg-gray-600 focus-ring btn-press"
-              aria-label="Open configuration"
-              data-testid="configure-button"
-            >
-              CONFIGURE
             </button>
           </>
         )}
@@ -218,34 +224,27 @@ export default function InterferenceTest() {
           <>
             <button
               type="button"
+              onClick={isAutoRamping ? stopAutoRamp : startAutoRamp}
+              aria-pressed={isAutoRamping}
+              className={`w-[160px] h-[56px] rounded-xl font-bold text-lg focus-ring btn-press ${
+                isAutoRamping
+                  ? 'bg-yellow-600 hover:bg-yellow-700 animate-pulse'
+                  : 'bg-purple-600 hover:bg-purple-700'
+              }`}
+              aria-label={isAutoRamping ? 'Stop auto ramp mode' : 'Start auto ramp mode'}
+              data-testid="auto-ramp-button"
+            >
+              {isAutoRamping ? 'STOP RAMP' : 'AUTO RAMP'}
+            </button>
+            <button
+              type="button"
               onClick={stopInjection}
-              className="w-[180px] h-[70px] rounded-xl font-bold text-lg bg-red-600 hover:bg-red-700 focus-ring btn-press"
+              className="w-[200px] h-[56px] rounded-xl font-bold text-lg bg-red-600 hover:bg-red-700 focus-ring btn-press"
               aria-label="Stop injection"
               data-testid="stop-button"
             >
               STOP INJECT
             </button>
-            {!isAutoRamping ? (
-              <button
-                type="button"
-                onClick={startAutoRamp}
-                className="w-[180px] h-[70px] rounded-xl font-bold text-lg bg-purple-600 hover:bg-purple-700 focus-ring btn-press"
-                aria-label="Start auto ramp mode"
-                data-testid="auto-ramp-button"
-              >
-                AUTO RAMP
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={stopAutoRamp}
-                className="w-[180px] h-[70px] rounded-xl font-bold text-lg bg-yellow-600 hover:bg-yellow-700 focus-ring btn-press animate-pulse"
-                aria-label="Stop auto ramp mode"
-                data-testid="stop-ramp-button"
-              >
-                STOP RAMP
-              </button>
-            )}
           </>
         )}
 
@@ -253,21 +252,21 @@ export default function InterferenceTest() {
           <>
             <button
               type="button"
-              onClick={handleViewResults}
-              className="w-[180px] h-[70px] rounded-xl font-bold text-lg bg-blue-600 hover:bg-blue-700 focus-ring btn-press"
-              aria-label="View results"
-              data-testid="view-results-button"
-            >
-              VIEW RESULTS
-            </button>
-            <button
-              type="button"
               onClick={resetTest}
-              className="w-[180px] h-[70px] rounded-xl font-bold text-lg bg-gray-700 hover:bg-gray-600 focus-ring btn-press"
+              className="w-[160px] h-[56px] rounded-xl font-bold text-lg bg-gray-700 hover:bg-gray-600 focus-ring btn-press"
               aria-label="Run new test"
               data-testid="new-test-button"
             >
               NEW TEST
+            </button>
+            <button
+              type="button"
+              onClick={handleViewResults}
+              className="w-[200px] h-[56px] rounded-xl font-bold text-lg bg-blue-600 hover:bg-blue-700 focus-ring btn-press"
+              aria-label="View results"
+              data-testid="view-results-button"
+            >
+              VIEW RESULTS
             </button>
           </>
         )}

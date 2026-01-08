@@ -100,20 +100,49 @@ export function InterferenceSlider({
   const bandwidthMbps = Math.round((value / 100) * linkSpeedMbps);
 
   return (
-    <div className="bg-card border border-card-border rounded-lg p-6 min-h-[200px]" data-testid="interference-slider-panel">
-      <h3 className="text-center text-lg font-bold mb-4">INTERFERENCE LEVEL</h3>
+    <div className="bg-card border border-card-border rounded-lg p-4" data-testid="interference-slider-panel">
+      {/* Header row with value and controls */}
+      <div className="flex items-center justify-between mb-3">
+        <h3 className="text-lg font-bold">INTERFERENCE LEVEL</h3>
+        <div className="flex items-center gap-4">
+          <button
+            type="button"
+            onClick={() => onChange(Math.max(0, value - 5))}
+            disabled={disabled || value <= 0}
+            className="w-10 h-10 rounded-lg bg-gray-700 hover:bg-gray-600 font-bold text-lg focus-ring disabled:opacity-50 disabled:cursor-not-allowed"
+            aria-label="Decrease interference by 5 percent"
+            data-testid="decrease-button"
+          >
+            ◄
+          </button>
+          <span className="text-3xl font-bold text-blue-400 w-20 text-center" data-testid="level-value">
+            {value}%
+          </span>
+          <button
+            type="button"
+            onClick={() => onChange(Math.min(100, value + 5))}
+            disabled={disabled || value >= 100}
+            className="w-10 h-10 rounded-lg bg-gray-700 hover:bg-gray-600 font-bold text-lg focus-ring disabled:opacity-50 disabled:cursor-not-allowed"
+            aria-label="Increase interference by 5 percent"
+            data-testid="increase-button"
+          >
+            ►
+          </button>
+          <span className="text-gray-400 text-sm">= {bandwidthMbps} Mbps</span>
+        </div>
+      </div>
 
       {/* Tick marks */}
-      <div className="flex justify-between text-sm text-gray-400 mb-2 px-2">
+      <div className="flex justify-between text-sm text-gray-400 mb-1 px-1">
         {SNAP_POINTS.map((p) => (
           <span key={p}>{p}%</span>
         ))}
       </div>
 
-      {/* Slider track with 20px hit area padding */}
+      {/* Slider track */}
       <div
         ref={sliderRef}
-        className={`relative h-4 bg-gray-700 rounded-full cursor-pointer py-5 -my-5 ${disabled ? 'opacity-50' : ''}`}
+        className={`relative h-3 bg-gray-700 rounded-full cursor-pointer py-4 -my-4 ${disabled ? 'opacity-50' : ''}`}
         onMouseDown={handleMouseDown}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
@@ -130,58 +159,26 @@ export function InterferenceSlider({
       >
         {/* Filled portion */}
         <div
-          className="absolute h-4 top-5 bg-blue-500 rounded-full transition-all"
+          className="absolute h-3 top-4 bg-blue-500 rounded-full transition-all"
           style={{ width: `${value}%` }}
         />
-        {/* Thumb with activeThumbScale: 1.2 when dragging */}
+        {/* Thumb */}
         <div
-          className={`absolute top-1/2 -translate-y-1/2 w-12 h-12 bg-white rounded-full shadow-lg border-4 border-blue-500 transition-all ${
+          className={`absolute top-1/2 -translate-y-1/2 w-10 h-10 bg-white rounded-full shadow-lg border-4 border-blue-500 transition-all ${
             disabled ? '' : isDragging ? 'scale-[1.2]' : 'hover:scale-110'
           }`}
-          style={{ left: `calc(${value}% - 24px)` }}
+          style={{ left: `calc(${value}% - 20px)` }}
         />
         {/* Tick dots */}
         {SNAP_POINTS.map((p) => (
           <div
             key={p}
-            className={`absolute top-1/2 -translate-y-1/2 w-3 h-3 rounded-full ${
+            className={`absolute top-1/2 -translate-y-1/2 w-2 h-2 rounded-full ${
               p <= value ? 'bg-blue-300' : 'bg-gray-500'
             }`}
-            style={{ left: `calc(${p}% - 6px)` }}
+            style={{ left: `calc(${p}% - 4px)` }}
           />
         ))}
-      </div>
-
-      {/* Current value display */}
-      <div className="text-center mt-4">
-        <span className="text-4xl font-bold text-blue-400" data-testid="level-value">
-          {value}%
-        </span>
-        <span className="text-xl text-gray-400 ml-2">= {bandwidthMbps} Mbps injected</span>
-      </div>
-
-      {/* Fine control buttons */}
-      <div className="flex justify-center gap-8 mt-4">
-        <button
-          type="button"
-          onClick={() => onChange(Math.max(0, value - 5))}
-          disabled={disabled || value <= 0}
-          className="min-w-[140px] min-h-[60px] px-6 py-3 rounded-lg bg-gray-700 hover:bg-gray-600 font-bold text-lg focus-ring disabled:opacity-50 disabled:cursor-not-allowed"
-          aria-label="Decrease interference by 5 percent"
-          data-testid="decrease-button"
-        >
-          ◄ DECREASE
-        </button>
-        <button
-          type="button"
-          onClick={() => onChange(Math.min(100, value + 5))}
-          disabled={disabled || value >= 100}
-          className="min-w-[140px] min-h-[60px] px-6 py-3 rounded-lg bg-gray-700 hover:bg-gray-600 font-bold text-lg focus-ring disabled:opacity-50 disabled:cursor-not-allowed"
-          aria-label="Increase interference by 5 percent"
-          data-testid="increase-button"
-        >
-          INCREASE ►
-        </button>
       </div>
     </div>
   );

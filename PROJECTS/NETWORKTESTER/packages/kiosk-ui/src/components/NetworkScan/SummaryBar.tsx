@@ -9,39 +9,37 @@ export interface SummaryBarProps {
 export function SummaryBar({
   online,
   degraded,
-  offline,
-  unknown,
-  total,
 }: SummaryBarProps) {
+  const detected = online + degraded;
+
   return (
     <div
-      className="bg-card border border-card-border rounded-lg px-4 py-3 flex items-center justify-center gap-8"
+      className="bg-card border border-card-border rounded-lg px-4 py-3 flex items-center justify-center gap-6"
       role="status"
-      aria-label={`Summary: ${online} online, ${degraded} degraded, ${offline} offline, ${unknown} unknown, ${total} total`}
+      aria-live="polite"
+      aria-label={`${detected} devices detected`}
     >
-      <span className="font-bold text-gray-400">SUMMARY:</span>
-
-      <span className="flex items-center gap-2">
-        <span className="text-green-500">●</span>
-        <span>Online: {online}</span>
-      </span>
-
-      <span className="flex items-center gap-2">
-        <span className="text-yellow-500">◐</span>
-        <span>Degraded: {degraded}</span>
-      </span>
-
-      <span className="flex items-center gap-2">
-        <span className="text-red-500">○</span>
-        <span>Offline: {offline}</span>
-      </span>
-
-      <span className="flex items-center gap-2">
-        <span className="text-orange-500">⚠</span>
-        <span>Unknown: {unknown}</span>
-      </span>
-
-      <span className="font-bold">Total: {total}</span>
+      {detected === 0 ? (
+        <span className="text-gray-400 font-bold">No devices detected</span>
+      ) : (
+        <>
+          <span className="font-bold text-lg">
+            {detected} device{detected !== 1 ? 's' : ''} detected
+          </span>
+          {online > 0 && (
+            <span className="flex items-center gap-2 text-green-400">
+              <span>●</span>
+              <span>{online} online</span>
+            </span>
+          )}
+          {degraded > 0 && (
+            <span className="flex items-center gap-2 text-yellow-400">
+              <span>◐</span>
+              <span>{degraded} degraded</span>
+            </span>
+          )}
+        </>
+      )}
     </div>
   );
 }

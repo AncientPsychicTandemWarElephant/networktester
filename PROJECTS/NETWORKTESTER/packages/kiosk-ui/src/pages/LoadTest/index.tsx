@@ -4,10 +4,12 @@ import { useAgentStatus } from '../../hooks/useAgentStatus';
 import { PageLayout } from '../../components/layout/PageLayout';
 import {
   ConfigPanel,
-  RunningPanel,
+  LoadTestDiagramPanel,
+  LoadTestPortTable,
+  MetricsPanel,
   type LoadTestConfig,
   type PortMetrics,
-  type TestMetrics,
+  type PortLoadStatus,
 } from '../../components/LoadTest';
 import { api } from '../../api/kiosk-backend';
 
@@ -22,6 +24,15 @@ const DEFAULT_CONFIG: LoadTestConfig = {
   ports: ['Tether', 'Port 1', 'Port 2', 'Port 3', 'Port 4', 'Port 5'],
   trafficPattern: 'constant',
 };
+
+interface TestMetrics {
+  aggregateThroughputMbps: number;
+  theoreticalMaxMbps: number;
+  avgLatencyMs: number;
+  packetLossPercent: number;
+  retransmits: number;
+  jitterMs: number;
+}
 
 const INITIAL_METRICS: TestMetrics = {
   aggregateThroughputMbps: 0,
@@ -50,6 +61,7 @@ export default function LoadTest() {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [portMetrics, setPortMetrics] = useState<PortMetrics[]>([]);
   const [testMetrics, setTestMetrics] = useState<TestMetrics>(INITIAL_METRICS);
+  const [sessionId, setSessionId] = useState<string | null>(null);
 
   const stopRequestedRef = useRef(false);
   const intervalRef = useRef<number | null>(null);
@@ -64,28 +76,46 @@ export default function LoadTest() {
     };
   }, []);
 
-  const simulateMetrics = useCallback(() => {
-    setPortMetrics((prev) =>
-      prev.map((port) => {
-        const base = 850 + Math.random() * 100;
-        const variance = Math.random() * 50 - 25;
-        const throughput = Math.max(0, base + variance);
-        const status =
-          throughput > 900 ? 'healthy' : throughput > 700 ? 'degraded' : 'failed';
-        return { ...port, throughputMbps: Math.round(throughput), status };
-      })
-    );
+  const pollMetrics = useCallback(async (sid: string) => {
+    try {
+      const response = await api.get(`/load-test/${sid}/metrics`);
+      const data = response.data;
 
-    setTestMetrics((prev) => ({
-      ...prev,
-      aggregateThroughputMbps:
-        portMetrics.reduce((sum, p) => sum + p.throughputMbps, 0) || 2800 + Math.random() * 200,
-      avgLatencyMs: 1.5 + Math.random() * 0.5,
-      packetLossPercent: Math.random() * 0.05,
-      retransmits: Math.floor(Math.random() * 10),
-      jitterMs: 0.1 + Math.random() * 0.05,
-    }));
-  }, [portMetrics]);
+      setElapsedSeconds(data.elapsed_seconds || 0);
+
+      // Update port metrics from API
+      if (data.ports && data.ports.length > 0) {
+        setPortMetrics(data.ports.map((p: { port: string; throughput_mbps: number; status: string }) => ({
+          port: p.port,
+          throughputMbps: p.throughput_mbps || 0,
+          maxMbps: 1000,
+          status: p.status || 'healthy',
+        })));
+      }
+
+      // Update aggregate metrics from API
+      if (data.aggregate || data.metrics) {
+        setTestMetrics({
+          aggregateThroughputMbps: data.aggregate?.throughput_mbps || 0,
+          theoreticalMaxMbps: data.aggregate?.theoretical_max_mbps || config.ports.length * 1000,
+          avgLatencyMs: data.metrics?.avg_latency_ms || 0,
+          packetLossPercent: data.metrics?.packet_loss_percent || 0,
+          retransmits: data.metrics?.retransmits || 0,
+          jitterMs: data.metrics?.jitter_ms || 0,
+        });
+      }
+
+      // Check if test completed
+      if (data.status === 'completed' || data.status === 'failed') {
+        if (intervalRef.current) {
+          clearInterval(intervalRef.current);
+        }
+        setTestState('completed');
+      }
+    } catch (err) {
+      console.error('Failed to poll metrics:', err);
+    }
+  }, [config.ports.length]);
 
   const startTest = useCallback(async () => {
     setTestState('running');
@@ -95,28 +125,37 @@ export default function LoadTest() {
     setTestMetrics({ ...INITIAL_METRICS, theoreticalMaxMbps: config.ports.length * 1000 });
 
     try {
-      await api.post('/load-test/start', config);
-    } catch {
-      // Continue with simulation
-    }
+      const response = await api.post('/load-test/start', {
+        traffic_type: config.trafficType,
+        duration_seconds: config.durationSeconds,
+        bandwidth_target: {
+          mode: config.bandwidthMode,
+          value_mbps: config.bandwidthValue,
+        },
+        parallel_streams: config.parallelStreams,
+        ports: config.ports,
+        traffic_pattern: config.trafficPattern,
+      });
 
-    const startTime = Date.now();
+      const sid = response.data.session_id;
+      setSessionId(sid);
 
-    intervalRef.current = window.setInterval(() => {
-      const elapsed = (Date.now() - startTime) / 1000;
-      setElapsedSeconds(elapsed);
-
-      if (stopRequestedRef.current || elapsed >= config.durationSeconds) {
-        if (intervalRef.current) {
-          clearInterval(intervalRef.current);
+      // Poll for real metrics
+      intervalRef.current = window.setInterval(() => {
+        if (stopRequestedRef.current) {
+          if (intervalRef.current) {
+            clearInterval(intervalRef.current);
+          }
+          return;
         }
-        setTestState('completed');
-        return;
-      }
+        pollMetrics(sid);
+      }, 1000);
 
-      simulateMetrics();
-    }, 500);
-  }, [config, simulateMetrics]);
+    } catch (err) {
+      console.error('Failed to start test:', err);
+      setTestState('config');
+    }
+  }, [config, pollMetrics]);
 
   const stopTest = useCallback(async () => {
     stopRequestedRef.current = true;
@@ -124,12 +163,14 @@ export default function LoadTest() {
       clearInterval(intervalRef.current);
     }
     try {
-      await api.post('/emergency-stop');
+      if (sessionId) {
+        await api.post(`/load-test/${sessionId}/stop`);
+      }
     } catch {
       // Best effort
     }
     setTestState('completed');
-  }, []);
+  }, [sessionId]);
 
   const resetTest = useCallback(() => {
     setTestState('config');
@@ -145,9 +186,25 @@ export default function LoadTest() {
     navigate('/');
   };
 
-  const configSummary = `${config.trafficType.toUpperCase()} / ${
+  const configSummary = `${config.trafficType.toUpperCase()} • ${config.trafficPattern} • ${
     config.bandwidthMode === 'maximum' ? 'Max' : config.bandwidthValue + 'Mbps'
-  } / ${config.parallelStreams} streams`;
+  } • ${config.parallelStreams} streams`;
+
+  // Convert port metrics status to diagram status
+  const getPortLoadStatuses = (): PortLoadStatus[] => {
+    if (testState === 'config') {
+      return config.ports.slice(1).map(() => 'idle');
+    }
+    // Map port metrics to statuses (skip tether which is first)
+    return portMetrics.slice(1).map((pm) => {
+      if (pm.status === 'healthy') return 'healthy';
+      if (pm.status === 'degraded') return 'degraded';
+      if (pm.status === 'failed') return 'failed';
+      return testState === 'running' ? 'active' : 'idle';
+    });
+  };
+
+  const tetherActive = testState === 'running' || testState === 'completed';
 
   return (
     <PageLayout title="Load Test - Network Tester">
@@ -163,9 +220,7 @@ export default function LoadTest() {
           <span>BACK</span>
         </button>
 
-        <h1 className="text-xl font-bold">
-          LOAD TEST {testState === 'config' ? '- CONFIGURATION' : ''}
-        </h1>
+        <h1 className="text-xl font-bold">LOAD TEST</h1>
 
         <div className="flex items-center gap-2 min-w-[250px] justify-end">
           <span className="text-gray-400">Agent:</span>
@@ -175,72 +230,106 @@ export default function LoadTest() {
         </div>
       </header>
 
-      <main className="flex-1 p-4 overflow-auto">
+      {/* Main Content - 2-column layout */}
+      <main className="flex-1 min-h-0 p-4 flex gap-4">
         {testState === 'config' ? (
+          /* CONFIG STATE - 2-column layout handled by ConfigPanel */
           <ConfigPanel config={config} onChange={setConfig} />
         ) : (
-          <RunningPanel
-            elapsedSeconds={elapsedSeconds}
-            totalSeconds={config.durationSeconds}
-            portMetrics={portMetrics}
-            testMetrics={testMetrics}
-            configSummary={configSummary}
-          />
+          /* RUNNING/COMPLETED STATE - 2-column layout */
+          <>
+            {/* Left Column - Diagram Panel */}
+            <div className="w-1/2 flex flex-col gap-3">
+              <LoadTestDiagramPanel
+                tetherActive={tetherActive}
+                portStatuses={getPortLoadStatuses()}
+                aggregateThroughputMbps={testMetrics.aggregateThroughputMbps}
+                theoreticalMaxMbps={testMetrics.theoreticalMaxMbps}
+              />
+              <MetricsPanel
+                elapsedSeconds={elapsedSeconds}
+                totalSeconds={config.durationSeconds}
+                metrics={{
+                  avgLatencyMs: testMetrics.avgLatencyMs,
+                  packetLossPercent: testMetrics.packetLossPercent,
+                  retransmits: testMetrics.retransmits,
+                  jitterMs: testMetrics.jitterMs,
+                }}
+                configSummary={configSummary}
+                isCompleted={testState === 'completed'}
+              />
+            </div>
+
+            {/* Right Column - Port Table */}
+            <div className="w-1/2 flex flex-col">
+              <LoadTestPortTable portMetrics={portMetrics} />
+            </div>
+          </>
         )}
       </main>
 
-      <footer className="h-[100px] border-t border-card-border px-6 flex items-center justify-center gap-4">
-        {testState === 'config' && (
-          <button
-            type="button"
-            onClick={startTest}
-            disabled={!isAgentConnected || config.ports.length === 0}
-            className={`
-              w-[300px] h-[70px] rounded-xl font-bold text-xl
-              transition-all focus-ring btn-press
-              ${!isAgentConnected || config.ports.length === 0 ? 'bg-gray-700 text-gray-500 cursor-not-allowed' : 'bg-green-600 hover:bg-green-700'}
-            `}
-            aria-label="Start load test"
-            data-testid="start-button"
-          >
-            START LOAD TEST
-          </button>
-        )}
+      {/* Footer - 80px with buttons right-aligned */}
+      <footer className="h-[80px] border-t border-card-border px-6 flex items-center justify-between">
+        {/* Config summary on left */}
+        <div className="text-sm text-gray-400">
+          {testState === 'config' && (
+            <span>{config.ports.length} ports selected</span>
+          )}
+          {testState !== 'config' && (
+            <span className="text-gray-300">{configSummary}</span>
+          )}
+        </div>
 
-        {testState === 'running' && (
-          <button
-            type="button"
-            onClick={stopTest}
-            className="w-[250px] h-[70px] rounded-xl font-bold text-xl bg-red-600 hover:bg-red-700 focus-ring btn-press"
-            aria-label="Stop test"
-            data-testid="stop-button"
-          >
-            STOP TEST
-          </button>
-        )}
-
-        {testState === 'completed' && (
-          <>
-            <button
-              type="button"
-              onClick={resetTest}
-              className="w-[200px] h-[70px] rounded-xl font-bold bg-blue-600 hover:bg-blue-700 focus-ring btn-press"
-              aria-label="Configure new test"
-              data-testid="configure-button"
-            >
-              CONFIGURE
-            </button>
+        {/* Buttons on right */}
+        <div className="flex gap-4">
+          {testState === 'config' && (
             <button
               type="button"
               onClick={startTest}
-              className="w-[200px] h-[70px] rounded-xl font-bold bg-green-600 hover:bg-green-700 focus-ring btn-press"
-              aria-label="Run again"
-              data-testid="run-again-button"
+              disabled={!isAgentConnected || config.ports.length === 0}
+              className={`
+                w-[200px] h-[56px] rounded-xl font-bold text-lg
+                transition-all focus-ring btn-press
+                ${!isAgentConnected || config.ports.length === 0
+                  ? 'bg-gray-700 text-gray-400 cursor-not-allowed'
+                  : 'bg-green-600 hover:bg-green-700'}
+              `}
+              data-testid="start-button"
             >
-              RUN AGAIN
+              START TEST
             </button>
-          </>
-        )}
+          )}
+          {testState === 'running' && (
+            <button
+              type="button"
+              onClick={stopTest}
+              className="w-[200px] h-[56px] rounded-xl font-bold text-lg bg-red-600 hover:bg-red-700 focus-ring btn-press"
+              data-testid="stop-button"
+            >
+              STOP TEST
+            </button>
+          )}
+          {testState === 'completed' && (
+            <>
+              <button
+                type="button"
+                onClick={resetTest}
+                className="w-[160px] h-[56px] rounded-xl font-bold text-lg bg-gray-700 hover:bg-gray-600 focus-ring btn-press"
+                data-testid="configure-button"
+              >
+                CONFIGURE
+              </button>
+              <button
+                type="button"
+                onClick={startTest}
+                className="w-[200px] h-[56px] rounded-xl font-bold text-lg bg-green-600 hover:bg-green-700 focus-ring btn-press"
+                data-testid="run-again-button"
+              >
+                RUN AGAIN
+              </button>
+            </>
+          )}
+        </div>
       </footer>
     </PageLayout>
   );

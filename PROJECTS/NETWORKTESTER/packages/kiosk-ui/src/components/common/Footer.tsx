@@ -1,11 +1,14 @@
 import { useNavigate } from 'react-router-dom';
 
+// App version - bump on each UI change
+const APP_VERSION = '1.6.0';
+
 export interface FooterProps {
-  kioskIp: string;
-  version: string;
+  kioskIp?: string;
+  version?: string;
 }
 
-export function Footer({ kioskIp, version }: FooterProps) {
+export function Footer({ }: FooterProps) {
   const navigate = useNavigate();
 
   const handleSettings = () => {
@@ -20,11 +23,16 @@ export function Footer({ kioskIp, version }: FooterProps) {
   };
 
   return (
-    <footer className="h-[100px] border-t border-card-border px-6 flex items-center justify-between">
-      <span className="text-gray-400" data-testid="kiosk-ip">
-        Kiosk: {kioskIp}
+    <footer className="h-[60px] border-t border-card-border px-6 flex items-center justify-between">
+      {/* Version on left */}
+      <span className="text-gray-500 text-sm" data-testid="version">
+        v{APP_VERSION}
       </span>
 
+      {/* Spacer */}
+      <div className="flex-1" />
+
+      {/* Settings icon on right */}
       <button
         type="button"
         onClick={handleSettings}
@@ -32,23 +40,16 @@ export function Footer({ kioskIp, version }: FooterProps) {
         tabIndex={0}
         aria-label="Open settings"
         className="
-          min-w-[200px] h-[60px] px-6
-          bg-card border-2 border-card-border rounded-lg
-          flex items-center justify-center gap-2
-          hover:bg-[#1a3a5c] hover:border-blue-500
+          w-[70px] h-[50px]
+          rounded-lg
+          flex items-center justify-center gap-1
+          text-gray-400 hover:text-white hover:bg-white/10
           focus-ring btn-press transition-all duration-100
         "
         data-testid="settings-button"
       >
-        <span aria-hidden="true" className="text-xl">
-          &#x2699;
-        </span>
-        <span className="font-medium">SETTINGS</span>
+        <span aria-hidden="true" className="text-2xl">⚙</span>
       </button>
-
-      <span className="text-gray-400" data-testid="version">
-        v{version}
-      </span>
     </footer>
   );
 }

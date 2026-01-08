@@ -2,7 +2,73 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Theme CSS Variables */
+:root,
+html.dark {
+  --color-background: #1a1a2e;
+  --color-card: #16213e;
+  --color-card-border: #0f3460;
+  --color-text: #ffffff;
+  --color-text-secondary: #9ca3af;
+  --color-accent: #e94560;
+}
+
+html.light {
+  --color-background: #f3f4f6;
+  --color-card: #ffffff;
+  --color-card-border: #d1d5db;
+  --color-text: #111827;
+  --color-text-secondary: #4b5563;
+  --color-accent: #dc2626;
+}
+
+/* Light mode color overrides - comprehensive */
+html.light {
+  /* Override all white text to dark */
+  & .text-white { color: #111827 !important; }
+
+  /* Override gray text colors */
+  & .text-gray-100 { color: #374151 !important; }
+  & .text-gray-200 { color: #4b5563 !important; }
+  & .text-gray-300 { color: #6b7280 !important; }
+  & .text-gray-400 { color: #6b7280 !important; }
+  & .text-gray-500 { color: #4b5563 !important; }
+
+  /* Override gray backgrounds */
+  & .bg-gray-700 { background-color: #e5e7eb !important; }
+  & .bg-gray-800 { background-color: #d1d5db !important; }
+  & .bg-gray-600 { background-color: #e5e7eb !important; }
+  & .hover\:bg-gray-600:hover { background-color: #d1d5db !important; }
+  & .hover\:bg-gray-700:hover { background-color: #d1d5db !important; }
+  & .hover\:bg-white\/10:hover { background-color: rgba(0, 0, 0, 0.05) !important; }
+  & .hover\:bg-white\/5:hover { background-color: rgba(0, 0, 0, 0.03) !important; }
+  & .bg-white\/10 { background-color: rgba(0, 0, 0, 0.05) !important; }
+  & .bg-white\/30 { background-color: rgba(0, 0, 0, 0.15) !important; }
+
+  /* Override border colors */
+  & .border-gray-700 { border-color: #d1d5db !important; }
+  & .border-gray-600 { border-color: #d1d5db !important; }
+
+  /* Black overlay for modals - keep dark */
+  & .bg-black\/70 { background-color: rgba(0, 0, 0, 0.5) !important; }
+
+  /* Status colors stay the same (green/red/yellow/blue are fine) */
+
+  /* Input fields */
+  & input, & select, & textarea {
+    background-color: #e5e7eb !important;
+    color: #111827 !important;
+    border-color: #d1d5db !important;
+  }
+  & input::placeholder { color: #6b7280 !important; }
+}
+
 /* Kiosk mode optimizations */
+html {
+  /* Increase base font size for touchscreen readability (default 16px -> 24px = 50% bigger) */
+  font-size: 24px;
+}
+
 html,
 body,
 #root {
@@ -72,13 +138,110 @@ body,
   border: 0;
 }
 
+/* Emergency stop pulsing animation */
+@keyframes estop-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+  }
+  50% {
+    box-shadow: 0 0 0 15px rgba(239, 68, 68, 0);
+  }
+}
+
+.estop-pulse {
+  animation: estop-pulse 1.5s ease-in-out infinite;
+}
+
 /* Reduced motion preference */
 @media (prefers-reduced-motion: reduce) {
   .status-pulse,
-  .spinner {
+  .spinner,
+  .estop-pulse {
     animation: none;
   }
   .btn-press:active {
     transform: none;
   }
+}
+
+/* Touch-friendly scrollbars - fat and visible */
+.touch-scroll {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: auto;
+  scrollbar-color: #3b82f6 transparent;
+}
+
+.touch-scroll::-webkit-scrollbar {
+  width: 24px;
+}
+
+.touch-scroll::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.1);
+  border-radius: 12px;
+}
+
+.touch-scroll::-webkit-scrollbar-thumb {
+  background: #3b82f6;
+  border-radius: 12px;
+  border: 4px solid transparent;
+  background-clip: padding-box;
+  min-height: 60px;
+}
+
+.touch-scroll::-webkit-scrollbar-thumb:hover {
+  background: #2563eb;
+  border: 4px solid transparent;
+  background-clip: padding-box;
+}
+
+/* Light mode scrollbar */
+html.light .touch-scroll::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+/* Scroll indicator arrow */
+.scroll-indicator {
+  position: fixed;
+  right: 8px;
+  bottom: 140px;
+  width: 48px;
+  height: 48px;
+  background: #3b82f6;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  font-size: 24px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  z-index: 100;
+  animation: bounce 1.5s ease-in-out infinite;
+}
+
+@keyframes bounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(8px); }
+}
+
+/* Traffic flow animation for interference test */
+@keyframes traffic-flow {
+  0% {
+    left: -10%;
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.8;
+  }
+  90% {
+    opacity: 0.8;
+  }
+  100% {
+    left: 100%;
+    opacity: 0;
+  }
+}
+
+.animate-traffic-flow {
+  animation: traffic-flow 1s linear infinite;
 }

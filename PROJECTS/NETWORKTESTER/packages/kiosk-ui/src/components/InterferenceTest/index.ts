@@ -4,3 +4,4 @@ export { InterferenceSlider, type InterferenceSliderProps } from './Interference
 export { FeedbackButtons, type FeedbackButtonsProps } from './FeedbackButtons';
 export { TestLog, type TestLogProps } from './TestLog';
 export { ResultsTimeline, type ResultsTimelineProps } from './ResultsTimeline';
+export { TrafficIndicator, type TrafficIndicatorProps } from './TrafficIndicator';

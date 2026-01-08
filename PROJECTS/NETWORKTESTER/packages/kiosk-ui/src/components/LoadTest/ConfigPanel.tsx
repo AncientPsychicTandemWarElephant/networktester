@@ -41,115 +41,137 @@ export function ConfigPanel({ config, onChange, disabled = false }: ConfigPanelP
   };
 
   return (
-    <div className="grid grid-cols-2 gap-4">
-      {/* Traffic Type */}
-      <div className="bg-card border border-card-border rounded-lg p-4">
-        <h3 className="font-bold mb-3 border-b border-gray-700 pb-2">TRAFFIC TYPE</h3>
-        <div className="space-y-2">
-          {(['tcp', 'udp', 'bidirectional'] as TrafficType[]).map((type) => (
-            <label
-              key={type}
-              className={`flex items-center gap-3 p-2 rounded cursor-pointer min-h-[44px] ${!disabled ? 'hover:bg-white/5' : ''}`}
-            >
-              <input
-                type="radio"
-                name="trafficType"
-                value={type}
-                checked={config.trafficType === type}
-                onChange={() => updateConfig({ trafficType: type })}
-                disabled={disabled}
-                className="w-5 h-5 accent-blue-500"
-              />
-              <span className="capitalize">{type === 'tcp' ? 'TCP (reliable)' : type === 'udp' ? 'UDP (real-time)' : 'Bidirectional'}</span>
-            </label>
-          ))}
-        </div>
-      </div>
-
-      {/* Duration */}
-      <div className="bg-card border border-card-border rounded-lg p-4">
-        <h3 className="font-bold mb-3 border-b border-gray-700 pb-2">TEST DURATION</h3>
-        <div className="grid grid-cols-3 gap-2">
-          {DURATIONS.map(({ label, value }) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => updateConfig({ durationSeconds: value })}
+    <div className="h-full flex gap-4">
+      {/* Left Column - Config Options */}
+      <div className="w-1/2 flex flex-col gap-3">
+        {/* Traffic Type & Pattern Row */}
+        <div className="grid grid-cols-2 gap-3">
+          <div className="bg-card border border-card-border rounded-lg p-3">
+            <label className="block font-bold text-sm text-gray-400 mb-2">TRAFFIC TYPE</label>
+            <select
+              value={config.trafficType}
+              onChange={(e) => updateConfig({ trafficType: e.target.value as TrafficType })}
               disabled={disabled}
-              className={`
-                min-h-[44px] px-3 py-2 rounded-lg font-medium
-                transition-colors focus-ring
-                ${config.durationSeconds === value ? 'bg-blue-600 text-white' : 'bg-gray-700 hover:bg-gray-600'}
-                ${disabled ? 'opacity-50 cursor-not-allowed' : ''}
-              `}
+              className="w-full h-[44px] px-3 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
+              <option value="tcp">TCP (reliable)</option>
+              <option value="udp">UDP (real-time)</option>
+              <option value="bidirectional">Bidirectional</option>
+            </select>
+          </div>
 
-      {/* Bandwidth Target */}
-      <div className="bg-card border border-card-border rounded-lg p-4">
-        <h3 className="font-bold mb-3 border-b border-gray-700 pb-2">BANDWIDTH TARGET</h3>
-        <div className="space-y-2">
-          {(['maximum', 'fixed', 'percentage'] as BandwidthMode[]).map((mode) => (
-            <label
-              key={mode}
-              className={`flex items-center gap-3 p-2 rounded cursor-pointer min-h-[44px] ${!disabled ? 'hover:bg-white/5' : ''}`}
+          <div className="bg-card border border-card-border rounded-lg p-3">
+            <label className="block font-bold text-sm text-gray-400 mb-2">PATTERN</label>
+            <select
+              value={config.trafficPattern}
+              onChange={(e) => updateConfig({ trafficPattern: e.target.value as TrafficPattern })}
+              disabled={disabled}
+              className="w-full h-[44px] px-3 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
-              <input
-                type="radio"
-                name="bandwidthMode"
-                value={mode}
-                checked={config.bandwidthMode === mode}
-                onChange={() => updateConfig({ bandwidthMode: mode })}
+              <option value="constant">Constant (steady)</option>
+              <option value="ramp">Ramp up (0-100%)</option>
+              <option value="burst">Burst (spike every 5s)</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Bandwidth */}
+        <div className="bg-card border border-card-border rounded-lg p-3">
+          <label className="block font-bold text-sm text-gray-400 mb-2">BANDWIDTH TARGET</label>
+          <div className="flex gap-3 items-center">
+            <select
+              value={config.bandwidthMode}
+              onChange={(e) => updateConfig({ bandwidthMode: e.target.value as BandwidthMode })}
+              disabled={disabled}
+              className="flex-1 h-[44px] px-3 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="maximum">Maximum (saturate)</option>
+              <option value="fixed">Fixed Mbps</option>
+              <option value="percentage">% of link</option>
+            </select>
+            {config.bandwidthMode !== 'maximum' && (
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min="1"
+                  max={config.bandwidthMode === 'percentage' ? 100 : 10000}
+                  value={config.bandwidthValue}
+                  onChange={(e) => updateConfig({ bandwidthValue: Math.max(1, parseInt(e.target.value, 10) || 100) })}
+                  disabled={disabled}
+                  className="w-24 h-[44px] px-3 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+                <span className="text-gray-400 text-sm w-12">{config.bandwidthMode === 'percentage' ? '%' : 'Mbps'}</span>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Duration */}
+        <div className="bg-card border border-card-border rounded-lg p-3">
+          <label className="block font-bold text-sm text-gray-400 mb-2">DURATION</label>
+          <div className="grid grid-cols-6 gap-2">
+            {DURATIONS.map(({ label, value }) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => updateConfig({ durationSeconds: value })}
                 disabled={disabled}
-                className="w-5 h-5 accent-blue-500"
-              />
-              <span className="capitalize">
-                {mode === 'maximum' ? 'Maximum (saturate)' : mode === 'fixed' ? 'Fixed rate' : 'Percentage'}
-              </span>
-            </label>
-          ))}
+                className={`
+                  h-[44px] px-2 rounded-lg font-medium text-sm
+                  transition-colors focus-ring
+                  ${config.durationSeconds === value ? 'bg-blue-600 text-white' : 'bg-gray-700 hover:bg-gray-600'}
+                  ${disabled ? 'opacity-50 cursor-not-allowed' : ''}
+                `}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Parallel Streams */}
+        <div className="bg-card border border-card-border rounded-lg p-3">
+          <label className="block font-bold text-sm text-gray-400 mb-2">PARALLEL STREAMS (per port)</label>
+          <div className="flex items-center justify-center gap-4">
+            <button
+              type="button"
+              onClick={() => updateConfig({ parallelStreams: Math.max(1, config.parallelStreams - 1) })}
+              disabled={disabled || config.parallelStreams <= 1}
+              className="w-12 h-12 rounded-lg bg-gray-700 hover:bg-gray-600 font-bold text-xl focus-ring disabled:opacity-50"
+              aria-label="Decrease streams"
+            >
+              ◄
+            </button>
+            <span className="text-3xl font-bold w-16 text-center">{config.parallelStreams}</span>
+            <button
+              type="button"
+              onClick={() => updateConfig({ parallelStreams: Math.min(8, config.parallelStreams + 1) })}
+              disabled={disabled || config.parallelStreams >= 8}
+              className="w-12 h-12 rounded-lg bg-gray-700 hover:bg-gray-600 font-bold text-xl focus-ring disabled:opacity-50"
+              aria-label="Increase streams"
+            >
+              ►
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Streams */}
-      <div className="bg-card border border-card-border rounded-lg p-4">
-        <h3 className="font-bold mb-3 border-b border-gray-700 pb-2">PARALLEL STREAMS</h3>
-        <div className="flex items-center justify-center gap-4 py-4">
-          <button
-            type="button"
-            onClick={() => updateConfig({ parallelStreams: Math.max(1, config.parallelStreams - 1) })}
-            disabled={disabled || config.parallelStreams <= 1}
-            className="w-12 h-12 rounded-lg bg-gray-700 hover:bg-gray-600 font-bold text-xl focus-ring disabled:opacity-50"
-            aria-label="Decrease streams"
-          >
-            ◄
-          </button>
-          <span className="text-3xl font-bold w-16 text-center">{config.parallelStreams}</span>
-          <button
-            type="button"
-            onClick={() => updateConfig({ parallelStreams: Math.min(8, config.parallelStreams + 1) })}
-            disabled={disabled || config.parallelStreams >= 8}
-            className="w-12 h-12 rounded-lg bg-gray-700 hover:bg-gray-600 font-bold text-xl focus-ring disabled:opacity-50"
-            aria-label="Increase streams"
-          >
-            ►
-          </button>
-        </div>
-        <p className="text-sm text-gray-400 text-center">Per port (more = better saturation)</p>
-      </div>
-
-      {/* Ports */}
-      <div className="bg-card border border-card-border rounded-lg p-4">
-        <h3 className="font-bold mb-3 border-b border-gray-700 pb-2">PORTS TO TEST</h3>
-        <div className="grid grid-cols-3 gap-2">
+      {/* Right Column - Port Selection */}
+      <div className="w-1/2 bg-card border border-card-border rounded-lg p-4 flex flex-col">
+        <label className="block font-bold text-sm text-gray-400 mb-3">PORTS TO TEST</label>
+        <div className="flex-1 grid grid-cols-2 gap-2 content-start">
           {PORTS.map((port) => (
             <label
               key={port}
-              className={`flex items-center gap-2 p-2 rounded cursor-pointer min-h-[44px] ${!disabled ? 'hover:bg-white/5' : ''}`}
+              className={`
+                flex items-center gap-3 p-3 rounded-lg cursor-pointer text-base
+                border transition-colors
+                ${config.ports.includes(port)
+                  ? 'border-blue-500 bg-blue-500/10'
+                  : 'border-gray-700 hover:bg-white/5'
+                }
+                ${disabled ? 'opacity-50 cursor-not-allowed' : ''}
+              `}
             >
               <input
                 type="checkbox"
@@ -158,53 +180,36 @@ export function ConfigPanel({ config, onChange, disabled = false }: ConfigPanelP
                 disabled={disabled}
                 className="w-5 h-5 accent-blue-500"
               />
-              <span>{port}</span>
+              <span className="font-medium">{port}</span>
             </label>
           ))}
         </div>
-        <div className="flex gap-2 mt-2">
+        <div className="flex gap-2 mt-3 pt-3 border-t border-gray-700">
           <button
             type="button"
             onClick={() => updateConfig({ ports: [...PORTS] })}
             disabled={disabled}
-            className="flex-1 py-2 text-sm bg-gray-700 rounded hover:bg-gray-600 focus-ring"
+            className="flex-1 py-2 text-sm bg-gray-700 rounded-lg hover:bg-gray-600 focus-ring font-medium"
           >
-            Select All
+            SELECT ALL
           </button>
           <button
             type="button"
             onClick={() => updateConfig({ ports: [] })}
             disabled={disabled}
-            className="flex-1 py-2 text-sm bg-gray-700 rounded hover:bg-gray-600 focus-ring"
+            className="flex-1 py-2 text-sm bg-gray-700 rounded-lg hover:bg-gray-600 focus-ring font-medium"
           >
-            Clear All
+            CLEAR ALL
           </button>
         </div>
-      </div>
 
-      {/* Traffic Pattern */}
-      <div className="bg-card border border-card-border rounded-lg p-4">
-        <h3 className="font-bold mb-3 border-b border-gray-700 pb-2">TRAFFIC PATTERN</h3>
-        <div className="space-y-2">
-          {(['constant', 'ramp', 'burst'] as TrafficPattern[]).map((pattern) => (
-            <label
-              key={pattern}
-              className={`flex items-center gap-3 p-2 rounded cursor-pointer min-h-[44px] ${!disabled ? 'hover:bg-white/5' : ''}`}
-            >
-              <input
-                type="radio"
-                name="trafficPattern"
-                value={pattern}
-                checked={config.trafficPattern === pattern}
-                onChange={() => updateConfig({ trafficPattern: pattern })}
-                disabled={disabled}
-                className="w-5 h-5 accent-blue-500"
-              />
-              <span className="capitalize">
-                {pattern === 'constant' ? 'Constant (steady)' : pattern === 'ramp' ? 'Ramp up (0→100%)' : 'Burst (spike every 5s)'}
-              </span>
-            </label>
-          ))}
+        {/* Config Summary */}
+        <div className="mt-3 pt-3 border-t border-gray-700 text-sm text-gray-400">
+          <p><strong>{config.ports.length}</strong> port{config.ports.length !== 1 ? 's' : ''} selected</p>
+          <p className="mt-1">
+            {config.trafficType.toUpperCase()} • {config.trafficPattern} •{' '}
+            {config.bandwidthMode === 'maximum' ? 'Max bandwidth' : `${config.bandwidthValue} ${config.bandwidthMode === 'percentage' ? '%' : 'Mbps'}`}
+          </p>
         </div>
       </div>
     </div>
