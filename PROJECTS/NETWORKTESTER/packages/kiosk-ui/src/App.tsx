@@ -2,6 +2,7 @@ import { Routes, Route } from 'react-router-dom';
 import MainMenu from './pages/MainMenu';
 import ProductionTest from './pages/ProductionTest';
 import NetworkScan from './pages/NetworkScan';
+import LoadTest from './pages/LoadTest';
 
 function App() {
   return (
@@ -10,7 +11,7 @@ function App() {
         <Route path="/" element={<MainMenu />} />
         <Route path="/production-test" element={<ProductionTest />} />
         <Route path="/network-scan" element={<NetworkScan />} />
-        <Route path="/load-test" element={<div>Load Test (SOW-008)</div>} />
+        <Route path="/load-test" element={<LoadTest />} />
         <Route path="/interference-test" element={<div>Interference Test (SOW-009)</div>} />
         <Route path="/settings" element={<div>Settings (SOW-012)</div>} />
       </Routes>
