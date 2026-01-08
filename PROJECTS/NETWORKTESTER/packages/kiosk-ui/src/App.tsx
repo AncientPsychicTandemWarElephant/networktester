@@ -3,6 +3,7 @@ import MainMenu from './pages/MainMenu';
 import ProductionTest from './pages/ProductionTest';
 import NetworkScan from './pages/NetworkScan';
 import LoadTest from './pages/LoadTest';
+import InterferenceTest from './pages/InterferenceTest';
 
 function App() {
   return (
@@ -12,7 +13,7 @@ function App() {
         <Route path="/production-test" element={<ProductionTest />} />
         <Route path="/network-scan" element={<NetworkScan />} />
         <Route path="/load-test" element={<LoadTest />} />
-        <Route path="/interference-test" element={<div>Interference Test (SOW-009)</div>} />
+        <Route path="/interference-test" element={<InterferenceTest />} />
         <Route path="/settings" element={<div>Settings (SOW-012)</div>} />
       </Routes>
     </div>
