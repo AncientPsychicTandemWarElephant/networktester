@@ -8,6 +8,9 @@ from .load_test import router as load_test_router
 from .interference import router as interference_router
 from .devices import router as devices_router
 from .config import router as config_router
+from ..routes.history import router as history_router
+from ..routes.export import router as export_router
+from ..routes.emergency_stop import router as emergency_stop_router
 
 
 def create_api_router() -> APIRouter:
@@ -24,6 +27,9 @@ def create_api_router() -> APIRouter:
     api_router.include_router(interference_router, tags=["interference"])
     api_router.include_router(devices_router, tags=["devices"])
     api_router.include_router(config_router, tags=["config"])
+    api_router.include_router(history_router, tags=["history"])
+    api_router.include_router(export_router, tags=["export"])
+    api_router.include_router(emergency_stop_router, tags=["emergency-stop"])
 
     return api_router
 
@@ -36,4 +42,7 @@ __all__ = [
     "interference_router",
     "devices_router",
     "config_router",
+    "history_router",
+    "export_router",
+    "emergency_stop_router",
 ]

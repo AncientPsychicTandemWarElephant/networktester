@@ -9,6 +9,7 @@ from .coordinator import TestCoordinator, get_test_coordinator
 from .agent_connection import AgentConnectionManager, get_connection_manager
 from .results_storage import ResultsStorage, get_results_storage
 from .usb_export import USBExportService, get_usb_export_service
+from .test_manager import TestManager, get_test_manager
 
 __all__ = [
     "AgentClient",
@@ -29,4 +30,6 @@ __all__ = [
     "get_results_storage",
     "USBExportService",
     "get_usb_export_service",
+    "TestManager",
+    "get_test_manager",
 ]
