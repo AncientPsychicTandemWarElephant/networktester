@@ -1,0 +1,13 @@
+[Unit]
+Description=Setup network namespaces for NetworkTester
+After=network.target NetworkManager.service
+Before=networktester-kiosk-backend.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/setup-netns.sh
+ExecStop=/usr/local/bin/cleanup-netns.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
