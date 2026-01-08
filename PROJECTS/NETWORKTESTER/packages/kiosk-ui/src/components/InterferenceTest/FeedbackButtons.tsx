@@ -1,9 +1,10 @@
-import { FEEDBACK_OPTIONS, type FeedbackType, type FeedbackSeverity } from './types';
+// SOW-019: Feedback Buttons - Tripled height (150px)
+
+import { FEEDBACK_BUTTONS, type FeedbackType, type FeedbackSeverity } from './types';
 
 export interface FeedbackButtonsProps {
   onFeedback: (type: FeedbackType, severity: FeedbackSeverity) => void;
   disabled?: boolean;
-  customOptions?: string[];
 }
 
 const COLOR_CLASSES: Record<string, string> = {
@@ -12,41 +13,32 @@ const COLOR_CLASSES: Record<string, string> = {
   red: 'bg-red-600 hover:bg-red-700 border-red-500',
 };
 
-export function FeedbackButtons({ onFeedback, disabled = false, customOptions = [] }: FeedbackButtonsProps) {
+export function FeedbackButtons({ onFeedback, disabled = false }: FeedbackButtonsProps) {
   return (
-    <div className="bg-card border border-card-border rounded-lg p-3" data-testid="feedback-buttons-panel">
-      <h3 className="font-bold mb-2 text-sm text-gray-400">OPERATOR FEEDBACK</h3>
-      <div className="grid grid-cols-3 gap-2" aria-live="polite">
-        {FEEDBACK_OPTIONS.map((opt) => (
+    <div
+      className="bg-card border border-card-border rounded-lg p-4"
+      data-testid="feedback-panel"
+    >
+      <h3 className="font-bold mb-3 text-sm text-gray-400">OPERATOR FEEDBACK</h3>
+      <div className="grid grid-cols-4 gap-3" aria-live="polite">
+        {FEEDBACK_BUTTONS.map((btn) => (
           <button
-            key={opt.type}
+            key={btn.type}
             type="button"
-            onClick={() => onFeedback(opt.type, opt.severity)}
+            onClick={() => onFeedback(btn.type, btn.severity)}
             disabled={disabled}
-            className={`h-[50px] px-3 rounded-lg font-bold text-sm border-2 transition-all focus-ring btn-press ${
-              COLOR_CLASSES[opt.color]
-            } ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
-            aria-label={`Report ${opt.label.toLowerCase()}`}
-            data-testid={`feedback-${opt.type}`}
+            className={`
+              h-[150px] px-4 rounded-xl font-bold text-lg border-2
+              transition-all focus-ring btn-press
+              flex flex-col items-center justify-center gap-3
+              ${COLOR_CLASSES[btn.color]}
+              ${disabled ? 'opacity-50 cursor-not-allowed' : ''}
+            `}
+            aria-label={`Report ${btn.label.toLowerCase()}`}
+            data-testid={`feedback-${btn.type}`}
           >
-            <span className="mr-1">{opt.icon}</span>
-            {opt.label}
-          </button>
-        ))}
-        {customOptions.map((label) => (
-          <button
-            key={label}
-            type="button"
-            onClick={() => onFeedback('custom', 'warning')}
-            disabled={disabled}
-            className={`h-[50px] px-3 rounded-lg font-bold text-sm border-2 transition-all focus-ring btn-press bg-purple-600 hover:bg-purple-700 border-purple-500 ${
-              disabled ? 'opacity-50 cursor-not-allowed' : ''
-            }`}
-            aria-label={`Report ${label}`}
-            data-testid={`feedback-custom-${label.toLowerCase().replace(/\s+/g, '-')}`}
-          >
-            <span className="mr-1">●</span>
-            {label.toUpperCase()}
+            <span className="text-4xl">{btn.icon}</span>
+            <span className="text-center leading-tight">{btn.label}</span>
           </button>
         ))}
       </div>

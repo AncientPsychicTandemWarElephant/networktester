@@ -2,11 +2,14 @@ import { useState, useCallback, useRef, useEffect } from 'react';
 import type {
   InterferenceTestConfig,
   TestEvent,
-  FeedbackType,
+  FeedbackTypeLegacyWithCustom,
   FeedbackSeverity,
   InterferenceTestResult,
 } from '../components/InterferenceTest';
 import { DEFAULT_CONFIG } from '../components/InterferenceTest';
+
+// Use legacy type alias for this hook
+type FeedbackType = FeedbackTypeLegacyWithCustom;
 import { api } from '../api/kiosk-backend';
 
 type TestState = 'idle' | 'running' | 'completed';
@@ -26,6 +29,7 @@ export function useInterferenceTest() {
 
   const autoRampIntervalRef = useRef<number | null>(null);
   const startTimeRef = useRef<string | null>(null);
+  const sessionIdRef = useRef<string | null>(null);
 
   const addEvent = useCallback((event: Omit<TestEvent, 'timestamp'>) => {
     const timestamp = formatTime(new Date());
@@ -44,13 +48,15 @@ export function useInterferenceTest() {
     setLevel(0);
     setEvents([]);
     startTimeRef.current = new Date().toISOString();
+    sessionIdRef.current = null;
     addEvent({ type: 'start', level: 0 });
 
     try {
-      await api.post('/interference/start', {
+      const response = await api.post('/interference/start', {
         levelPercent: 0,
         trafficType: config.trafficType,
       });
+      sessionIdRef.current = response.data.session_id;
     } catch {
       // Continue with simulation mode
     }
@@ -66,7 +72,9 @@ export function useInterferenceTest() {
     setTestState('completed');
 
     try {
-      await api.post('/interference/stop');
+      if (sessionIdRef.current) {
+        await api.post(`/interference/${sessionIdRef.current}/stop`);
+      }
     } catch {
       // Best effort
     }
@@ -79,7 +87,9 @@ export function useInterferenceTest() {
       addEvent({ type: 'level_change', level: clamped });
 
       try {
-        await api.put('/interference/level', { levelPercent: clamped });
+        if (sessionIdRef.current) {
+          await api.put(`/interference/${sessionIdRef.current}/level`, { levelPercent: clamped });
+        }
       } catch {
         // Continue with local state
       }
@@ -98,7 +108,9 @@ export function useInterferenceTest() {
       }
 
       try {
-        await api.post('/interference/feedback', { type, levelAtTime: level });
+        if (sessionIdRef.current) {
+          await api.post(`/interference/${sessionIdRef.current}/feedback`, { type, levelAtTime: level });
+        }
       } catch {
         // Continue with local logging
       }
@@ -143,6 +155,7 @@ export function useInterferenceTest() {
     setEvents([]);
     setIsAutoRamping(false);
     startTimeRef.current = null;
+    sessionIdRef.current = null;
   }, []);
 
   const getResult = useCallback((): InterferenceTestResult => {

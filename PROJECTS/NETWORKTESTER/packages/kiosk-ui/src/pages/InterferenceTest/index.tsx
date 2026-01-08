@@ -1,136 +1,100 @@
+// SOW-019: Interference Test Redesign - Per-channel control with feedback buttons
 import { useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAgentStatus } from '../../hooks/useAgentStatus';
-import { useInterferenceTest } from '../../hooks/useInterferenceTest';
+import { useChannelInterference } from '../../hooks/useChannelInterference';
 import { PageLayout } from '../../components/layout/PageLayout';
 import {
-  WarningBanner,
-  InterferenceSlider,
+  DiagramPanel,
+  ChannelStatusTable,
+  ChannelControlPopup,
   FeedbackButtons,
-  TestLog,
-  ResultsTimeline,
-  TrafficIndicator,
+  type ChannelMode,
 } from '../../components/InterferenceTest';
+import { LiveLog } from '../../components/shared/LiveLog';
 import { ConfigScreen } from './ConfigScreen';
 
-type Screen = 'test' | 'config' | 'results';
+type Screen = 'test' | 'config';
 
 export default function InterferenceTest() {
   const navigate = useNavigate();
   const { data: agentStatus } = useAgentStatus();
   const [screen, setScreen] = useState<Screen>('test');
-  const [showConfirmDialog, setShowConfirmDialog] = useState(false);
+  const [isPopupOpen, setIsPopupOpen] = useState(false);
 
   const {
-    config,
-    setConfig,
     testState,
-    level,
-    events,
-    isAutoRamping,
-    startInjection,
-    stopInjection,
-    changeLevel,
+    channels,
+    logEntries,
+    feedbackLog,
+    testDuration,
+    startTest,
+    stopTest,
+    applyMode,
     recordFeedback,
-    startAutoRamp,
-    stopAutoRamp,
     resetTest,
-    getResult,
-  } = useInterferenceTest();
+  } = useChannelInterference();
 
   const isAgentConnected = agentStatus?.status === 'connected';
-  const isRunning = testState === 'running';
+  const isActive = testState === 'active';
   const isCompleted = testState === 'completed';
+  const hasActiveChannels = channels.some((c) => c.mode !== 'idle');
 
-  const handleStart = useCallback(() => {
-    if (config.confirmBeforeStart) {
-      setShowConfirmDialog(true);
-    } else {
-      startInjection();
-    }
-  }, [config.confirmBeforeStart, startInjection]);
-
-  const handleConfirmStart = useCallback(() => {
-    setShowConfirmDialog(false);
-    startInjection();
-  }, [startInjection]);
+  // Tether status based on test state
+  const tetherStatus = isActive && hasActiveChannels ? 'active' : isAgentConnected ? 'connected' : 'disconnected';
 
   const handleBack = () => {
-    if (isRunning) {
-      stopInjection();
+    if (isActive) {
+      stopTest();
     }
     navigate('/');
   };
 
-  const handleViewResults = () => {
-    setScreen('results');
-  };
+  const handleBrixClick = useCallback(() => {
+    setIsPopupOpen(true);
+  }, []);
 
-  const handleExportLog = () => {
-    const result = getResult();
-    const blob = new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `interference-test-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const handleApplyMode = useCallback(
+    (channelNames: string[], mode: ChannelMode, level?: number) => {
+      applyMode(channelNames, mode, level);
+    },
+    [applyMode]
+  );
+
+  const handleViewResults = () => {
+    // Navigate to results page with test data
+    navigate('/results', {
+      state: {
+        testType: 'interference',
+        duration: testDuration,
+        channelActivity: channels,
+        events: feedbackLog.map((f) => ({
+          timestamp: f.timestamp,
+          type: 'feedback',
+          feedback: f,
+        })),
+        summary: {
+          duration: testDuration,
+          activeChannels: channels.filter((c) => c.mode !== 'idle').length,
+          feedbackCounts: {
+            good: feedbackLog.filter((f) => f.type === 'all_good').length,
+            warning: feedbackLog.filter((f) =>
+              ['video_choppy', 'ctrl_lag'].includes(f.type)
+            ).length,
+            critical: feedbackLog.filter((f) => f.type === 'lost_conn').length,
+          },
+        },
+      },
+    });
   };
 
   if (screen === 'config') {
     return (
       <ConfigScreen
-        config={config}
-        onSave={(newConfig) => {
-          setConfig(newConfig);
-          setScreen('test');
-        }}
+        config={{ confirmBeforeStart: true } as never}
+        onSave={() => setScreen('test')}
         onCancel={() => setScreen('test')}
       />
-    );
-  }
-
-  if (screen === 'results') {
-    const result = getResult();
-    return (
-      <PageLayout title="Interference Test - Results">
-        <header className="h-[60px] bg-card border-b border-card-border px-6 flex items-center justify-center">
-          <h1 className="text-xl font-bold">INTERFERENCE TEST RESULTS</h1>
-        </header>
-
-        <main className="flex-1 min-h-0 p-4 overflow-auto touch-scroll">
-          <ResultsTimeline
-            events={result.events}
-            maxLevel={result.summary.maxLevelReached}
-            firstWarningLevel={result.summary.firstWarningLevel}
-            headroomPercent={result.summary.headroomPercent}
-          />
-        </main>
-
-        <footer className="h-[80px] border-t border-card-border px-6 flex items-center justify-end gap-4">
-          <button
-            type="button"
-            onClick={handleExportLog}
-            className="w-[160px] h-[56px] rounded-xl font-bold text-lg bg-gray-700 hover:bg-gray-600 focus-ring btn-press"
-            aria-label="Export test log as JSON"
-            data-testid="export-button"
-          >
-            EXPORT LOG
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              resetTest();
-              setScreen('test');
-            }}
-            className="w-[200px] h-[56px] rounded-xl font-bold text-lg bg-blue-600 hover:bg-blue-700 focus-ring btn-press"
-            aria-label="Return to test screen"
-            data-testid="ok-button"
-          >
-            OK
-          </button>
-        </footer>
-      </PageLayout>
     );
   }
 
@@ -159,38 +123,42 @@ export default function InterferenceTest() {
         </div>
       </header>
 
-      {/* Warning Banner */}
-      <WarningBanner isInjecting={isRunning} />
+      {/* Warning Banner - only when injection is active */}
+      {isActive && hasActiveChannels && (
+        <div
+          className="h-[40px] bg-orange-600 flex items-center justify-center gap-2 font-bold"
+          role="alert"
+          aria-live="assertive"
+          data-testid="warning-banner"
+        >
+          <span className="text-xl">⚠️</span>
+          <span>INTERFERENCE INJECTION ACTIVE</span>
+        </div>
+      )}
 
-      {/* Main Content - compact layout */}
-      <main className="flex-1 min-h-0 p-3 flex flex-col gap-2">
-        {/* Top row: Slider and Traffic Indicator */}
-        <div className="grid grid-cols-2 gap-3">
-          <InterferenceSlider
-            value={level}
-            onChange={changeLevel}
-            disabled={!isRunning}
-            linkSpeedMbps={config.linkSpeedMbps}
+      {/* Main Content - Two column layout */}
+      <main className="flex-1 min-h-0 p-4 flex flex-col gap-4">
+        {/* Top row: Diagram and Channel Status */}
+        <div className="grid grid-cols-2 gap-4">
+          <DiagramPanel
+            channels={channels}
+            onBrixClick={handleBrixClick}
+            tetherStatus={tetherStatus}
           />
-          <TrafficIndicator
-            level={level}
-            isActive={isRunning}
-            linkSpeedMbps={config.linkSpeedMbps}
-          />
+          <ChannelStatusTable channels={channels} />
         </div>
 
-        {/* Bottom row: Feedback and Log */}
-        <div className="grid grid-cols-2 gap-3 flex-1 min-h-0">
+        {/* Bottom row: Feedback Buttons and Live Log */}
+        <div className="grid grid-cols-2 gap-4 flex-1 min-h-0">
           <FeedbackButtons
             onFeedback={recordFeedback}
-            disabled={!isRunning}
-            customOptions={config.customFeedbackOptions}
+            disabled={!isActive}
           />
-          <TestLog events={events} />
+          <LiveLog entries={logEntries} maxEntries={100} />
         </div>
       </main>
 
-      {/* Footer Controls - 80px with buttons right-aligned */}
+      {/* Footer Controls */}
       <footer className="h-[80px] border-t border-card-border px-6 flex items-center justify-end gap-4">
         {testState === 'idle' && (
           <>
@@ -205,43 +173,38 @@ export default function InterferenceTest() {
             </button>
             <button
               type="button"
-              onClick={handleStart}
+              onClick={startTest}
               disabled={!isAgentConnected}
               className={`w-[200px] h-[56px] rounded-xl font-bold text-lg transition-all focus-ring btn-press ${
                 isAgentConnected
                   ? 'bg-green-600 hover:bg-green-700'
                   : 'bg-gray-700 text-gray-400 cursor-not-allowed'
               }`}
-              aria-label="Start injection"
-              data-testid="start-button"
+              aria-label="Start injection test"
+              data-testid="start-inject-button"
             >
               START INJECT
             </button>
           </>
         )}
 
-        {isRunning && (
+        {isActive && (
           <>
             <button
               type="button"
-              onClick={isAutoRamping ? stopAutoRamp : startAutoRamp}
-              aria-pressed={isAutoRamping}
-              className={`w-[160px] h-[56px] rounded-xl font-bold text-lg focus-ring btn-press ${
-                isAutoRamping
-                  ? 'bg-yellow-600 hover:bg-yellow-700 animate-pulse'
-                  : 'bg-purple-600 hover:bg-purple-700'
-              }`}
-              aria-label={isAutoRamping ? 'Stop auto ramp mode' : 'Start auto ramp mode'}
-              data-testid="auto-ramp-button"
+              onClick={handleBrixClick}
+              className="w-[160px] h-[56px] rounded-xl font-bold text-lg bg-gray-700 hover:bg-gray-600 focus-ring btn-press"
+              aria-label="Configure channels"
+              data-testid="configure-button"
             >
-              {isAutoRamping ? 'STOP RAMP' : 'AUTO RAMP'}
+              CONFIGURE
             </button>
             <button
               type="button"
-              onClick={stopInjection}
+              onClick={stopTest}
               className="w-[200px] h-[56px] rounded-xl font-bold text-lg bg-red-600 hover:bg-red-700 focus-ring btn-press"
               aria-label="Stop injection"
-              data-testid="stop-button"
+              data-testid="stop-inject-button"
             >
               STOP INJECT
             </button>
@@ -272,45 +235,13 @@ export default function InterferenceTest() {
         )}
       </footer>
 
-      {/* Confirmation Dialog */}
-      {showConfirmDialog && (
-        <div
-          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="confirm-title"
-        >
-          <div className="bg-card border border-card-border rounded-xl p-6 max-w-md">
-            <h2 id="confirm-title" className="text-xl font-bold mb-4">
-              Confirm Injection Start
-            </h2>
-            <p className="text-gray-300 mb-6">
-              You are about to inject interference traffic into a live system. Ensure the robot operator
-              is aware and ready to provide feedback.
-            </p>
-            <div className="flex gap-4 justify-end">
-              <button
-                type="button"
-                onClick={() => setShowConfirmDialog(false)}
-                className="min-w-[100px] min-h-[60px] px-6 py-3 rounded-lg bg-gray-700 hover:bg-gray-600 font-bold focus-ring"
-                aria-label="Cancel"
-                data-testid="cancel-confirm-button"
-              >
-                CANCEL
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmStart}
-                className="min-w-[100px] min-h-[60px] px-6 py-3 rounded-lg bg-red-600 hover:bg-red-700 font-bold focus-ring"
-                aria-label="Confirm and start injection"
-                data-testid="confirm-start-button"
-              >
-                START
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Channel Control Popup */}
+      <ChannelControlPopup
+        isOpen={isPopupOpen}
+        channels={channels}
+        onApplyMode={handleApplyMode}
+        onClose={() => setIsPopupOpen(false)}
+      />
     </PageLayout>
   );
 }
