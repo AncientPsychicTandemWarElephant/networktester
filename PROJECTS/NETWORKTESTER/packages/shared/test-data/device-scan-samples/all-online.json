@@ -1,0 +1,20 @@
+{
+  "devices": [
+    {"ip": "10.42.0.1", "name": "Controller PC", "device_type": "controller", "online": true, "ping_ms": 0.8, "ports": []},
+    {"ip": "10.42.0.10", "name": "Robot TCP-RS485", "device_type": "serial", "online": true, "ping_ms": 1.2, "ports": [{"port": 1002, "open": true}, {"port": 1003, "open": true}]},
+    {"ip": "10.42.0.11", "name": "Front Camera", "device_type": "camera", "online": true, "ping_ms": 1.5, "ports": [{"port": 554, "open": true}, {"port": 8554, "open": true}]},
+    {"ip": "10.42.0.12", "name": "Payload Camera", "device_type": "camera", "online": true, "ping_ms": 1.3, "ports": [{"port": 554, "open": true}, {"port": 8554, "open": true}]},
+    {"ip": "10.42.0.13", "name": "Rear Camera", "device_type": "camera", "online": true, "ping_ms": 1.1, "ports": [{"port": 554, "open": true}]},
+    {"ip": "10.42.0.20", "name": "Auxiliary TCP-Serial", "device_type": "serial", "online": true, "ping_ms": 0.9, "ports": [{"port": 1002, "open": true}]},
+    {"ip": "10.42.0.100", "name": "Magneto (LattePanda)", "device_type": "compute", "online": true, "ping_ms": 1.8, "ports": []},
+    {"ip": "10.42.0.101", "name": "Magneto Femto", "device_type": "camera", "online": true, "ping_ms": 1.4, "ports": []},
+    {"ip": "10.42.0.111", "name": "Scope 4K Femto", "device_type": "camera", "online": true, "ping_ms": 1.6, "ports": [{"port": 1002, "open": true}, {"port": 1003, "open": true}]},
+    {"ip": "10.42.0.113", "name": "Monic PWM PCB", "device_type": "control", "online": true, "ping_ms": 0.7, "ports": [{"port": 1002, "open": true}]},
+    {"ip": "10.42.0.201", "name": "Argus Lidar", "device_type": "lidar", "online": true, "ping_ms": 1.9, "ports": [{"port": 2368, "open": true}, {"port": 56300, "open": true}]},
+    {"ip": "10.42.0.202", "name": "Argus TCP2Serial/IMU", "device_type": "serial", "online": true, "ping_ms": 1.2, "ports": [{"port": 1002, "open": true}, {"port": 1003, "open": true}]},
+    {"ip": "10.42.0.205", "name": "Sonobotics UT Module", "device_type": "sensor", "online": true, "ping_ms": 1.0, "ports": []},
+    {"ip": "10.42.0.206", "name": "Thornetix UT Module", "device_type": "sensor", "online": true, "ping_ms": 1.1, "ports": [{"port": 3134, "open": true}]}
+  ],
+  "unknown_devices": [],
+  "duration_ms": 2500
+}

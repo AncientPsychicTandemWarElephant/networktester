@@ -1,0 +1,42 @@
+{
+  "start": {
+    "test_start": {
+      "protocol": "UDP",
+      "num_streams": 1,
+      "blksize": 8192,
+      "duration": 10
+    },
+    "timestamp": {
+      "time": "2024-01-07T10:20:00Z",
+      "timesecs": 1704621600
+    }
+  },
+  "intervals": [
+    {"sum": {"start": 0.0, "end": 1.0, "seconds": 1.0, "bytes": 117440512, "bits_per_second": 939524096, "packets": 14336, "lost_packets": 0, "lost_percent": 0.0}},
+    {"sum": {"start": 1.0, "end": 2.0, "seconds": 1.0, "bytes": 117964800, "bits_per_second": 943718400, "packets": 14400, "lost_packets": 1, "lost_percent": 0.007}},
+    {"sum": {"start": 2.0, "end": 3.0, "seconds": 1.0, "bytes": 117178368, "bits_per_second": 937426944, "packets": 14304, "lost_packets": 0, "lost_percent": 0.0}},
+    {"sum": {"start": 3.0, "end": 4.0, "seconds": 1.0, "bytes": 117702656, "bits_per_second": 941621248, "packets": 14368, "lost_packets": 0, "lost_percent": 0.0}},
+    {"sum": {"start": 4.0, "end": 5.0, "seconds": 1.0, "bytes": 117440512, "bits_per_second": 939524096, "packets": 14336, "lost_packets": 2, "lost_percent": 0.014}},
+    {"sum": {"start": 5.0, "end": 6.0, "seconds": 1.0, "bytes": 118226944, "bits_per_second": 945815552, "packets": 14432, "lost_packets": 0, "lost_percent": 0.0}},
+    {"sum": {"start": 6.0, "end": 7.0, "seconds": 1.0, "bytes": 117178368, "bits_per_second": 937426944, "packets": 14304, "lost_packets": 0, "lost_percent": 0.0}},
+    {"sum": {"start": 7.0, "end": 8.0, "seconds": 1.0, "bytes": 117702656, "bits_per_second": 941621248, "packets": 14368, "lost_packets": 1, "lost_percent": 0.007}},
+    {"sum": {"start": 8.0, "end": 9.0, "seconds": 1.0, "bytes": 117440512, "bits_per_second": 939524096, "packets": 14336, "lost_packets": 0, "lost_percent": 0.0}},
+    {"sum": {"start": 9.0, "end": 10.0, "seconds": 1.0, "bytes": 117964800, "bits_per_second": 943718400, "packets": 14400, "lost_packets": 0, "lost_percent": 0.0}}
+  ],
+  "end": {
+    "sum_sent": {
+      "bytes": 1176240128,
+      "bits_per_second": 940992102
+    },
+    "sum_received": {
+      "bytes": 1176207360,
+      "bits_per_second": 940965888
+    },
+    "sum": {
+      "jitter_ms": 0.523,
+      "lost_packets": 4,
+      "packets": 143584,
+      "lost_percent": 0.003
+    }
+  }
+}
