@@ -4,6 +4,7 @@ import ProductionTest from './pages/ProductionTest';
 import NetworkScan from './pages/NetworkScan';
 import LoadTest from './pages/LoadTest';
 import InterferenceTest from './pages/InterferenceTest';
+import Settings from './pages/Settings';
 
 function App() {
   return (
@@ -14,7 +15,7 @@ function App() {
         <Route path="/network-scan" element={<NetworkScan />} />
         <Route path="/load-test" element={<LoadTest />} />
         <Route path="/interference-test" element={<InterferenceTest />} />
-        <Route path="/settings" element={<div>Settings (SOW-012)</div>} />
+        <Route path="/settings" element={<Settings />} />
       </Routes>
     </div>
   );
