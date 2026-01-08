@@ -1,0 +1,113 @@
+// SOW-020: Shared Results Page Types
+
+// Channel activity data for visualization
+export interface ChannelActivityData {
+  channel: string;                     // "CH 1", "CH 2", etc.
+  segments: ActivitySegment[];         // Time segments with levels
+  summaryValue: string;                // "Max: 940 Mbps" or "Inactive"
+}
+
+export interface ActivitySegment {
+  startTime: number;                   // Seconds from test start
+  endTime: number;
+  level: number;                       // 0-100 for interference, Mbps for load
+  mode?: string;                       // "TCP", "UDP", "10s", "CONST", etc.
+}
+
+// Result event - unified for both test types
+export interface ResultEvent {
+  time: number;                        // Seconds from test start
+  type: 'feedback' | 'plan_event' | 'config_change';
+  icon: string;                        // '✓' | '⚠' | '✗' | '▶' | '▲' | '■' | '▼' | '○'
+  label: string;                       // "ALL GOOD", "RAMP", etc.
+  severity?: 'good' | 'warning' | 'critical' | 'info';
+  context?: string;                    // "CH1: 80%", "CH1+2: TCP 500"
+}
+
+// Test summary
+export interface TestSummary {
+  duration: number;
+  activeChannels: number;
+  // Interference-specific
+  feedbackCounts?: {
+    good: number;
+    warning: number;
+    critical: number;
+  };
+  // Load-specific
+  planName?: string;
+  avgThroughput?: number;
+  peakThroughput?: number;
+}
+
+// Bidirectional analysis (optional - when agent data available)
+export interface ChannelComparison {
+  channel: string;                      // "CH 1", "CH 2", etc.
+  trafficType: string;                  // "Bulk TCP", "Video", "Lidar"
+  kioskSent: {
+    packets: number;
+    bytes: number;
+  };
+  agentReceived: {
+    packets: number;
+    bytes: number;
+    jitter?: number;                    // ms, for video/lidar
+  };
+  verdict: {
+    status: 'pass' | 'warn' | 'fail';
+    lossPercent: number;
+    message: string;                    // "PASS (network loss, agent OK)"
+  };
+}
+
+// Test results data passed via navigation state
+export interface TestResultsState {
+  testType: 'interference' | 'load';
+  duration: number;                    // Total seconds
+  channelActivity: ChannelActivityData[];
+  events: ResultEvent[];
+  summary: TestSummary;
+  bidirectionalData?: ChannelComparison[];  // Optional - from SOW-023 agent collection
+}
+
+// Time axis tick interval based on duration
+export function getTickInterval(duration: number): { interval: number; formatFn: (s: number) => string } {
+  if (duration < 120) {
+    // < 2 min: 15 second intervals
+    return { interval: 15, formatFn: formatMMSS };
+  } else if (duration < 600) {
+    // 2-10 min: 1 minute intervals
+    return { interval: 60, formatFn: formatMMSS };
+  } else if (duration < 1800) {
+    // 10-30 min: 5 minute intervals
+    return { interval: 300, formatFn: formatMMSS };
+  } else {
+    // > 30 min: 10 minute intervals
+    return { interval: 600, formatFn: formatMMSS };
+  }
+}
+
+// Format seconds as M:SS
+export function formatMMSS(seconds: number): string {
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.floor(seconds % 60);
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
+
+// Event icon colors
+export const SEVERITY_COLORS: Record<string, string> = {
+  good: 'text-green-400',
+  warning: 'text-yellow-400',
+  critical: 'text-red-400',
+  info: 'text-blue-400',
+};
+
+// Get time ticks for the axis
+export function getTimeTicks(duration: number): number[] {
+  const { interval } = getTickInterval(duration);
+  const ticks: number[] = [];
+  for (let t = 0; t <= duration; t += interval) {
+    ticks.push(t);
+  }
+  return ticks;
+}
