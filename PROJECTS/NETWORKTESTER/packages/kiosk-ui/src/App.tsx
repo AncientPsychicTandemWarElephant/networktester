@@ -1,0 +1,19 @@
+import { Routes, Route } from 'react-router-dom';
+import MainMenu from './pages/MainMenu';
+
+function App() {
+  return (
+    <div className="min-h-screen bg-background text-white">
+      <Routes>
+        <Route path="/" element={<MainMenu />} />
+        <Route path="/production-test" element={<div>Production Test (SOW-006)</div>} />
+        <Route path="/network-scan" element={<div>Network Scan (SOW-007)</div>} />
+        <Route path="/load-test" element={<div>Load Test (SOW-008)</div>} />
+        <Route path="/interference-test" element={<div>Interference Test (SOW-009)</div>} />
+        <Route path="/settings" element={<div>Settings (SOW-012)</div>} />
+      </Routes>
+    </div>
+  );
+}
+
+export default App;
