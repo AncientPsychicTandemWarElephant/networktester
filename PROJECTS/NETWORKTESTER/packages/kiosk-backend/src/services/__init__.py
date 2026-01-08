@@ -7,6 +7,8 @@ from .session_manager import SessionManager, get_session_manager
 from .config_service import ConfigService, get_config_service
 from .coordinator import TestCoordinator, get_test_coordinator
 from .agent_connection import AgentConnectionManager, get_connection_manager
+from .results_storage import ResultsStorage, get_results_storage
+from .usb_export import USBExportService, get_usb_export_service
 
 __all__ = [
     "AgentClient",
@@ -23,4 +25,8 @@ __all__ = [
     "get_test_coordinator",
     "AgentConnectionManager",
     "get_connection_manager",
+    "ResultsStorage",
+    "get_results_storage",
+    "USBExportService",
+    "get_usb_export_service",
 ]
