@@ -1,213 +1,413 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+// SOW-018: Load Test Redesign - Main Page
+
+import { useState, useCallback, useRef, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAgentStatus } from '../../hooks/useAgentStatus';
 import { PageLayout } from '../../components/layout/PageLayout';
 import {
-  ConfigPanel,
-  LoadTestDiagramPanel,
-  LoadTestPortTable,
-  MetricsPanel,
-  type LoadTestConfig,
-  type PortMetrics,
-  type PortLoadStatus,
+  DiagramPanel,
+  ChannelStatusTable,
+  ChannelConfigPopup,
+  TimelinePanel,
+  TimelineEditorPopup,
+  type ChannelConfig,
+  type ChannelMetrics,
+  type TimelineEvent,
+  type StressTestPlan,
+  type LogEntry,
+  CHANNELS,
+  createDefaultChannelConfigs,
+  createDefaultPlan,
 } from '../../components/LoadTest';
+import { LiveLog } from '../../components/shared';
 import { api } from '../../api/kiosk-backend';
 
-type TestState = 'config' | 'running' | 'completed';
+// SOW-018: State types
+type TestState = 'idle' | 'running' | 'paused' | 'completed';
 
-const DEFAULT_CONFIG: LoadTestConfig = {
-  trafficType: 'tcp',
-  durationSeconds: 120,
-  bandwidthMode: 'maximum',
-  bandwidthValue: 500,
-  parallelStreams: 4,
-  ports: ['Tether', 'Port 1', 'Port 2', 'Port 3', 'Port 4', 'Port 5'],
-  trafficPattern: 'constant',
-};
-
-interface TestMetrics {
-  aggregateThroughputMbps: number;
-  theoreticalMaxMbps: number;
-  avgLatencyMs: number;
-  packetLossPercent: number;
-  retransmits: number;
-  jitterMs: number;
+interface LoadTestPageState {
+  testState: TestState;
+  channelConfigs: ChannelConfig[];
+  channelMetrics: ChannelMetrics[];
+  plan: StressTestPlan;
+  elapsed: number;
+  logEntries: LogEntry[];
+  isChannelPopupOpen: boolean;
+  isTimelineEditorOpen: boolean;
 }
 
-const INITIAL_METRICS: TestMetrics = {
-  aggregateThroughputMbps: 0,
-  theoreticalMaxMbps: 6000,
-  avgLatencyMs: 0,
-  packetLossPercent: 0,
-  retransmits: 0,
-  jitterMs: 0,
-};
+// Helper to format timestamp as HH:MM:SS
+function formatTimestamp(): string {
+  return new Date().toLocaleTimeString('en-US', {
+    hour12: false,
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+}
 
-function createInitialPortMetrics(ports: string[]): PortMetrics[] {
-  return ports.map((port) => ({
-    port,
+// Create initial metrics (all idle)
+function createInitialMetrics(): ChannelMetrics[] {
+  return CHANNELS.map(ch => ({
+    channel: ch,
     throughputMbps: 0,
-    maxMbps: 1000,
-    status: 'healthy' as const,
+    status: 'idle',
   }));
 }
+
+// Initial state
+const INITIAL_STATE: LoadTestPageState = {
+  testState: 'idle',
+  channelConfigs: createDefaultChannelConfigs(),
+  channelMetrics: createInitialMetrics(),
+  plan: createDefaultPlan(),
+  elapsed: 0,
+  logEntries: [],
+  isChannelPopupOpen: false,
+  isTimelineEditorOpen: false,
+};
 
 export default function LoadTest() {
   const navigate = useNavigate();
   const { data: agentStatus } = useAgentStatus();
 
-  const [testState, setTestState] = useState<TestState>('config');
-  const [config, setConfig] = useState<LoadTestConfig>(DEFAULT_CONFIG);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [portMetrics, setPortMetrics] = useState<PortMetrics[]>([]);
-  const [testMetrics, setTestMetrics] = useState<TestMetrics>(INITIAL_METRICS);
-  const [sessionId, setSessionId] = useState<string | null>(null);
-
+  const [state, setState] = useState<LoadTestPageState>(INITIAL_STATE);
   const stopRequestedRef = useRef(false);
-  const intervalRef = useRef<number | null>(null);
+  const timerRef = useRef<number | null>(null);
+  const pollRef = useRef<number | null>(null);
+  const sessionIdRef = useRef<string | null>(null);
 
   const isAgentConnected = agentStatus?.status === 'connected';
 
+  // Derived state
+  const tetherStatus: 'connected' | 'disconnected' | 'testing' = useMemo(() => {
+    if (state.testState === 'running') return 'testing';
+    return isAgentConnected ? 'connected' : 'disconnected';
+  }, [state.testState, isAgentConnected]);
+
+  // Cleanup on unmount
   useEffect(() => {
     return () => {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-      }
+      if (timerRef.current) clearInterval(timerRef.current);
+      if (pollRef.current) clearInterval(pollRef.current);
     };
   }, []);
 
-  const pollMetrics = useCallback(async (sid: string) => {
+  // Add log entry helper
+  const addLogEntry = useCallback(
+    (message: string, level: LogEntry['level'] = 'info') => {
+      setState((prev) => ({
+        ...prev,
+        logEntries: [
+          ...prev.logEntries,
+          { timestamp: formatTimestamp(), message, level },
+        ].slice(-100),
+      }));
+    },
+    []
+  );
+
+  // Update channel config
+  const handleUpdateChannel = useCallback((channel: string, config: ChannelConfig) => {
+    setState((prev) => ({
+      ...prev,
+      channelConfigs: prev.channelConfigs.map((c) =>
+        c.channel === channel ? config : c
+      ),
+    }));
+  }, []);
+
+  // Open/close popups
+  const openChannelPopup = useCallback(() => {
+    setState((prev) => ({ ...prev, isChannelPopupOpen: true }));
+  }, []);
+
+  const closeChannelPopup = useCallback(() => {
+    setState((prev) => ({ ...prev, isChannelPopupOpen: false }));
+    addLogEntry('Channel configuration updated', 'info');
+  }, [addLogEntry]);
+
+  const openTimelineEditor = useCallback(() => {
+    setState((prev) => ({ ...prev, isTimelineEditorOpen: true }));
+  }, []);
+
+  const closeTimelineEditor = useCallback(() => {
+    setState((prev) => ({ ...prev, isTimelineEditorOpen: false }));
+    addLogEntry('Test plan updated', 'info');
+  }, [addLogEntry]);
+
+  // Plan management
+  const handleUpdateDuration = useCallback((duration: number) => {
+    setState((prev) => ({
+      ...prev,
+      plan: { ...prev.plan, duration },
+    }));
+  }, []);
+
+  const handleAddEvent = useCallback((event: TimelineEvent) => {
+    setState((prev) => ({
+      ...prev,
+      plan: {
+        ...prev.plan,
+        events: [...prev.plan.events, event].sort((a, b) => a.time - b.time),
+      },
+    }));
+  }, []);
+
+  const handleUpdateEvent = useCallback((index: number, event: TimelineEvent) => {
+    setState((prev) => ({
+      ...prev,
+      plan: {
+        ...prev.plan,
+        events: prev.plan.events.map((e, i) => (i === index ? event : e)),
+      },
+    }));
+  }, []);
+
+  const handleDeleteEvent = useCallback((index: number) => {
+    setState((prev) => ({
+      ...prev,
+      plan: {
+        ...prev.plan,
+        events: prev.plan.events.filter((_, i) => i !== index),
+      },
+    }));
+  }, []);
+
+  // Apply event configs (called during test execution)
+  const applyEventConfigs = useCallback(
+    async (event: TimelineEvent) => {
+      addLogEntry(`Event: ${event.name} triggered`, 'info');
+      setState((prev) => ({
+        ...prev,
+        channelConfigs: event.channelConfigs,
+      }));
+
+      // Update traffic to API for each channel
+      for (const config of event.channelConfigs) {
+        try {
+          await api.post('/traffic/update', {
+            channel: config.channel.toLowerCase().replace(' ', ''),
+            trafficType: config.trafficType,
+          });
+        } catch (err) {
+          console.error('Failed to update channel:', err);
+        }
+      }
+    },
+    [addLogEntry]
+  );
+
+  // Poll metrics
+  const pollMetrics = useCallback(async () => {
+    if (!sessionIdRef.current) return;
+
     try {
-      const response = await api.get(`/load-test/${sid}/metrics`);
+      const response = await api.get(`/load-test/${sessionIdRef.current}/metrics`);
       const data = response.data;
 
-      setElapsedSeconds(data.elapsed_seconds || 0);
+      if (data.channels) {
+        setState((prev) => ({
+          ...prev,
+          channelMetrics: CHANNELS.map((ch) => {
+            const apiChannel = data.channels.find(
+              (c: { channel: string }) => c.channel === ch.toLowerCase().replace(' ', '')
+            );
+            return {
+              channel: ch,
+              throughputMbps: apiChannel?.throughputMbps || apiChannel?.throughput_mbps || 0,
+              status: apiChannel?.status || 'idle',
+            };
+          }),
+        }));
 
-      // Update port metrics from API
-      if (data.ports && data.ports.length > 0) {
-        setPortMetrics(data.ports.map((p: { port: string; throughput_mbps: number; status: string }) => ({
-          port: p.port,
-          throughputMbps: p.throughput_mbps || 0,
-          maxMbps: 1000,
-          status: p.status || 'healthy',
-        })));
-      }
-
-      // Update aggregate metrics from API
-      if (data.aggregate || data.metrics) {
-        setTestMetrics({
-          aggregateThroughputMbps: data.aggregate?.throughput_mbps || 0,
-          theoreticalMaxMbps: data.aggregate?.theoretical_max_mbps || config.ports.length * 1000,
-          avgLatencyMs: data.metrics?.avg_latency_ms || 0,
-          packetLossPercent: data.metrics?.packet_loss_percent || 0,
-          retransmits: data.metrics?.retransmits || 0,
-          jitterMs: data.metrics?.jitter_ms || 0,
-        });
-      }
-
-      // Check if test completed
-      if (data.status === 'completed' || data.status === 'failed') {
-        if (intervalRef.current) {
-          clearInterval(intervalRef.current);
+        // Log throughput updates
+        for (const apiChannel of data.channels || []) {
+          if (apiChannel.throughputMbps > 0 || apiChannel.throughput_mbps > 0) {
+            const throughput = apiChannel.throughputMbps || apiChannel.throughput_mbps;
+            const ch = CHANNELS.find(
+              (c) => c.toLowerCase().replace(' ', '') === apiChannel.channel
+            );
+            if (ch) {
+              addLogEntry(`${ch}: ${throughput} Mbps`, 'info');
+            }
+          }
         }
-        setTestState('completed');
       }
     } catch (err) {
       console.error('Failed to poll metrics:', err);
     }
-  }, [config.ports.length]);
+  }, [addLogEntry]);
 
-  const startTest = useCallback(async () => {
-    setTestState('running');
-    setElapsedSeconds(0);
+  // Run test plan
+  const runPlan = useCallback(async () => {
+    setState((prev) => ({
+      ...prev,
+      testState: 'running',
+      elapsed: 0,
+      channelMetrics: createInitialMetrics(),
+    }));
     stopRequestedRef.current = false;
-    setPortMetrics(createInitialPortMetrics(config.ports));
-    setTestMetrics({ ...INITIAL_METRICS, theoreticalMaxMbps: config.ports.length * 1000 });
+    addLogEntry('Load test started', 'info');
 
+    // Start the test session
     try {
       const response = await api.post('/load-test/start', {
-        traffic_type: config.trafficType,
-        duration_seconds: config.durationSeconds,
-        bandwidth_target: {
-          mode: config.bandwidthMode,
-          value_mbps: config.bandwidthValue,
-        },
-        parallel_streams: config.parallelStreams,
-        ports: config.ports,
-        traffic_pattern: config.trafficPattern,
+        duration: state.plan.duration,
+        channelConfigs: state.channelConfigs.map((c) => ({
+          channel: c.channel.toLowerCase().replace(' ', ''),
+          trafficType: c.trafficType,
+        })),
       });
-
-      const sid = response.data.session_id;
-      setSessionId(sid);
-
-      // Poll for real metrics
-      intervalRef.current = window.setInterval(() => {
-        if (stopRequestedRef.current) {
-          if (intervalRef.current) {
-            clearInterval(intervalRef.current);
-          }
-          return;
-        }
-        pollMetrics(sid);
-      }, 1000);
-
+      sessionIdRef.current = response.data.sessionId || response.data.session_id;
     } catch (err) {
       console.error('Failed to start test:', err);
-      setTestState('config');
+      addLogEntry('Failed to start test', 'error');
+      setState((prev) => ({ ...prev, testState: 'idle' }));
+      return;
     }
-  }, [config, pollMetrics]);
 
+    // Sort events by time
+    const sortedEvents = [...state.plan.events].sort((a, b) => a.time - b.time);
+    let eventIndex = 0;
+
+    // Start elapsed timer (1 second intervals)
+    timerRef.current = window.setInterval(() => {
+      if (stopRequestedRef.current) return;
+
+      setState((prev) => {
+        const newElapsed = prev.elapsed + 1;
+
+        // Check if test completed
+        if (newElapsed >= prev.plan.duration) {
+          if (timerRef.current) clearInterval(timerRef.current);
+          if (pollRef.current) clearInterval(pollRef.current);
+          addLogEntry('Load test completed', 'success');
+          return { ...prev, elapsed: newElapsed, testState: 'completed' };
+        }
+
+        return { ...prev, elapsed: newElapsed };
+      });
+
+      // Check for events to trigger
+      while (
+        eventIndex < sortedEvents.length &&
+        sortedEvents[eventIndex].time <= (state.elapsed + 1)
+      ) {
+        applyEventConfigs(sortedEvents[eventIndex]);
+        eventIndex++;
+      }
+    }, 1000);
+
+    // Start metrics polling (500ms intervals)
+    pollRef.current = window.setInterval(() => {
+      if (stopRequestedRef.current) return;
+      pollMetrics();
+    }, 500);
+  }, [state.plan, state.channelConfigs, state.elapsed, addLogEntry, applyEventConfigs, pollMetrics]);
+
+  // Stop test
   const stopTest = useCallback(async () => {
     stopRequestedRef.current = true;
-    if (intervalRef.current) {
-      clearInterval(intervalRef.current);
-    }
+    if (timerRef.current) clearInterval(timerRef.current);
+    if (pollRef.current) clearInterval(pollRef.current);
+
+    addLogEntry('Test stopped by user', 'warning');
+
     try {
-      if (sessionId) {
-        await api.post(`/load-test/${sessionId}/stop`);
-      }
+      await api.post('/emergency-stop');
     } catch {
       // Best effort
     }
-    setTestState('completed');
-  }, [sessionId]);
 
-  const resetTest = useCallback(() => {
-    setTestState('config');
-    setElapsedSeconds(0);
-    setPortMetrics([]);
-    setTestMetrics(INITIAL_METRICS);
+    setState((prev) => ({ ...prev, testState: 'completed' }));
+  }, [addLogEntry]);
+
+  // New test (reset)
+  const newTest = useCallback(() => {
+    setState((prev) => ({
+      ...INITIAL_STATE,
+      plan: prev.plan, // Keep the plan
+      channelConfigs: prev.channelConfigs, // Keep channel configs
+    }));
   }, []);
 
+  // View results
+  const viewResults = useCallback(() => {
+    navigate('/results', {
+      state: {
+        testType: 'load',
+        channelConfigs: state.channelConfigs,
+        plan: state.plan,
+        elapsed: state.elapsed,
+      },
+    });
+  }, [navigate, state.channelConfigs, state.plan, state.elapsed]);
+
+  // Save plan
+  const savePlan = useCallback(async () => {
+    const planData = {
+      name: 'Load Test Plan',
+      duration: state.plan.duration,
+      events: state.plan.events,
+    };
+
+    const blob = new Blob([JSON.stringify(planData, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `load-test-plan-${Date.now()}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    addLogEntry('Plan saved to file', 'success');
+  }, [state.plan, addLogEntry]);
+
+  // Load plan
+  const loadPlan = useCallback(() => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json';
+    input.onchange = async (e) => {
+      const file = (e.target as HTMLInputElement).files?.[0];
+      if (!file) return;
+
+      try {
+        const text = await file.text();
+        const data = JSON.parse(text);
+
+        if (data.duration && data.events) {
+          setState((prev) => ({
+            ...prev,
+            plan: {
+              duration: data.duration,
+              events: data.events,
+            },
+          }));
+          addLogEntry('Plan loaded from file', 'success');
+        } else {
+          addLogEntry('Invalid plan file', 'error');
+        }
+      } catch (err) {
+        addLogEntry('Failed to load plan', 'error');
+      }
+    };
+    input.click();
+  }, [addLogEntry]);
+
+  // Handle back
   const handleBack = () => {
-    if (testState === 'running') {
+    if (state.testState === 'running') {
       stopTest();
     }
     navigate('/');
   };
 
-  const configSummary = `${config.trafficType.toUpperCase()} • ${config.trafficPattern} • ${
-    config.bandwidthMode === 'maximum' ? 'Max' : config.bandwidthValue + 'Mbps'
-  } • ${config.parallelStreams} streams`;
-
-  // Convert port metrics status to diagram status
-  const getPortLoadStatuses = (): PortLoadStatus[] => {
-    if (testState === 'config') {
-      return config.ports.slice(1).map(() => 'idle');
-    }
-    // Map port metrics to statuses (skip tether which is first)
-    return portMetrics.slice(1).map((pm) => {
-      if (pm.status === 'healthy') return 'healthy';
-      if (pm.status === 'degraded') return 'degraded';
-      if (pm.status === 'failed') return 'failed';
-      return testState === 'running' ? 'active' : 'idle';
-    });
-  };
-
-  const tetherActive = testState === 'running' || testState === 'completed';
-
   return (
     <PageLayout title="Load Test - Network Tester">
+      {/* Header */}
       <header className="h-[60px] bg-card border-b border-card-border px-6 flex items-center justify-between">
         <button
           type="button"
@@ -222,7 +422,10 @@ export default function LoadTest() {
 
         <h1 className="text-xl font-bold">LOAD TEST</h1>
 
-        <div className="flex items-center gap-2 min-w-[250px] justify-end">
+        <div
+          className="flex items-center gap-2 min-w-[250px] justify-end"
+          data-testid="agent-status"
+        >
           <span className="text-gray-400">Agent:</span>
           <span className={isAgentConnected ? 'text-green-500' : 'text-red-500'}>
             ● {isAgentConnected ? 'CONNECTED' : 'DISCONNECTED'}
@@ -231,106 +434,187 @@ export default function LoadTest() {
       </header>
 
       {/* Main Content - 2-column layout */}
-      <main className="flex-1 min-h-0 p-4 flex gap-4">
-        {testState === 'config' ? (
-          /* CONFIG STATE - 2-column layout handled by ConfigPanel */
-          <ConfigPanel config={config} onChange={setConfig} />
-        ) : (
-          /* RUNNING/COMPLETED STATE - 2-column layout */
-          <>
-            {/* Left Column - Diagram Panel */}
-            <div className="w-1/2 flex flex-col gap-3">
-              <LoadTestDiagramPanel
-                tetherActive={tetherActive}
-                portStatuses={getPortLoadStatuses()}
-                aggregateThroughputMbps={testMetrics.aggregateThroughputMbps}
-                theoreticalMaxMbps={testMetrics.theoreticalMaxMbps}
-              />
-              <MetricsPanel
-                elapsedSeconds={elapsedSeconds}
-                totalSeconds={config.durationSeconds}
-                metrics={{
-                  avgLatencyMs: testMetrics.avgLatencyMs,
-                  packetLossPercent: testMetrics.packetLossPercent,
-                  retransmits: testMetrics.retransmits,
-                  jitterMs: testMetrics.jitterMs,
-                }}
-                configSummary={configSummary}
-                isCompleted={testState === 'completed'}
-              />
-            </div>
+      <main className="flex-1 min-h-0 p-4 flex flex-col gap-4">
+        <div className="flex gap-4 flex-1 min-h-0">
+          {/* Left Column - Diagram */}
+          <div className="w-1/2">
+            <DiagramPanel
+              channelConfigs={state.channelConfigs}
+              onBrixClick={openChannelPopup}
+              tetherStatus={tetherStatus}
+            />
+          </div>
 
-            {/* Right Column - Port Table */}
-            <div className="w-1/2 flex flex-col">
-              <LoadTestPortTable portMetrics={portMetrics} />
-            </div>
-          </>
-        )}
-      </main>
-
-      {/* Footer - 80px with buttons right-aligned */}
-      <footer className="h-[80px] border-t border-card-border px-6 flex items-center justify-between">
-        {/* Config summary on left */}
-        <div className="text-sm text-gray-400">
-          {testState === 'config' && (
-            <span>{config.ports.length} ports selected</span>
-          )}
-          {testState !== 'config' && (
-            <span className="text-gray-300">{configSummary}</span>
-          )}
+          {/* Right Column - Channel Status Table */}
+          <div className="w-1/2">
+            <ChannelStatusTable
+              channelConfigs={state.channelConfigs}
+              channelMetrics={state.channelMetrics}
+            />
+          </div>
         </div>
 
-        {/* Buttons on right */}
+        {/* Bottom Row - Timeline and Live Log */}
         <div className="flex gap-4">
-          {testState === 'config' && (
+          {/* Timeline Panel - ~45% */}
+          <div className="w-[45%]">
+            <TimelinePanel
+              duration={state.plan.duration}
+              elapsed={state.elapsed}
+              events={state.plan.events}
+              isRunning={state.testState === 'running'}
+              onEditPlan={openTimelineEditor}
+            />
+          </div>
+
+          {/* Live Log - ~55% */}
+          <div className="w-[55%]">
+            <LiveLog entries={state.logEntries} maxEntries={100} />
+          </div>
+        </div>
+      </main>
+
+      {/* Footer - 80px with buttons */}
+      <footer className="h-[80px] border-t border-card-border px-6 flex items-center justify-between">
+        {/* Left Buttons */}
+        <div className="flex gap-3">
+          <button
+            type="button"
+            onClick={loadPlan}
+            disabled={state.testState === 'running'}
+            className={`w-[120px] h-[56px] rounded-xl font-bold text-lg transition-all focus-ring btn-press
+              ${state.testState === 'running'
+                ? 'bg-gray-700 text-gray-500 cursor-not-allowed'
+                : 'bg-gray-700 hover:bg-gray-600 text-white'
+              }
+            `}
+            data-testid="load-button"
+          >
+            LOAD
+          </button>
+          <button
+            type="button"
+            onClick={savePlan}
+            disabled={state.testState === 'running'}
+            className={`w-[120px] h-[56px] rounded-xl font-bold text-lg transition-all focus-ring btn-press
+              ${state.testState === 'running'
+                ? 'bg-gray-700 text-gray-500 cursor-not-allowed'
+                : 'bg-gray-700 hover:bg-gray-600 text-white'
+              }
+            `}
+            data-testid="save-button"
+          >
+            SAVE
+          </button>
+        </div>
+
+        {/* Right Buttons */}
+        <div className="flex gap-3">
+          {state.testState === 'idle' && (
             <button
               type="button"
-              onClick={startTest}
-              disabled={!isAgentConnected || config.ports.length === 0}
-              className={`
-                w-[200px] h-[56px] rounded-xl font-bold text-lg
-                transition-all focus-ring btn-press
-                ${!isAgentConnected || config.ports.length === 0
-                  ? 'bg-gray-700 text-gray-400 cursor-not-allowed'
-                  : 'bg-green-600 hover:bg-green-700'}
+              onClick={runPlan}
+              disabled={!isAgentConnected}
+              className={`w-[200px] h-[56px] rounded-xl font-bold text-lg transition-all focus-ring btn-press
+                ${!isAgentConnected
+                  ? 'bg-gray-700 text-gray-500 cursor-not-allowed'
+                  : 'bg-green-600 hover:bg-green-700 text-white'
+                }
               `}
-              data-testid="start-button"
+              aria-label="Run test plan"
+              data-testid="run-plan-button"
             >
-              START TEST
+              RUN PLAN
             </button>
           )}
-          {testState === 'running' && (
+
+          {state.testState === 'running' && (
             <button
               type="button"
               onClick={stopTest}
-              className="w-[200px] h-[56px] rounded-xl font-bold text-lg bg-red-600 hover:bg-red-700 focus-ring btn-press"
+              className="w-[200px] h-[56px] rounded-xl font-bold text-lg
+                bg-red-600 hover:bg-red-700 text-white
+                transition-all focus-ring btn-press"
+              aria-label="Stop test"
               data-testid="stop-button"
             >
-              STOP TEST
+              STOP
             </button>
           )}
-          {testState === 'completed' && (
+
+          {state.testState === 'paused' && (
             <>
               <button
                 type="button"
-                onClick={resetTest}
-                className="w-[160px] h-[56px] rounded-xl font-bold text-lg bg-gray-700 hover:bg-gray-600 focus-ring btn-press"
-                data-testid="configure-button"
+                onClick={runPlan}
+                className="w-[160px] h-[56px] rounded-xl font-bold text-lg
+                  bg-green-600 hover:bg-green-700 text-white
+                  transition-all focus-ring btn-press"
+                aria-label="Resume test"
+                data-testid="resume-button"
               >
-                CONFIGURE
+                RESUME
               </button>
               <button
                 type="button"
-                onClick={startTest}
-                className="w-[200px] h-[56px] rounded-xl font-bold text-lg bg-green-600 hover:bg-green-700 focus-ring btn-press"
-                data-testid="run-again-button"
+                onClick={stopTest}
+                className="w-[160px] h-[56px] rounded-xl font-bold text-lg
+                  bg-red-600 hover:bg-red-700 text-white
+                  transition-all focus-ring btn-press"
+                aria-label="Stop test"
+                data-testid="stop-button"
               >
-                RUN AGAIN
+                STOP
+              </button>
+            </>
+          )}
+
+          {state.testState === 'completed' && (
+            <>
+              <button
+                type="button"
+                onClick={newTest}
+                className="w-[160px] h-[56px] rounded-xl font-bold text-lg
+                  bg-gray-700 hover:bg-gray-600 text-white
+                  transition-all focus-ring btn-press"
+                data-testid="new-test-button"
+              >
+                NEW TEST
+              </button>
+              <button
+                type="button"
+                onClick={viewResults}
+                className="w-[200px] h-[56px] rounded-xl font-bold text-lg
+                  bg-blue-600 hover:bg-blue-700 text-white
+                  transition-all focus-ring btn-press"
+                data-testid="view-results-button"
+              >
+                VIEW RESULTS
               </button>
             </>
           )}
         </div>
       </footer>
+
+      {/* Channel Config Popup */}
+      <ChannelConfigPopup
+        isOpen={state.isChannelPopupOpen}
+        channelConfigs={state.channelConfigs}
+        onUpdateChannel={handleUpdateChannel}
+        onClose={closeChannelPopup}
+      />
+
+      {/* Timeline Editor Popup */}
+      <TimelineEditorPopup
+        isOpen={state.isTimelineEditorOpen}
+        duration={state.plan.duration}
+        events={state.plan.events}
+        onUpdateDuration={handleUpdateDuration}
+        onAddEvent={handleAddEvent}
+        onUpdateEvent={handleUpdateEvent}
+        onDeleteEvent={handleDeleteEvent}
+        onClose={closeTimelineEditor}
+      />
     </PageLayout>
   );
 }

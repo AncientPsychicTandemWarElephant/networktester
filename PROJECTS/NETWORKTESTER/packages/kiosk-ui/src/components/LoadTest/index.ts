@@ -1,4 +1,37 @@
-export { ConfigPanel, type ConfigPanelProps, type LoadTestConfig, type TrafficType, type BandwidthMode, type TrafficPattern } from './ConfigPanel';
+// SOW-018: Load Test Components - Exports
+
+export { DiagramPanel, type DiagramPanelProps } from './DiagramPanel';
+export { ChannelStatusTable, type ChannelStatusTableProps } from './ChannelStatusTable';
+export { ChannelConfigPopup, type ChannelConfigPopupProps } from './ChannelConfigPopup';
+export { TimelinePanel, type TimelinePanelProps } from './TimelinePanel';
+export { TimelineEditorPopup, type TimelineEditorPopupProps } from './TimelineEditorPopup';
+
+// Types
+export type {
+  TrafficType,
+  ChannelConfig,
+  LogEntry,
+  LoadTestState,
+  TimelineEvent,
+  StressTestPlan,
+  ChannelMetrics,
+  LoadTestPageState,
+  TrafficTypeOption,
+} from './types';
+
+// Utilities
+export {
+  TRAFFIC_TYPE_OPTIONS,
+  DURATION_OPTIONS,
+  CHANNELS,
+  getTrafficTypeOption,
+  getTrafficTypeShortLabel,
+  createDefaultChannelConfigs,
+  createDefaultPlan,
+} from './types';
+
+// Legacy exports for backward compatibility - can be removed if not used elsewhere
+export { ConfigPanel, type ConfigPanelProps, type LoadTestConfig, type BandwidthMode, type TrafficPattern } from './ConfigPanel';
 export { RunningPanel, type RunningPanelProps, type PortMetrics, type TestMetrics } from './RunningPanel';
 export { LoadTestDiagramPanel, type LoadTestDiagramPanelProps, type PortLoadStatus } from './LoadTestDiagramPanel';
 export { LoadTestPortTable, type LoadTestPortTableProps } from './LoadTestPortTable';
