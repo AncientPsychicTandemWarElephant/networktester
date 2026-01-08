@@ -1,0 +1,26 @@
+{
+  "api_port": 8080,
+  "api_version": "1.0.0",
+  "iperf3": {
+    "port_range_start": 5201,
+    "port_range_end": 5210,
+    "max_concurrent": 10
+  },
+  "test_interface": "eth0",
+  "thresholds": {
+    "throughput_mbps": 900,
+    "latency_ms": 5,
+    "jitter_ms": 2,
+    "packet_loss_percent": 0.1
+  },
+  "test_defaults": {
+    "duration_seconds": 10,
+    "parallel_streams": 1,
+    "timeout_seconds": 60
+  },
+  "rate_limits": {
+    "health": 60,
+    "test_start": 10,
+    "default": 100
+  }
+}
