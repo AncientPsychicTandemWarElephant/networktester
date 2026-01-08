@@ -1,4 +1,4 @@
-import type { PortResult } from './PortStatusTable';
+import type { PortResult } from './types';
 
 export interface ResultOverlayProps {
   visible: boolean;
@@ -62,7 +62,7 @@ export function ResultOverlay({
             <div key={result.port} className="flex justify-between items-center">
               <span>{result.port}:</span>
               <span className="flex items-center gap-2">
-                <span className="font-mono">{result.throughput}</span>
+                <span className="font-mono">{result.speedMbps != null ? `${result.speedMbps} Mbps` : '-'}</span>
                 <span className={result.status === 'pass' ? 'text-green-500' : 'text-red-500'}>
                   {result.status === 'pass' ? '✓' : '✗'}
                 </span>

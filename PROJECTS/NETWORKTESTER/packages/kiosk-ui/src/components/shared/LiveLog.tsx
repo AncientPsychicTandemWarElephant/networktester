@@ -1,0 +1,69 @@
+// SOW-017: Live Log Component (shared with Load/Interference Test)
+
+import { useEffect, useRef } from 'react';
+
+export interface LogEntry {
+  timestamp: string;              // HH:MM:SS format for display
+  message: string;
+  level?: 'info' | 'success' | 'warning' | 'error';
+}
+
+export interface LiveLogProps {
+  entries: LogEntry[];            // Log entries to display
+  maxEntries?: number;            // Default 100
+}
+
+const LEVEL_COLORS: Record<string, string> = {
+  info: 'text-gray-300',
+  success: 'text-green-400',
+  warning: 'text-yellow-400',
+  error: 'text-red-400',
+};
+
+export function LiveLog({ entries, maxEntries = 100 }: LiveLogProps) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  // Auto-scroll to bottom when entries change
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [entries]);
+
+  // Limit entries to maxEntries
+  const displayEntries = entries.slice(-maxEntries);
+
+  return (
+    <div
+      className="bg-card border border-card-border rounded-lg p-4 h-[150px] flex flex-col"
+      data-testid="live-log"
+    >
+      <h3 className="font-bold mb-2 flex-shrink-0">LIVE LOG</h3>
+      <div
+        ref={scrollRef}
+        className="flex-1 overflow-y-auto font-mono text-sm leading-6 scroll-smooth"
+        role="log"
+        aria-live="polite"
+        aria-label="Activity log"
+      >
+        {displayEntries.length === 0 ? (
+          <p className="text-gray-500 italic">No activity yet...</p>
+        ) : (
+          displayEntries.map((entry, idx) => {
+            const levelColor = LEVEL_COLORS[entry.level || 'info'];
+            return (
+              <div
+                key={`${entry.timestamp}-${idx}`}
+                className={`${levelColor} whitespace-nowrap`}
+                data-testid={`log-entry-${idx}`}
+              >
+                <span className="text-gray-500 mr-2">{entry.timestamp}</span>
+                <span>{entry.message}</span>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}

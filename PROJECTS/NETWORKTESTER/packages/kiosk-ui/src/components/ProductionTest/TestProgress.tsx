@@ -49,7 +49,7 @@ export function CurrentTestPanel({
           </p>
         </>
       ) : (
-        <p className="text-gray-500">No test running</p>
+        <p className="text-gray-400">No test running</p>
       )}
     </div>
   );
@@ -62,8 +62,6 @@ export function OverallProgressPanel({
   failed,
   pending,
 }: OverallProgressProps) {
-  const progress = total > 0 ? (completed / total) * 100 : 0;
-
   return (
     <div
       className="bg-card border border-card-border rounded-lg p-4 flex-1"
@@ -88,12 +86,12 @@ export function OverallProgressPanel({
       <p className="text-lg font-mono">
         {completed}/{total} ports
       </p>
-      <p className="text-sm mt-2">
+      <p className="text-base mt-2">
         <span className="text-green-500">Passed: {passed}</span>
         {'   '}
         <span className="text-red-500">Failed: {failed}</span>
         {'   '}
-        <span className="text-gray-500">Pending: {pending}</span>
+        <span className="text-gray-400">Pending: {pending}</span>
       </p>
     </div>
   );
