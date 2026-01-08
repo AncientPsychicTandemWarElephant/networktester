@@ -1,0 +1,158 @@
+"""Pydantic models for API requests and responses."""
+
+from typing import Optional, Literal, Any
+from pydantic import BaseModel, Field
+
+
+# Production Test Models
+class ProductionTestStartRequest(BaseModel):
+    """Request to start a production test."""
+
+    ports: list[str] = Field(
+        ...,
+        min_length=1,
+        max_length=10,
+        description="List of ports to test",
+    )
+    test_duration_seconds: int = Field(10, ge=1, le=300)
+    throughput_threshold_mbps: int = Field(900, ge=1, le=10000)
+
+
+class PortResult(BaseModel):
+    """Result for a single port test."""
+
+    port: str
+    status: Literal["pass", "fail", "pending", "skipped"]
+    throughput_mbps: Optional[float] = None
+    link: Optional[Literal["up", "down"]] = None
+    speed: Optional[str] = None
+
+
+class ProductionTestStatusResponse(BaseModel):
+    """Production test status response."""
+
+    session_id: str
+    status: Literal["started", "running", "completed", "failed", "stopped"]
+    current_port: Optional[str] = None
+    current_port_index: Optional[int] = None
+    total_ports: int
+    elapsed_seconds: float = 0
+    ports_completed: list[PortResult] = []
+    current_metrics: Optional[dict[str, Any]] = None
+    overall_pass: Optional[bool] = None
+
+
+# Load Test Models
+class BandwidthTarget(BaseModel):
+    """Bandwidth target configuration."""
+
+    mode: Literal["maximum", "fixed"] = "maximum"
+    value_mbps: Optional[int] = None
+
+
+class LoadTestStartRequest(BaseModel):
+    """Request to start a load test."""
+
+    traffic_type: Literal["tcp", "udp"] = "udp"
+    duration_seconds: int = Field(120, ge=1, le=3600)
+    bandwidth_target: BandwidthTarget = Field(default_factory=lambda: BandwidthTarget(mode="maximum"))
+    parallel_streams: int = Field(4, ge=1, le=10)
+    ports: list[str] = Field(
+        ...,
+        min_length=1,
+        max_length=10,
+        description="List of ports to test",
+    )
+    traffic_pattern: Literal["constant", "burst", "ramp"] = "constant"
+
+
+class PortMetrics(BaseModel):
+    """Metrics for a single port during load test."""
+
+    port: str
+    throughput_mbps: float
+    status: Literal["healthy", "degraded", "failed"]
+
+
+class AggregateMetrics(BaseModel):
+    """Aggregate metrics for load test."""
+
+    throughput_mbps: float
+    theoretical_max_mbps: float
+    efficiency_percent: float
+
+
+class LoadTestMetricsResponse(BaseModel):
+    """Load test metrics response."""
+
+    session_id: str
+    status: Literal["started", "running", "completed", "failed", "stopped"]
+    elapsed_seconds: float
+    total_seconds: int
+    aggregate: AggregateMetrics
+    ports: list[PortMetrics]
+    metrics: dict[str, Any]
+
+
+# Interference Test Models
+class InterferenceStartRequest(BaseModel):
+    """Request to start interference test."""
+
+    level_percent: int = Field(0, ge=0, le=100)
+    traffic_type: Literal["tcp", "udp"] = "udp"
+    link_speed_mbps: int = Field(1000, ge=1, le=10000)
+
+
+class InterferenceLevelRequest(BaseModel):
+    """Request to adjust interference level."""
+
+    level_percent: int = Field(..., ge=0, le=100)
+
+
+class InterferenceFeedbackRequest(BaseModel):
+    """Request to log operator feedback."""
+
+    type: Literal[
+        "video_choppy",
+        "audio_dropout",
+        "complete_loss",
+        "latency_spike",
+        "custom",
+    ]
+    custom_text: Optional[str] = None
+
+
+class InterferenceFeedbackEvent(BaseModel):
+    """A feedback event record."""
+
+    timestamp: str
+    type: str
+    level_at_time: int
+    custom_text: Optional[str] = None
+
+
+class InterferenceSummary(BaseModel):
+    """Summary of interference test."""
+
+    max_level_reached: int
+    first_warning_level: Optional[int] = None
+    first_critical_level: Optional[int] = None
+    headroom_percent: Optional[int] = None
+
+
+# Config Models
+class ConfigUpdateRequest(BaseModel):
+    """Request to update configuration."""
+
+    agent_ip: Optional[str] = None
+    agent_port: Optional[int] = None
+    default_test_duration: Optional[int] = None
+    default_threshold_mbps: Optional[int] = None
+
+
+class PresetCreateRequest(BaseModel):
+    """Request to create a test preset."""
+
+    name: str = Field(..., min_length=1, max_length=50)
+    test_type: Literal["production", "load", "interference"]
+    config: dict[str, Any]

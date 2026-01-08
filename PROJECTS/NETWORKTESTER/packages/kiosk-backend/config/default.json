@@ -1,0 +1,55 @@
+{
+  "agent": {
+    "ip": "10.42.0.51",
+    "port": 8080
+  },
+  "defaults": {
+    "test_duration_seconds": 10,
+    "throughput_threshold_mbps": 900,
+    "parallel_streams": 4
+  },
+  "ports": {
+    "tether": {
+      "enabled": true,
+      "interface": "eth0",
+      "namespace": null,
+      "ip": "10.42.0.50"
+    },
+    "port1": {
+      "enabled": true,
+      "interface": "eth1",
+      "namespace": "ns-eth1",
+      "ip": "10.42.0.54"
+    },
+    "port2": {
+      "enabled": true,
+      "interface": "eth2",
+      "namespace": "ns-eth2",
+      "ip": "10.42.0.52"
+    },
+    "port3": {
+      "enabled": true,
+      "interface": "eth3",
+      "namespace": "ns-eth3",
+      "ip": "10.42.0.53"
+    },
+    "port4": {
+      "enabled": true,
+      "interface": "eth4",
+      "namespace": "ns-eth4",
+      "ip": "10.42.0.55"
+    },
+    "port5": {
+      "enabled": true,
+      "interface": "eth5",
+      "namespace": "ns-eth5",
+      "ip": "10.42.0.56"
+    }
+  },
+  "rate_limits": {
+    "default": "100/minute",
+    "health": "60/minute",
+    "start_endpoints": "5/minute",
+    "device_scan": "2/minute"
+  }
+}

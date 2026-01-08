@@ -1,0 +1,15 @@
+[Unit]
+Description=NetworkTester Kiosk Backend API
+After=network.target
+
+[Service]
+Type=simple
+User=ntrevean
+WorkingDirectory=/home/ntrevean/networktester
+ExecStart=/home/ntrevean/networktester/venv/bin/uvicorn packages.kiosk_backend.src.main:app --host 0.0.0.0 --port 3001
+Restart=always
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target
