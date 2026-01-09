@@ -1,12 +1,16 @@
+// SOW-007 + SOW-022: Network Scan Page with Watch Mode
+
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAgentStatus } from '../../hooks/useAgentStatus';
+import { usePingWatcher } from '../../hooks/usePingWatcher';
 import { PageLayout } from '../../components/layout/PageLayout';
 import {
   DeviceTable,
   ProgressBar,
   WatchStatus,
   SummaryBar,
+  WatchViewPopup,
   type DeviceResult,
   type DeviceStatus,
 } from '../../components/NetworkScan';
@@ -29,6 +33,7 @@ const KNOWN_DEVICES: Omit<DeviceResult, 'status' | 'pingMs'>[] = [
   { ip: '10.42.0.113', name: 'Monic PWM PCB', type: 'control', ports: [{ port: 1002, open: true }] },
   { ip: '10.42.0.201', name: 'Argus Lidar', type: 'lidar', ports: [{ port: 2368, open: true }, { port: 56300, open: true }] },
   { ip: '10.42.0.202', name: 'Argus TCP2Serial/IMU', type: 'serial', ports: [{ port: 1002, open: true }, { port: 1003, open: true }] },
+  { ip: '10.42.0.205', name: 'Sonobotics UT Module', type: 'sensor', ports: [] },
   { ip: '10.42.0.206', name: 'Thornetix UT Module', type: 'sensor', ports: [{ port: 3134, open: true }] },
 ];
 
@@ -52,6 +57,18 @@ export default function NetworkScan() {
   const [watchPollCount, setWatchPollCount] = useState(0);
   const [watchLastResult, setWatchLastResult] = useState<DeviceStatus | null>(null);
   const [watchSecondsAgo, setWatchSecondsAgo] = useState(0);
+  const [showOnlineOnly, setShowOnlineOnly] = useState(true);
+
+  // SOW-022: Watch mode hook
+  const {
+    watchedDevices,
+    watchedIds,
+    isWatchViewOpen,
+    toggleWatch,
+    openWatchView,
+    closeWatchView,
+    clearHistory,
+  } = usePingWatcher();
 
   const stopRequestedRef = useRef(false);
   const watchIntervalRef = useRef<number | null>(null);
@@ -81,17 +98,15 @@ export default function NetworkScan() {
       return {
         ...device,
         status: data.status || 'online',
-        pingMs: data.pingMs || Math.floor(Math.random() * 3) + 1,
+        pingMs: data.ping_ms ?? data.pingMs ?? null,
         ports: data.ports || device.ports,
       };
     } catch {
-      // Simulate results for demo
-      const isOnline = Math.random() > 0.2;
-      const isDegraded = isOnline && Math.random() > 0.8;
+      // Device unreachable or scan failed
       return {
         ...device,
-        status: isOnline ? (isDegraded ? 'degraded' : 'online') : 'offline',
-        pingMs: isOnline ? Math.floor(Math.random() * 3) + 1 : null,
+        status: 'offline',
+        pingMs: null,
       };
     }
   }, []);
@@ -198,6 +213,13 @@ export default function NetworkScan() {
     total: devices.length,
   };
 
+  // Filter devices based on toggle
+  const filteredDevices = showOnlineOnly
+    ? devices.filter((d) => d.status === 'online' || d.status === 'degraded')
+    : devices;
+
+  const watchCount = watchedIds.size;
+
   return (
     <PageLayout title="Network Scan - Network Tester">
       <header className="h-[60px] bg-card border-b border-card-border px-6 flex items-center justify-between">
@@ -222,19 +244,40 @@ export default function NetworkScan() {
         </div>
       </header>
 
-      <main className="flex-1 p-4 space-y-3 overflow-auto">
-        <ProgressBar
-          scanning={scanState === 'scanning'}
-          current={scanProgress.current}
-          total={scanProgress.total || devices.length}
-          lastScanTime={lastScanTime}
-        />
+      <main className="flex-1 min-h-0 p-4 space-y-3 overflow-auto touch-scroll">
+        <div className="flex items-center justify-between">
+          <ProgressBar
+            scanning={scanState === 'scanning'}
+            current={scanProgress.current}
+            total={scanProgress.total || devices.length}
+            lastScanTime={lastScanTime}
+          />
+
+          {/* Show Online Only Toggle */}
+          <button
+            type="button"
+            onClick={() => setShowOnlineOnly(!showOnlineOnly)}
+            className={`
+              px-4 py-2 rounded-lg font-medium text-sm
+              transition-all focus-ring
+              ${showOnlineOnly
+                ? 'bg-green-600 text-white'
+                : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}
+            `}
+            aria-pressed={showOnlineOnly}
+            data-testid="online-only-toggle"
+          >
+            {showOnlineOnly ? '● ONLINE ONLY' : '○ SHOW ALL'}
+          </button>
+        </div>
 
         <DeviceTable
-          devices={devices}
+          devices={filteredDevices}
           selectedIp={selectedIp}
           onSelect={setSelectedIp}
           scanning={scanState === 'scanning'}
+          watchedIds={watchedIds}
+          onToggleWatch={toggleWatch}
         />
 
         <WatchStatus
@@ -247,54 +290,32 @@ export default function NetworkScan() {
         />
 
         <SummaryBar {...summary} />
+
+        {/* SOW-022: Watch count indicator */}
+        {watchCount > 0 && (
+          <div className="text-sm text-gray-400" data-testid="watch-count">
+            {watchCount} device{watchCount !== 1 ? 's' : ''} being watched
+          </div>
+        )}
       </main>
 
-      <footer className="h-[100px] border-t border-card-border px-6 flex items-center justify-center gap-4">
+      <footer className="h-[80px] border-t border-card-border px-6 flex items-center justify-end gap-4">
+        {/* SOW-022: Open Watch View Button */}
         <button
           type="button"
-          onClick={scanAll}
-          disabled={scanState !== 'idle'}
+          onClick={openWatchView}
+          disabled={watchCount === 0}
           className={`
-            w-[180px] h-[70px] rounded-xl font-bold
+            w-[220px] h-[56px] rounded-xl font-bold text-lg
             transition-all focus-ring btn-press
-            ${scanState !== 'idle' ? 'bg-gray-700 text-gray-500 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700'}
+            ${watchCount === 0
+              ? 'bg-gray-700 text-gray-400 opacity-50 cursor-not-allowed'
+              : 'bg-blue-600 hover:bg-blue-700'}
           `}
-          aria-label="Scan all devices"
-          data-testid="scan-all-button"
+          aria-label={`Open watch view with ${watchCount} devices`}
+          data-testid="open-watch-view-button"
         >
-          SCAN ALL
-        </button>
-
-        <button
-          type="button"
-          onClick={repollSelected}
-          disabled={scanState !== 'idle' || !selectedIp}
-          className={`
-            w-[180px] h-[70px] rounded-xl font-bold
-            transition-all focus-ring btn-press
-            ${scanState !== 'idle' || !selectedIp ? 'bg-gray-700 text-gray-500 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700'}
-          `}
-          aria-label="Re-poll selected device"
-          data-testid="repoll-button"
-        >
-          RE-POLL SELECTED
-        </button>
-
-        <button
-          type="button"
-          onClick={scanState === 'watching' ? stopScan : startWatch}
-          disabled={!selectedIp && scanState !== 'watching'}
-          className={`
-            w-[180px] h-[70px] rounded-xl font-bold
-            transition-all focus-ring btn-press
-            ${!selectedIp && scanState !== 'watching' ? 'bg-gray-700 text-gray-500 cursor-not-allowed' : scanState === 'watching' ? 'bg-green-600 hover:bg-green-700' : 'bg-blue-600 hover:bg-blue-700'}
-          `}
-          aria-label={scanState === 'watching' ? 'Stop watching' : 'Watch selected device'}
-          data-testid="watch-button"
-        >
-          ▣ WATCH SELECTED
-          <br />
-          <span className="text-sm">({scanState === 'watching' ? 'ON' : 'OFF'})</span>
+          OPEN WATCH VIEW{watchCount > 0 ? ` (${watchCount})` : ''}
         </button>
 
         <button
@@ -302,16 +323,74 @@ export default function NetworkScan() {
           onClick={stopScan}
           disabled={scanState === 'idle'}
           className={`
-            w-[180px] h-[70px] rounded-xl font-bold
+            w-[120px] h-[56px] rounded-xl font-bold text-lg
             transition-all focus-ring btn-press
-            ${scanState === 'idle' ? 'bg-gray-700 text-gray-500 cursor-not-allowed' : 'bg-red-600 hover:bg-red-700'}
+            ${scanState === 'idle' ? 'bg-gray-700 text-gray-400 cursor-not-allowed' : 'bg-red-600 hover:bg-red-700'}
           `}
           aria-label="Stop scan"
           data-testid="stop-button"
         >
-          STOP SCAN
+          STOP
+        </button>
+
+        <button
+          type="button"
+          onClick={scanState === 'watching' ? stopScan : startWatch}
+          disabled={!selectedIp && scanState !== 'watching'}
+          aria-pressed={scanState === 'watching'}
+          className={`
+            w-[140px] h-[56px] rounded-xl font-bold text-lg
+            transition-all focus-ring btn-press
+            ${!selectedIp && scanState !== 'watching'
+              ? 'bg-gray-700 text-gray-400 cursor-not-allowed'
+              : scanState === 'watching'
+                ? 'bg-green-600 hover:bg-green-700'
+                : 'bg-purple-600 hover:bg-purple-700'}
+          `}
+          aria-label={scanState === 'watching' ? 'Stop watching' : 'Watch selected device'}
+          data-testid="watch-button"
+        >
+          {scanState === 'watching' ? 'WATCHING' : 'WATCH'}
+        </button>
+
+        <button
+          type="button"
+          onClick={repollSelected}
+          disabled={scanState !== 'idle' || !selectedIp}
+          className={`
+            w-[140px] h-[56px] rounded-xl font-bold text-lg
+            transition-all focus-ring btn-press
+            ${scanState !== 'idle' || !selectedIp ? 'bg-gray-700 text-gray-400 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700'}
+          `}
+          aria-label="Re-poll selected device"
+          data-testid="repoll-button"
+        >
+          RE-POLL
+        </button>
+
+        <button
+          type="button"
+          onClick={scanAll}
+          disabled={scanState !== 'idle'}
+          className={`
+            w-[160px] h-[56px] rounded-xl font-bold text-lg
+            transition-all focus-ring btn-press
+            ${scanState !== 'idle' ? 'bg-gray-700 text-gray-400 cursor-not-allowed' : 'bg-green-600 hover:bg-green-700'}
+          `}
+          aria-label="Scan all devices"
+          data-testid="scan-all-button"
+        >
+          SCAN ALL
         </button>
       </footer>
+
+      {/* SOW-022: Watch View Popup */}
+      <WatchViewPopup
+        isOpen={isWatchViewOpen}
+        watchedDevices={watchedDevices}
+        onClearHistory={clearHistory}
+        onClose={closeWatchView}
+      />
     </PageLayout>
   );
 }
