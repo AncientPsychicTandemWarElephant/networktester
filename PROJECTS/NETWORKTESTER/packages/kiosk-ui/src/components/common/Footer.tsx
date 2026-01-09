@@ -40,7 +40,7 @@ export function Footer({ }: FooterProps) {
         tabIndex={0}
         aria-label="Open settings"
         className="
-          w-[70px] h-[50px]
+          w-[70px] h-[60px]
           rounded-lg
           flex items-center justify-center gap-1
           text-gray-400 hover:text-white hover:bg-white/10

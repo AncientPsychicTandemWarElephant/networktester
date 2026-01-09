@@ -254,7 +254,7 @@ export function TimelineEditorPopup({
                   key={ch}
                   type="button"
                   onClick={() => toggleChannel(ch)}
-                  className={`flex-1 h-[50px] rounded-lg flex flex-col items-center justify-center
+                  className={`flex-1 h-[60px] rounded-lg flex flex-col items-center justify-center
                     border transition-all focus-ring text-xs
                     ${isSelected
                       ? 'border-blue-500 bg-blue-500/20'
@@ -346,7 +346,7 @@ export function TimelineEditorPopup({
           <button
             type="button"
             onClick={onClose}
-            className="min-w-[100px] h-[50px] px-6 bg-gray-700 hover:bg-gray-600
+            className="min-w-[100px] h-[60px] px-6 bg-gray-700 hover:bg-gray-600
               rounded-lg font-bold transition-colors focus-ring btn-press"
             data-testid="timeline-editor-cancel"
           >
@@ -355,7 +355,7 @@ export function TimelineEditorPopup({
           <button
             type="button"
             onClick={onClose}
-            className="min-w-[100px] h-[50px] px-6 bg-green-600 hover:bg-green-700
+            className="min-w-[100px] h-[60px] px-6 bg-green-600 hover:bg-green-700
               rounded-lg font-bold text-white transition-colors focus-ring btn-press"
             data-testid="timeline-editor-done"
           >

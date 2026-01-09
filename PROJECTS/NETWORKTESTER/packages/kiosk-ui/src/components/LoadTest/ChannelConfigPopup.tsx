@@ -144,7 +144,7 @@ export function ChannelConfigPopup({
             <select
               value={selectedTrafficType}
               onChange={(e) => setSelectedTrafficType(e.target.value as TrafficType)}
-              className="w-full h-[50px] px-4 bg-gray-800 border border-gray-600 rounded-lg
+              className="w-full h-[60px] px-4 bg-gray-800 border border-gray-600 rounded-lg
                 text-white focus-ring text-base"
               data-testid="traffic-type-dropdown"
             >
@@ -204,7 +204,7 @@ export function ChannelConfigPopup({
             type="button"
             onClick={applyToSelected}
             disabled={selectedChannels.size === 0}
-            className={`mt-4 w-full h-[50px] rounded-lg font-bold transition-all focus-ring
+            className={`mt-4 w-full h-[60px] rounded-lg font-bold transition-all focus-ring
               ${selectedChannels.size === 0
                 ? 'bg-gray-700 text-gray-500 cursor-not-allowed'
                 : 'bg-blue-600 hover:bg-blue-700 text-white btn-press'
@@ -220,7 +220,7 @@ export function ChannelConfigPopup({
           <button
             type="button"
             onClick={onClose}
-            className="min-w-[100px] h-[50px] px-6 bg-gray-700 hover:bg-gray-600
+            className="min-w-[100px] h-[60px] px-6 bg-gray-700 hover:bg-gray-600
               rounded-lg font-bold transition-colors focus-ring btn-press"
             data-testid="channel-popup-cancel"
           >
@@ -229,7 +229,7 @@ export function ChannelConfigPopup({
           <button
             type="button"
             onClick={handleOk}
-            className="min-w-[100px] h-[50px] px-6 bg-green-600 hover:bg-green-700
+            className="min-w-[100px] h-[60px] px-6 bg-green-600 hover:bg-green-700
               rounded-lg font-bold text-white transition-colors focus-ring btn-press"
             data-testid="channel-popup-ok"
           >

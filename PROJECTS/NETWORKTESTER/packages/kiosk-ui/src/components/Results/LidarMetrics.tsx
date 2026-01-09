@@ -31,17 +31,24 @@ export const LidarMetrics = memo(function LidarMetrics({ data }: LidarMetricsPro
 
   const isOk = (value: number, threshold: number) => value <= threshold;
 
+  // Extract channel number (e.g., "CH 1" -> "1")
+  const channelNum = data.channel.replace(/\D/g, '');
+
   return (
     <div
       className="bg-gray-800 rounded-lg border border-gray-700 overflow-hidden"
-      data-testid={`lidar-metrics-${data.channel.replace(' ', '-').toLowerCase()}`}
+      data-testid={`lidar-metrics-${channelNum}`}
     >
       <div className="px-4 py-3 bg-gray-800/50 border-b border-gray-700 flex items-center justify-between">
         <div>
           <span className="font-bold">{data.channel}</span>
           <span className="text-gray-500 ml-2">({data.preset})</span>
         </div>
-        <span className={`font-bold ${verdictColors[data.verdict]}`}>
+        <span
+          className={`font-bold ${verdictColors[data.verdict]}`}
+          aria-live="polite"
+          aria-label={`Verdict: ${data.verdict}`}
+        >
           {verdictIcons[data.verdict]} {data.verdict.toUpperCase()}
         </span>
       </div>

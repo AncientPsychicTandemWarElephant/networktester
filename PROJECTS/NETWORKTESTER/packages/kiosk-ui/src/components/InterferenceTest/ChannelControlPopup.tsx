@@ -153,7 +153,7 @@ export function ChannelControlPopup({
                   key={mode}
                   type="button"
                   onClick={() => setSelectedMode(mode)}
-                  className={`px-4 h-[50px] min-w-[80px] rounded-lg font-bold text-sm transition-all focus-ring
+                  className={`px-4 h-[60px] min-w-[80px] rounded-lg font-bold text-sm transition-all focus-ring
                     ${selectedMode === mode
                       ? mode === 'stop'
                         ? 'bg-red-600 text-white'
@@ -161,6 +161,7 @@ export function ChannelControlPopup({
                       : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
                     }
                   `}
+                  aria-label={`Set mode to ${label}`}
                   data-testid={`mode-${mode}`}
                 >
                   {label}
@@ -205,7 +206,7 @@ export function ChannelControlPopup({
           <button
             type="button"
             onClick={onClose}
-            className="min-w-[100px] h-[50px] px-6 bg-gray-700 hover:bg-gray-600
+            className="min-w-[100px] h-[60px] px-6 bg-gray-700 hover:bg-gray-600
               rounded-lg font-bold transition-colors focus-ring btn-press"
             data-testid="popup-cancel-button"
           >
@@ -214,7 +215,7 @@ export function ChannelControlPopup({
           <button
             type="button"
             onClick={handleOk}
-            className="min-w-[100px] h-[50px] px-6 bg-orange-600 hover:bg-orange-700
+            className="min-w-[100px] h-[60px] px-6 bg-orange-600 hover:bg-orange-700
               rounded-lg font-bold text-white transition-colors focus-ring btn-press"
             data-testid="popup-ok-button"
           >
