@@ -6,6 +6,10 @@ export { ChannelConfigPopup, type ChannelConfigPopupProps } from './ChannelConfi
 export { TimelinePanel, type TimelinePanelProps } from './TimelinePanel';
 export { TimelineEditorPopup, type TimelineEditorPopupProps } from './TimelineEditorPopup';
 
+// SOW-025: Profile Management
+export { ProfileMenu, type ProfileMenuProps } from './ProfileMenu';
+export { ProfileSettingsPanel, type ProfileSettingsPanelProps } from './ProfileSettingsPanel';
+
 // SOW-026: Re-export shared DiagramPanel for convenience
 export { DiagramPanel, type DiagramPanelProps } from '../shared/DiagramPanel';
 

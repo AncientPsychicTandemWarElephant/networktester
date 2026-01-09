@@ -96,6 +96,7 @@ export interface TrafficProfile {
   id: string;
   name: string;
   description?: string;
+  isProductionProfile?: boolean; // SOW-025: Only one profile can be production
   createdAt: string;
   modifiedAt: string;
   settings: ProfileSettings;
@@ -106,6 +107,7 @@ export interface TrafficProfile {
 export interface ProfileStorage {
   profiles: TrafficProfile[];
   activeProfileId: string | null;
+  lastLoadedId: string | null; // SOW-025: Remember last loaded profile
   lastModified: string;
 }
 

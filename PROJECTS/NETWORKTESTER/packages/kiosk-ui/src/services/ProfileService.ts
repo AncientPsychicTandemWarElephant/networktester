@@ -18,6 +18,7 @@ export class ProfileService {
     return {
       profiles: [],
       activeProfileId: null,
+      lastLoadedId: null,
       lastModified: new Date().toISOString(),
     };
   }
