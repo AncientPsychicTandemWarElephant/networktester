@@ -1,20 +1,23 @@
 // SOW-017: Production Test Components - Exports
+// SOW-026: Renamed Port → Channel, using shared DiagramPanel
 
-export { DiagramPanel, type DiagramPanelProps } from './DiagramPanel';
+// Use shared DiagramPanel
+export { DiagramPanel, type DiagramPanelProps } from '../shared/DiagramPanel';
+
 export {
-  PortStatusTable,
-  type PortStatusTableProps,
-} from './PortStatusTable';
+  ChannelStatusTable,
+  type ChannelStatusTableProps,
+} from './ChannelStatusTable';
 export {
-  PortSelectionPopup,
-  type PortSelectionPopupProps,
-} from './PortSelectionPopup';
+  ChannelSelectionPopup,
+  type ChannelSelectionPopupProps,
+} from './ChannelSelectionPopup';
 
 // Types
 export type {
-  PortState,
-  PortResult,
-  PortStatus,
+  ChannelTestState,
+  ChannelResult,
+  ChannelStatus,
   LogEntry,
   TrafficType,
   ChannelConfig,

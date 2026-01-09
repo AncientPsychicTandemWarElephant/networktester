@@ -1,9 +1,10 @@
-import type { PortResult } from './types';
+// SOW-026: Updated to use ChannelResult
+import type { ChannelResult } from './types';
 
 export interface ResultOverlayProps {
   visible: boolean;
   passed: boolean;
-  results: PortResult[];
+  results: ChannelResult[];
   totalTimeSeconds: number;
   onClose: () => void;
 }
@@ -47,7 +48,7 @@ export function ResultOverlay({
           {passed ? (
             <>
               <span className="mr-2">✓</span>
-              ALL PORTS PASSED
+              ALL CHANNELS PASSED
             </>
           ) : (
             <>
@@ -59,8 +60,8 @@ export function ResultOverlay({
 
         <div className="space-y-2 mb-6">
           {results.map((result) => (
-            <div key={result.port} className="flex justify-between items-center">
-              <span>{result.port}:</span>
+            <div key={result.channel} className="flex justify-between items-center">
+              <span>{result.channel}:</span>
               <span className="flex items-center gap-2">
                 <span className="font-mono">{result.speedMbps != null ? `${result.speedMbps} Mbps` : '-'}</span>
                 <span className={result.status === 'pass' ? 'text-green-500' : 'text-red-500'}>

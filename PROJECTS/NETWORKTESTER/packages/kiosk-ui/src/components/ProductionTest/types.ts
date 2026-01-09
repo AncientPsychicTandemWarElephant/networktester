@@ -1,21 +1,19 @@
 // SOW-017: Production Test Redesign - Types
+// SOW-026: Renamed Port → Channel for consistency
 
-export type PortStatus = 'pending' | 'testing' | 'pass' | 'fail' | 'skipped';
+// Re-export shared LogEntry type
+export type { LogEntry } from '../../types/shared';
 
-export interface PortState {
-  port: string;                   // "CH 1", "CH 2", etc.
-  isSelected: boolean;            // Whether port is enabled for testing
+export type ChannelStatus = 'pending' | 'testing' | 'pass' | 'fail' | 'skipped';
+
+export interface ChannelTestState {
+  channel: string;                // "CH 1", "CH 2", etc.
+  isSelected: boolean;            // Whether channel is enabled for testing
 }
 
-export interface LogEntry {
-  timestamp: string;              // HH:MM:SS format for display
-  message: string;
-  level?: 'info' | 'success' | 'warning' | 'error';
-}
-
-export interface PortResult {
-  port: string;                   // "CH 1", "CH 2", etc.
-  status: PortStatus;
+export interface ChannelResult {
+  channel: string;                // "CH 1", "CH 2", etc.
+  status: ChannelStatus;
   speedMbps?: number;
 }
 

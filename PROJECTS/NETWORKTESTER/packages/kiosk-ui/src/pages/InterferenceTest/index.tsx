@@ -1,11 +1,12 @@
 // SOW-019: Interference Test Redesign - Per-channel control with feedback buttons
-import { useState, useCallback } from 'react';
+// SOW-026: Using shared DiagramPanel
+import { useState, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAgentStatus } from '../../hooks/useAgentStatus';
 import { useChannelInterference } from '../../hooks/useChannelInterference';
 import { PageLayout } from '../../components/layout/PageLayout';
+import { DiagramPanel } from '../../components/shared/DiagramPanel';
 import {
-  DiagramPanel,
   ChannelStatusTable,
   ChannelControlPopup,
   FeedbackButtons,
@@ -13,6 +14,7 @@ import {
 } from '../../components/InterferenceTest';
 import { LiveLog } from '../../components/shared/LiveLog';
 import { ConfigScreen } from './ConfigScreen';
+import type { ChannelDisplayState, TetherStatus } from '../../types/shared';
 
 type Screen = 'test' | 'config';
 
@@ -41,7 +43,21 @@ export default function InterferenceTest() {
   const hasActiveChannels = channels.some((c) => c.mode !== 'idle');
 
   // Tether status based on test state
-  const tetherStatus = isActive && hasActiveChannels ? 'active' : isAgentConnected ? 'connected' : 'disconnected';
+  const tetherStatus: TetherStatus = useMemo(() => {
+    if (isActive && hasActiveChannels) return 'active';
+    return isAgentConnected ? 'connected' : 'disconnected';
+  }, [isActive, hasActiveChannels, isAgentConnected]);
+
+  // SOW-026: Convert channels to ChannelDisplayState for shared DiagramPanel
+  const channelDisplayStates: ChannelDisplayState[] = useMemo(
+    () =>
+      channels.map((ch) => ({
+        channel: ch.channel,
+        isActive: ch.mode !== 'idle',
+        indicator: ch.mode !== 'idle' ? '▲' : '○',
+      })),
+    [channels]
+  );
 
   const handleBack = () => {
     if (isActive) {
@@ -141,9 +157,11 @@ export default function InterferenceTest() {
         {/* Top row: Diagram and Channel Status */}
         <div className="grid grid-cols-2 gap-4">
           <DiagramPanel
-            channels={channels}
+            channels={channelDisplayStates}
             onBrixClick={handleBrixClick}
             tetherStatus={tetherStatus}
+            activeColor="orange"
+            statusLabelOverride={isActive && hasActiveChannels ? 'INJECTING' : undefined}
           />
           <ChannelStatusTable channels={channels} />
         </div>
@@ -165,7 +183,7 @@ export default function InterferenceTest() {
             <button
               type="button"
               onClick={() => setScreen('config')}
-              className="w-[160px] h-[56px] rounded-xl font-bold text-lg bg-gray-700 hover:bg-gray-600 focus-ring btn-press"
+              className="w-[160px] h-[60px] rounded-xl font-bold text-lg bg-gray-700 hover:bg-gray-600 focus-ring btn-press"
               aria-label="Open configuration"
               data-testid="configure-button"
             >
@@ -175,7 +193,7 @@ export default function InterferenceTest() {
               type="button"
               onClick={startTest}
               disabled={!isAgentConnected}
-              className={`w-[200px] h-[56px] rounded-xl font-bold text-lg transition-all focus-ring btn-press ${
+              className={`w-[200px] h-[60px] rounded-xl font-bold text-lg transition-all focus-ring btn-press ${
                 isAgentConnected
                   ? 'bg-green-600 hover:bg-green-700'
                   : 'bg-gray-700 text-gray-400 cursor-not-allowed'
@@ -193,7 +211,7 @@ export default function InterferenceTest() {
             <button
               type="button"
               onClick={handleBrixClick}
-              className="w-[160px] h-[56px] rounded-xl font-bold text-lg bg-gray-700 hover:bg-gray-600 focus-ring btn-press"
+              className="w-[160px] h-[60px] rounded-xl font-bold text-lg bg-gray-700 hover:bg-gray-600 focus-ring btn-press"
               aria-label="Configure channels"
               data-testid="configure-button"
             >
@@ -202,7 +220,7 @@ export default function InterferenceTest() {
             <button
               type="button"
               onClick={stopTest}
-              className="w-[200px] h-[56px] rounded-xl font-bold text-lg bg-red-600 hover:bg-red-700 focus-ring btn-press"
+              className="w-[200px] h-[60px] rounded-xl font-bold text-lg bg-red-600 hover:bg-red-700 focus-ring btn-press"
               aria-label="Stop injection"
               data-testid="stop-inject-button"
             >
@@ -216,7 +234,7 @@ export default function InterferenceTest() {
             <button
               type="button"
               onClick={resetTest}
-              className="w-[160px] h-[56px] rounded-xl font-bold text-lg bg-gray-700 hover:bg-gray-600 focus-ring btn-press"
+              className="w-[160px] h-[60px] rounded-xl font-bold text-lg bg-gray-700 hover:bg-gray-600 focus-ring btn-press"
               aria-label="Run new test"
               data-testid="new-test-button"
             >
@@ -225,7 +243,7 @@ export default function InterferenceTest() {
             <button
               type="button"
               onClick={handleViewResults}
-              className="w-[200px] h-[56px] rounded-xl font-bold text-lg bg-blue-600 hover:bg-blue-700 focus-ring btn-press"
+              className="w-[200px] h-[60px] rounded-xl font-bold text-lg bg-blue-600 hover:bg-blue-700 focus-ring btn-press"
               aria-label="View results"
               data-testid="view-results-button"
             >

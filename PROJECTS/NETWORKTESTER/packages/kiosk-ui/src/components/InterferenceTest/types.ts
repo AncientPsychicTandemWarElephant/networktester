@@ -1,4 +1,11 @@
 // SOW-019: Interference Test Redesign - Types
+// SOW-026: Using shared CHANNELS constant and LogEntry type
+
+// Re-export shared types
+export { CHANNELS } from '../../constants/channels';
+export type { LogEntry } from '../../types/shared';
+
+import { CHANNELS } from '../../constants/channels';
 
 // Channel modes for interference injection
 export type ChannelMode = '10s' | '20s' | '30s' | 'const' | 'loop' | 'burst' | 'idle';
@@ -19,14 +26,6 @@ export interface ChannelState {
 export type FeedbackType = 'all_good' | 'video_choppy' | 'ctrl_lag' | 'lost_conn';
 
 export type FeedbackSeverity = 'info' | 'warning' | 'critical';
-
-// Log entry with optional feedback icon
-export interface LogEntry {
-  timestamp: string;              // HH:MM:SS format for display
-  message: string;
-  icon?: '✓' | '⚠' | '✗';        // Optional icon for feedback entries
-  level?: 'info' | 'success' | 'warning' | 'error';
-}
 
 // Feedback entry
 export interface FeedbackEntry {
@@ -75,9 +74,6 @@ export const MODE_LABELS: Record<ChannelMode, { label: string; icon?: string }> 
   'burst': { label: 'BURST', icon: '⚡' },
   'idle': { label: 'idle' },
 };
-
-// Channels constant
-export const CHANNELS = ['CH 1', 'CH 2', 'CH 3', 'CH 4', 'CH 5'];
 
 // Create initial channel states
 export function createInitialChannels(): ChannelState[] {

@@ -75,7 +75,7 @@ export const WatchViewPopup = memo(function WatchViewPopup({
           <button
             type="button"
             onClick={onClearHistory}
-            className="px-6 h-[56px] rounded-xl font-bold text-lg bg-gray-700 hover:bg-gray-600 focus-ring btn-press"
+            className="px-6 h-[60px] rounded-xl font-bold text-lg bg-gray-700 hover:bg-gray-600 focus-ring btn-press"
             aria-label="Clear ping history"
             data-testid="clear-history-button"
           >
@@ -84,7 +84,7 @@ export const WatchViewPopup = memo(function WatchViewPopup({
           <button
             type="button"
             onClick={onClose}
-            className="px-6 h-[56px] rounded-xl font-bold text-lg bg-blue-600 hover:bg-blue-700 focus-ring btn-press"
+            className="px-6 h-[60px] rounded-xl font-bold text-lg bg-blue-600 hover:bg-blue-700 focus-ring btn-press"
             aria-label="Close watch view"
             data-testid="close-watch-view-button"
           >

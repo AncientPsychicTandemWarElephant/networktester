@@ -1,7 +1,8 @@
 // SOW-021: Production Test Results Types
+// SOW-026: Renamed Port -> Channel
 
-export interface PortTestResult {
-  port: string;                         // "CH 1", "CH 2", etc.
+export interface ChannelTestResult {
+  channel: string;                      // "CH 1", "CH 2", etc.
   status: 'pass' | 'fail' | 'skipped';
   speedMbps?: number;                   // Measured speed
   thresholdPercent?: number;            // speed/threshold * 100
@@ -12,15 +13,18 @@ export interface ProductionTestResult {
   duration: number;                     // Seconds
   threshold: number;                    // Mbps
   profile: string;                      // "TCP MAX"
-  ports: PortTestResult[];
+  channels: ChannelTestResult[];
   summary: {
-    totalPorts: number;
-    passedPorts: number;
-    failedPorts: number;
-    skippedPorts: number;
+    totalChannels: number;
+    passedChannels: number;
+    failedChannels: number;
+    skippedChannels: number;
     allPassed: boolean;
   };
 }
+
+// Legacy alias for backward compatibility
+export type PortTestResult = ChannelTestResult;
 
 // Format duration as M:SS
 export function formatMMSS(seconds: number): string {

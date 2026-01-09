@@ -1,13 +1,14 @@
-// SOW-017: Port Status Table - Simplified for Production Test
+// SOW-017: Channel Status Table - Simplified for Production Test
+// SOW-026: Renamed Port → Channel for consistency
 
-import type { PortResult, PortStatus } from './types';
+import type { ChannelResult, ChannelStatus } from './types';
 
-export interface PortStatusTableProps {
-  ports: PortResult[];            // Port test results
-  threshold: number;              // Pass/fail threshold in Mbps
+export interface ChannelStatusTableProps {
+  channels: ChannelResult[];        // Channel test results
+  threshold: number;                // Pass/fail threshold in Mbps
 }
 
-const STATUS_CONFIG: Record<PortStatus, { icon: string; color: string; text: string }> = {
+const STATUS_CONFIG: Record<ChannelStatus, { icon: string; color: string; text: string }> = {
   pending: { icon: '○', color: 'text-gray-400', text: 'PEND' },
   testing: { icon: '▶', color: 'text-blue-500', text: 'TEST' },
   pass: { icon: '●', color: 'text-green-500', text: 'PASS' },
@@ -15,38 +16,38 @@ const STATUS_CONFIG: Record<PortStatus, { icon: string; color: string; text: str
   skipped: { icon: '⊘', color: 'text-yellow-500', text: 'SKIP' },
 };
 
-export function PortStatusTable({ ports, threshold }: PortStatusTableProps) {
+export function ChannelStatusTable({ channels, threshold }: ChannelStatusTableProps) {
   return (
     <div
       className="bg-card border border-card-border rounded-lg p-4"
-      data-testid="port-status-table"
+      data-testid="channel-status-table"
     >
-      <h3 className="font-bold mb-4">PORT STATUS</h3>
+      <h3 className="font-bold mb-4">CHANNEL STATUS</h3>
       <div className="overflow-hidden rounded-lg border border-gray-700">
-        <table className="w-full text-base" role="table" aria-label="Port test results">
+        <table className="w-full text-base" role="table" aria-label="Channel test results">
           <thead className="bg-gray-800">
             <tr>
-              <th className="w-[80px] px-4 py-2 text-left">PORT</th>
+              <th className="w-[80px] px-4 py-2 text-left">CH</th>
               <th className="w-[100px] px-4 py-2 text-left">STATUS</th>
               <th className="w-[100px] px-4 py-2 text-left">SPEED</th>
             </tr>
           </thead>
           <tbody>
-            {ports.map((result, idx) => {
+            {channels.map((result, idx) => {
               const config = STATUS_CONFIG[result.status];
               const speedDisplay =
                 result.speedMbps != null ? `${result.speedMbps}Mbps` : '-';
 
               return (
                 <tr
-                  key={result.port}
+                  key={result.channel}
                   className={`border-t border-gray-700 ${
                     result.status === 'testing' ? 'bg-blue-500/10' : ''
                   }`}
-                  aria-label={`${result.port}: ${config.text}`}
-                  data-testid={`port-status-row-${idx + 1}`}
+                  aria-label={`${result.channel}: ${config.text}`}
+                  data-testid={`channel-status-row-${idx + 1}`}
                 >
-                  <td className="px-4 py-2 font-medium">{result.port}</td>
+                  <td className="px-4 py-2 font-medium">{result.channel}</td>
                   <td className={`px-4 py-2 ${config.color}`}>
                     <span className="flex items-center gap-2">
                       <span>{config.icon}</span>
@@ -73,4 +74,4 @@ export function PortStatusTable({ ports, threshold }: PortStatusTableProps) {
 }
 
 // Re-export types for convenience
-export type { PortResult, PortStatus } from './types';
+export type { ChannelResult, ChannelStatus } from './types';

@@ -1,4 +1,5 @@
 // SOW-018: Load Test Redesign - Types
+// SOW-026: Using shared CHANNELS constant
 
 // Re-export shared types from ProductionTest
 export type {
@@ -7,8 +8,12 @@ export type {
   LogEntry,
 } from '../ProductionTest/types';
 
+// SOW-026: Re-export shared CHANNELS constant
+export { CHANNELS } from '../../constants/channels';
+
 // Import for use in this file
 import type { TrafficType, ChannelConfig } from '../ProductionTest/types';
+import { CHANNELS } from '../../constants/channels';
 
 // Test state machine
 export type LoadTestState = 'idle' | 'running' | 'paused' | 'completed';
@@ -105,9 +110,6 @@ export const DURATION_OPTIONS = [
   { value: 600, label: '10:00' },
   { value: 900, label: '15:00' },
 ];
-
-// Channels constant
-export const CHANNELS = ['CH 1', 'CH 2', 'CH 3', 'CH 4', 'CH 5'];
 
 // Default channel config
 export function createDefaultChannelConfigs(): ChannelConfig[] {

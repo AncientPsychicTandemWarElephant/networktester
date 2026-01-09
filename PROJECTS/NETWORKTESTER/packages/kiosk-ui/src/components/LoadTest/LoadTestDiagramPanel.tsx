@@ -1,13 +1,17 @@
-export type PortLoadStatus = 'idle' | 'active' | 'healthy' | 'degraded' | 'failed';
+// SOW-026: Renamed Port -> Channel
+export type ChannelLoadStatus = 'idle' | 'active' | 'healthy' | 'degraded' | 'failed';
+
+// Legacy alias for backward compatibility
+export type PortLoadStatus = ChannelLoadStatus;
 
 export interface LoadTestDiagramPanelProps {
   tetherActive: boolean;
-  portStatuses: PortLoadStatus[];
+  channelStatuses: ChannelLoadStatus[];
   aggregateThroughputMbps: number;
   theoreticalMaxMbps: number;
 }
 
-const STATUS_CONFIG: Record<PortLoadStatus, { color: string; bg: string }> = {
+const STATUS_CONFIG: Record<ChannelLoadStatus, { color: string; bg: string }> = {
   idle: { color: 'text-gray-400', bg: '' },
   active: { color: 'text-blue-500', bg: 'bg-blue-500/20' },
   healthy: { color: 'text-green-500', bg: 'bg-green-500/20' },
@@ -17,7 +21,7 @@ const STATUS_CONFIG: Record<PortLoadStatus, { color: string; bg: string }> = {
 
 export function LoadTestDiagramPanel({
   tetherActive,
-  portStatuses,
+  channelStatuses,
   aggregateThroughputMbps,
   theoreticalMaxMbps,
 }: LoadTestDiagramPanelProps) {
@@ -54,15 +58,15 @@ export function LoadTestDiagramPanel({
         <div className="border-2 border-green-500 rounded-lg p-3 bg-green-500/10">
           <span className="font-bold text-xs block text-center mb-2">BRIX MODULE</span>
           <div className="flex gap-1">
-            {portStatuses.map((status, idx) => {
+            {channelStatuses.map((status, idx) => {
               const config = STATUS_CONFIG[status];
               return (
                 <div
                   key={idx}
                   className={`w-10 h-10 border border-gray-600 rounded flex flex-col items-center justify-center ${config.bg}`}
-                  aria-label={`Port ${idx + 1}: ${status}`}
+                  aria-label={`Channel ${idx + 1}: ${status}`}
                 >
-                  <span className="text-xs text-gray-400">P{idx + 1}</span>
+                  <span className="text-xs text-gray-400">CH{idx + 1}</span>
                   <span className={`text-sm ${config.color}`}>●</span>
                 </div>
               );

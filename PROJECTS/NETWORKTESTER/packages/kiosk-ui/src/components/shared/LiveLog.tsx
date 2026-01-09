@@ -1,12 +1,11 @@
 // SOW-017: Live Log Component (shared with Load/Interference Test)
+// SOW-026: Using shared LogEntry type
 
 import { useEffect, useRef } from 'react';
+import type { LogEntry } from '../../types/shared';
 
-export interface LogEntry {
-  timestamp: string;              // HH:MM:SS format for display
-  message: string;
-  level?: 'info' | 'success' | 'warning' | 'error';
-}
+// Re-export for convenience
+export type { LogEntry } from '../../types/shared';
 
 export interface LiveLogProps {
   entries: LogEntry[];            // Log entries to display
@@ -58,6 +57,7 @@ export function LiveLog({ entries, maxEntries = 100 }: LiveLogProps) {
                 data-testid={`log-entry-${idx}`}
               >
                 <span className="text-gray-500 mr-2">{entry.timestamp}</span>
+                {entry.icon && <span className="mr-1">{entry.icon}</span>}
                 <span>{entry.message}</span>
               </div>
             );

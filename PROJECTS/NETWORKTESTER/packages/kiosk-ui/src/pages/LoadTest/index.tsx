@@ -1,11 +1,12 @@
 // SOW-018: Load Test Redesign - Main Page
+// SOW-026: Using shared DiagramPanel
 
 import { useState, useCallback, useRef, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAgentStatus } from '../../hooks/useAgentStatus';
 import { PageLayout } from '../../components/layout/PageLayout';
+import { DiagramPanel } from '../../components/shared/DiagramPanel';
 import {
-  DiagramPanel,
   ChannelStatusTable,
   ChannelConfigPopup,
   TimelinePanel,
@@ -21,6 +22,7 @@ import {
 } from '../../components/LoadTest';
 import { LiveLog } from '../../components/shared';
 import { api } from '../../api/kiosk-backend';
+import type { ChannelDisplayState, TetherStatus } from '../../types/shared';
 
 // SOW-018: State types
 type TestState = 'idle' | 'running' | 'paused' | 'completed';
@@ -79,11 +81,21 @@ export default function LoadTest() {
 
   const isAgentConnected = agentStatus?.status === 'connected';
 
-  // Derived state
-  const tetherStatus: 'connected' | 'disconnected' | 'testing' = useMemo(() => {
-    if (state.testState === 'running') return 'testing';
+  // Derived state - SOW-026: Using shared TetherStatus type
+  const tetherStatus: TetherStatus = useMemo(() => {
+    if (state.testState === 'running') return 'active';
     return isAgentConnected ? 'connected' : 'disconnected';
   }, [state.testState, isAgentConnected]);
+
+  // SOW-026: Convert channelConfigs to ChannelDisplayState for shared DiagramPanel
+  const channelDisplayStates: ChannelDisplayState[] = useMemo(
+    () =>
+      state.channelConfigs.map((config) => ({
+        channel: config.channel,
+        isActive: config.trafficType !== 'off',
+      })),
+    [state.channelConfigs]
+  );
 
   // Cleanup on unmount
   useEffect(() => {
@@ -117,11 +129,7 @@ export default function LoadTest() {
     }));
   }, []);
 
-  // Open/close popups
-  const openChannelPopup = useCallback(() => {
-    setState((prev) => ({ ...prev, isChannelPopupOpen: true }));
-  }, []);
-
+  // Popup handlers (channel popup no longer opened from BRIX - controlled via test plan)
   const closeChannelPopup = useCallback(() => {
     setState((prev) => ({ ...prev, isChannelPopupOpen: false }));
     addLogEntry('Channel configuration updated', 'info');
@@ -439,9 +447,10 @@ export default function LoadTest() {
           {/* Left Column - Diagram */}
           <div className="w-1/2">
             <DiagramPanel
-              channelConfigs={state.channelConfigs}
-              onBrixClick={openChannelPopup}
+              channels={channelDisplayStates}
               tetherStatus={tetherStatus}
+              brixClickable={false}
+              statusLabelOverride={state.testState === 'running' ? 'TESTING' : undefined}
             />
           </div>
 
@@ -482,12 +491,13 @@ export default function LoadTest() {
             type="button"
             onClick={loadPlan}
             disabled={state.testState === 'running'}
-            className={`w-[120px] h-[56px] rounded-xl font-bold text-lg transition-all focus-ring btn-press
+            className={`w-[120px] h-[60px] rounded-xl font-bold text-lg transition-all focus-ring btn-press
               ${state.testState === 'running'
                 ? 'bg-gray-700 text-gray-500 cursor-not-allowed'
                 : 'bg-gray-700 hover:bg-gray-600 text-white'
               }
             `}
+            aria-label="Load test plan"
             data-testid="load-button"
           >
             LOAD
@@ -496,12 +506,13 @@ export default function LoadTest() {
             type="button"
             onClick={savePlan}
             disabled={state.testState === 'running'}
-            className={`w-[120px] h-[56px] rounded-xl font-bold text-lg transition-all focus-ring btn-press
+            className={`w-[120px] h-[60px] rounded-xl font-bold text-lg transition-all focus-ring btn-press
               ${state.testState === 'running'
                 ? 'bg-gray-700 text-gray-500 cursor-not-allowed'
                 : 'bg-gray-700 hover:bg-gray-600 text-white'
               }
             `}
+            aria-label="Save test plan"
             data-testid="save-button"
           >
             SAVE
@@ -515,7 +526,7 @@ export default function LoadTest() {
               type="button"
               onClick={runPlan}
               disabled={!isAgentConnected}
-              className={`w-[200px] h-[56px] rounded-xl font-bold text-lg transition-all focus-ring btn-press
+              className={`w-[200px] h-[60px] rounded-xl font-bold text-lg transition-all focus-ring btn-press
                 ${!isAgentConnected
                   ? 'bg-gray-700 text-gray-500 cursor-not-allowed'
                   : 'bg-green-600 hover:bg-green-700 text-white'
@@ -532,7 +543,7 @@ export default function LoadTest() {
             <button
               type="button"
               onClick={stopTest}
-              className="w-[200px] h-[56px] rounded-xl font-bold text-lg
+              className="w-[200px] h-[60px] rounded-xl font-bold text-lg
                 bg-red-600 hover:bg-red-700 text-white
                 transition-all focus-ring btn-press"
               aria-label="Stop test"
@@ -547,7 +558,7 @@ export default function LoadTest() {
               <button
                 type="button"
                 onClick={runPlan}
-                className="w-[160px] h-[56px] rounded-xl font-bold text-lg
+                className="w-[160px] h-[60px] rounded-xl font-bold text-lg
                   bg-green-600 hover:bg-green-700 text-white
                   transition-all focus-ring btn-press"
                 aria-label="Resume test"
@@ -558,7 +569,7 @@ export default function LoadTest() {
               <button
                 type="button"
                 onClick={stopTest}
-                className="w-[160px] h-[56px] rounded-xl font-bold text-lg
+                className="w-[160px] h-[60px] rounded-xl font-bold text-lg
                   bg-red-600 hover:bg-red-700 text-white
                   transition-all focus-ring btn-press"
                 aria-label="Stop test"
@@ -574,9 +585,10 @@ export default function LoadTest() {
               <button
                 type="button"
                 onClick={newTest}
-                className="w-[160px] h-[56px] rounded-xl font-bold text-lg
+                className="w-[160px] h-[60px] rounded-xl font-bold text-lg
                   bg-gray-700 hover:bg-gray-600 text-white
                   transition-all focus-ring btn-press"
+                aria-label="Start new test"
                 data-testid="new-test-button"
               >
                 NEW TEST
@@ -584,9 +596,10 @@ export default function LoadTest() {
               <button
                 type="button"
                 onClick={viewResults}
-                className="w-[200px] h-[56px] rounded-xl font-bold text-lg
+                className="w-[200px] h-[60px] rounded-xl font-bold text-lg
                   bg-blue-600 hover:bg-blue-700 text-white
                   transition-all focus-ring btn-press"
+                aria-label="View test results"
                 data-testid="view-results-button"
               >
                 VIEW RESULTS

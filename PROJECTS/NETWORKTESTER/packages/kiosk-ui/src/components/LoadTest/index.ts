@@ -1,10 +1,13 @@
 // SOW-018: Load Test Components - Exports
+// SOW-026: Using shared DiagramPanel and CHANNELS
 
-export { DiagramPanel, type DiagramPanelProps } from './DiagramPanel';
 export { ChannelStatusTable, type ChannelStatusTableProps } from './ChannelStatusTable';
 export { ChannelConfigPopup, type ChannelConfigPopupProps } from './ChannelConfigPopup';
 export { TimelinePanel, type TimelinePanelProps } from './TimelinePanel';
 export { TimelineEditorPopup, type TimelineEditorPopupProps } from './TimelineEditorPopup';
+
+// SOW-026: Re-export shared DiagramPanel for convenience
+export { DiagramPanel, type DiagramPanelProps } from '../shared/DiagramPanel';
 
 // Types
 export type {
@@ -19,7 +22,7 @@ export type {
   TrafficTypeOption,
 } from './types';
 
-// Utilities
+// Utilities - SOW-026: CHANNELS now re-exported from shared
 export {
   TRAFFIC_TYPE_OPTIONS,
   DURATION_OPTIONS,

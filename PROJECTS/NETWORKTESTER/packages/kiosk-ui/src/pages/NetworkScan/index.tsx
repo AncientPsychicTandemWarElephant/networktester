@@ -306,7 +306,7 @@ export default function NetworkScan() {
           onClick={openWatchView}
           disabled={watchCount === 0}
           className={`
-            w-[220px] h-[56px] rounded-xl font-bold text-lg
+            w-[220px] h-[60px] rounded-xl font-bold text-lg
             transition-all focus-ring btn-press
             ${watchCount === 0
               ? 'bg-gray-700 text-gray-400 opacity-50 cursor-not-allowed'
@@ -323,7 +323,7 @@ export default function NetworkScan() {
           onClick={stopScan}
           disabled={scanState === 'idle'}
           className={`
-            w-[120px] h-[56px] rounded-xl font-bold text-lg
+            w-[120px] h-[60px] rounded-xl font-bold text-lg
             transition-all focus-ring btn-press
             ${scanState === 'idle' ? 'bg-gray-700 text-gray-400 cursor-not-allowed' : 'bg-red-600 hover:bg-red-700'}
           `}
@@ -339,7 +339,7 @@ export default function NetworkScan() {
           disabled={!selectedIp && scanState !== 'watching'}
           aria-pressed={scanState === 'watching'}
           className={`
-            w-[140px] h-[56px] rounded-xl font-bold text-lg
+            w-[140px] h-[60px] rounded-xl font-bold text-lg
             transition-all focus-ring btn-press
             ${!selectedIp && scanState !== 'watching'
               ? 'bg-gray-700 text-gray-400 cursor-not-allowed'
@@ -358,7 +358,7 @@ export default function NetworkScan() {
           onClick={repollSelected}
           disabled={scanState !== 'idle' || !selectedIp}
           className={`
-            w-[140px] h-[56px] rounded-xl font-bold text-lg
+            w-[140px] h-[60px] rounded-xl font-bold text-lg
             transition-all focus-ring btn-press
             ${scanState !== 'idle' || !selectedIp ? 'bg-gray-700 text-gray-400 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700'}
           `}
@@ -373,7 +373,7 @@ export default function NetworkScan() {
           onClick={scanAll}
           disabled={scanState !== 'idle'}
           className={`
-            w-[160px] h-[56px] rounded-xl font-bold text-lg
+            w-[160px] h-[60px] rounded-xl font-bold text-lg
             transition-all focus-ring btn-press
             ${scanState !== 'idle' ? 'bg-gray-700 text-gray-400 cursor-not-allowed' : 'bg-green-600 hover:bg-green-700'}
           `}

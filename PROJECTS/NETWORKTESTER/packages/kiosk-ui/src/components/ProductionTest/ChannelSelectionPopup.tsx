@@ -1,24 +1,24 @@
-// SOW-017: Port Selection Popup
+// SOW-017: Channel Selection Popup
+// SOW-026: Renamed Port → Channel for consistency
 
 import { useEffect, useCallback } from 'react';
+import { CHANNELS } from '../../constants/channels';
 
-export interface PortSelectionPopupProps {
+export interface ChannelSelectionPopupProps {
   isOpen: boolean;
-  selectedPorts: string[];        // ["CH 1", "CH 2", ...]
-  onTogglePort: (port: string) => void;
+  selectedChannels: string[];       // ["CH 1", "CH 2", ...]
+  onToggleChannel: (channel: string) => void;
   onClose: () => void;
   onConfirm: () => void;
 }
 
-const CHANNELS = ['CH 1', 'CH 2', 'CH 3', 'CH 4', 'CH 5'];
-
-export function PortSelectionPopup({
+export function ChannelSelectionPopup({
   isOpen,
-  selectedPorts,
-  onTogglePort,
+  selectedChannels,
+  onToggleChannel,
   onClose,
   onConfirm,
-}: PortSelectionPopupProps) {
+}: ChannelSelectionPopupProps) {
   // Handle escape key
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
@@ -43,8 +43,8 @@ export function PortSelectionPopup({
       className="fixed inset-0 z-50 flex items-center justify-center"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="port-selection-title"
-      data-testid="port-selection-popup"
+      aria-labelledby="channel-selection-title"
+      data-testid="channel-selection-popup"
     >
       {/* Backdrop */}
       <div
@@ -57,8 +57,8 @@ export function PortSelectionPopup({
       <div className="relative w-[600px] bg-card border border-card-border rounded-xl shadow-2xl animate-in fade-in zoom-in-95 duration-200">
         {/* Header */}
         <div className="px-6 py-4 border-b border-card-border">
-          <h2 id="port-selection-title" className="text-xl font-bold text-center">
-            PORT SELECTION
+          <h2 id="channel-selection-title" className="text-xl font-bold text-center">
+            CHANNEL SELECTION
           </h2>
         </div>
 
@@ -66,18 +66,18 @@ export function PortSelectionPopup({
         <div className="p-6">
           <div className="flex justify-center gap-3">
             {CHANNELS.map((channel) => {
-              const isSelected = selectedPorts.includes(channel);
+              const isSelected = selectedChannels.includes(channel);
               const channelNum = channel.replace('CH ', '');
 
               return (
                 <button
                   key={channel}
                   type="button"
-                  onClick={() => onTogglePort(channel)}
+                  onClick={() => onToggleChannel(channel)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
-                      onTogglePort(channel);
+                      onToggleChannel(channel);
                     }
                   }}
                   className={`
@@ -108,7 +108,7 @@ export function PortSelectionPopup({
           </div>
 
           <p className="text-center text-gray-400 mt-4">
-            Tap a port to toggle ON/OFF
+            Tap a channel to toggle ON/OFF
           </p>
         </div>
 
@@ -117,7 +117,7 @@ export function PortSelectionPopup({
           <button
             type="button"
             onClick={onClose}
-            className="w-[120px] h-[56px] rounded-xl font-bold text-lg
+            className="w-[120px] h-[60px] rounded-xl font-bold text-lg
               bg-gray-700 hover:bg-gray-600 text-white
               transition-all focus-ring btn-press"
             data-testid="popup-cancel-button"
@@ -127,7 +127,7 @@ export function PortSelectionPopup({
           <button
             type="button"
             onClick={onConfirm}
-            className="w-[120px] h-[56px] rounded-xl font-bold text-lg
+            className="w-[120px] h-[60px] rounded-xl font-bold text-lg
               bg-blue-600 hover:bg-blue-700 text-white
               transition-all focus-ring btn-press"
             data-testid="popup-ok-button"

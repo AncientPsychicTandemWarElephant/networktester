@@ -41,7 +41,7 @@ export default function ProductionTestResults() {
   }
 
   const { results } = state;
-  const { summary, ports, duration, threshold, profile } = results;
+  const { summary, channels, duration, threshold, profile } = results;
 
   const handleBack = () => {
     navigate('/production-test');
@@ -55,7 +55,7 @@ export default function ProductionTestResults() {
       threshold,
       profile,
       summary,
-      ports,
+      channels,
     };
 
     const blob = new Blob([JSON.stringify(exportData, null, 2)], {
@@ -102,14 +102,14 @@ export default function ProductionTestResults() {
         <div className="py-4">
           <SummaryBanner
             allPassed={summary.allPassed}
-            passedCount={summary.passedPorts}
-            failedCount={summary.failedPorts}
-            totalCount={summary.totalPorts}
+            passedCount={summary.passedChannels}
+            failedCount={summary.failedChannels}
+            totalCount={summary.totalChannels}
           />
         </div>
 
-        {/* Port Results Table */}
-        <PortResultsTable ports={ports} threshold={threshold} />
+        {/* Channel Results Table */}
+        <PortResultsTable ports={channels} threshold={threshold} />
 
         {/* Test Info Bar */}
         <TestInfoBar duration={duration} threshold={threshold} profile={profile} />
@@ -120,7 +120,7 @@ export default function ProductionTestResults() {
         <button
           type="button"
           onClick={handleExport}
-          className="w-[160px] h-[56px] rounded-xl font-bold text-lg bg-gray-700 hover:bg-gray-600 focus-ring btn-press"
+          className="w-[160px] h-[60px] rounded-xl font-bold text-lg bg-gray-700 hover:bg-gray-600 focus-ring btn-press"
           aria-label="Export test log as JSON"
           data-testid="export-button"
         >
@@ -129,7 +129,7 @@ export default function ProductionTestResults() {
         <button
           type="button"
           onClick={handleDone}
-          className="w-[160px] h-[56px] rounded-xl font-bold text-lg bg-blue-600 hover:bg-blue-700 focus-ring btn-press"
+          className="w-[160px] h-[60px] rounded-xl font-bold text-lg bg-blue-600 hover:bg-blue-700 focus-ring btn-press"
           aria-label="Done, return to production test"
           data-testid="done-button"
         >

@@ -1,35 +1,36 @@
 // SOW-017: Production Test Redesign - Main Page
+// SOW-026: Renamed Port → Channel, using shared components
 
 import { useState, useCallback, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAgentStatus } from '../../hooks/useAgentStatus';
 import { PageLayout } from '../../components/layout/PageLayout';
+import { CHANNELS } from '../../constants/channels';
 import {
   DiagramPanel,
-  PortStatusTable,
-  PortSelectionPopup,
-  type PortState,
-  type PortResult,
+  ChannelStatusTable,
+  ChannelSelectionPopup,
+  type ChannelResult,
   type LogEntry,
 } from '../../components/ProductionTest';
 import { LiveLog } from '../../components/shared';
 import { api } from '../../api/kiosk-backend';
+import type { TetherStatus, ChannelDisplayState } from '../../types/shared';
 
 // SOW-017: State types
 type TestState = 'idle' | 'running' | 'completed';
 
 interface ProductionTestState {
   testState: TestState;
-  selectedPorts: string[];        // Ports to test
-  portResults: PortResult[];      // Test results per port
-  logEntries: LogEntry[];         // Activity log
-  isPopupOpen: boolean;           // Port selection popup
-  currentPort: string | null;     // Port being tested
-  threshold: number;              // Pass/fail threshold (default 900)
+  selectedChannels: string[];       // Channels to test
+  channelResults: ChannelResult[];  // Test results per channel
+  logEntries: LogEntry[];           // Activity log
+  isPopupOpen: boolean;             // Channel selection popup
+  currentChannel: string | null;    // Channel being tested
+  threshold: number;                // Pass/fail threshold (default 900)
 }
 
 // SOW-017: Constants
-const CHANNELS = ['CH 1', 'CH 2', 'CH 3', 'CH 4', 'CH 5'];
 const DEFAULT_THRESHOLD = 900;
 const TEST_DURATION_SECONDS = 10;
 
@@ -44,10 +45,10 @@ function formatTimestamp(): string {
 }
 
 // Helper to create initial results
-function createInitialResults(selectedPorts: string[]): PortResult[] {
+function createInitialResults(selectedChannels: string[]): ChannelResult[] {
   return CHANNELS.map((channel) => ({
-    port: channel,
-    status: selectedPorts.includes(channel) ? 'pending' : 'skipped',
+    channel,
+    status: selectedChannels.includes(channel) ? 'pending' : 'skipped',
     speedMbps: undefined,
   }));
 }
@@ -55,11 +56,11 @@ function createInitialResults(selectedPorts: string[]): PortResult[] {
 // SOW-017: Initial state
 const INITIAL_STATE: ProductionTestState = {
   testState: 'idle',
-  selectedPorts: CHANNELS, // All ports selected by default
-  portResults: createInitialResults(CHANNELS),
+  selectedChannels: [...CHANNELS], // All channels selected by default
+  channelResults: createInitialResults([...CHANNELS]),
   logEntries: [],
   isPopupOpen: false,
-  currentPort: null,
+  currentChannel: null,
   threshold: DEFAULT_THRESHOLD,
 };
 
@@ -72,19 +73,20 @@ export default function ProductionTest() {
 
   const isAgentConnected = agentStatus?.status === 'connected';
 
-  // Derived state
-  const tetherStatus: 'connected' | 'disconnected' | 'testing' = useMemo(() => {
-    if (state.testState === 'running') return 'testing';
+  // Derived state - TetherStatus for shared DiagramPanel
+  const tetherStatus: TetherStatus = useMemo(() => {
+    if (state.testState === 'running') return 'active';
     return isAgentConnected ? 'connected' : 'disconnected';
   }, [state.testState, isAgentConnected]);
 
-  const portStates: PortState[] = useMemo(
+  // Convert to ChannelDisplayState for shared DiagramPanel
+  const channelDisplayStates: ChannelDisplayState[] = useMemo(
     () =>
       CHANNELS.map((channel) => ({
-        port: channel,
-        isSelected: state.selectedPorts.includes(channel),
+        channel,
+        isActive: state.selectedChannels.includes(channel),
       })),
-    [state.selectedPorts]
+    [state.selectedChannels]
   );
 
   // Add log entry helper
@@ -101,58 +103,58 @@ export default function ProductionTest() {
     []
   );
 
-  // Update port result helper
-  const updatePortResult = useCallback(
-    (port: string, updates: Partial<PortResult>) => {
+  // Update channel result helper
+  const updateChannelResult = useCallback(
+    (channel: string, updates: Partial<ChannelResult>) => {
       setState((prev) => ({
         ...prev,
-        portResults: prev.portResults.map((r) =>
-          r.port === port ? { ...r, ...updates } : r
+        channelResults: prev.channelResults.map((r) =>
+          r.channel === channel ? { ...r, ...updates } : r
         ),
       }));
     },
     []
   );
 
-  // Toggle port selection
-  const handleTogglePort = useCallback((port: string) => {
+  // Toggle channel selection
+  const handleToggleChannel = useCallback((channel: string) => {
     setState((prev) => ({
       ...prev,
-      selectedPorts: prev.selectedPorts.includes(port)
-        ? prev.selectedPorts.filter((p) => p !== port)
-        : [...prev.selectedPorts, port],
+      selectedChannels: prev.selectedChannels.includes(channel)
+        ? prev.selectedChannels.filter((c) => c !== channel)
+        : [...prev.selectedChannels, channel],
     }));
   }, []);
 
-  // Open/close port selection popup
-  const openPortSelection = useCallback(() => {
+  // Open/close channel selection popup
+  const openChannelSelection = useCallback(() => {
     setState((prev) => ({ ...prev, isPopupOpen: true }));
   }, []);
 
-  const closePortSelection = useCallback(() => {
+  const closeChannelSelection = useCallback(() => {
     setState((prev) => ({ ...prev, isPopupOpen: false }));
   }, []);
 
-  const confirmPortSelection = useCallback(() => {
+  const confirmChannelSelection = useCallback(() => {
     setState((prev) => ({
       ...prev,
       isPopupOpen: false,
-      portResults: createInitialResults(prev.selectedPorts),
+      channelResults: createInitialResults(prev.selectedChannels),
     }));
-    addLogEntry('Port selection updated', 'info');
+    addLogEntry('Channel selection updated', 'info');
   }, [addLogEntry]);
 
-  // Run test for single port
-  const runPortTest = useCallback(
-    async (port: string): Promise<boolean> => {
-      updatePortResult(port, { status: 'testing', speedMbps: undefined });
-      setState((prev) => ({ ...prev, currentPort: port }));
-      addLogEntry(`${port}: Testing throughput...`, 'info');
+  // Run test for single channel
+  const runChannelTest = useCallback(
+    async (channel: string): Promise<boolean> => {
+      updateChannelResult(channel, { status: 'testing', speedMbps: undefined });
+      setState((prev) => ({ ...prev, currentChannel: channel }));
+      addLogEntry(`${channel}: Testing throughput...`, 'info');
 
       try {
         // Start the test via API
         const response = await api.post('/production-test/start', {
-          port: port.toLowerCase().replace(' ', ''),
+          port: channel.toLowerCase().replace(' ', ''),
           duration: TEST_DURATION_SECONDS,
           trafficType: 'bulk-tcp', // SOW-017: Fixed TCP MAX profile
         });
@@ -181,13 +183,13 @@ export default function ProductionTest() {
               const throughputMbps = status.throughputMbps || 0;
               const passed = throughputMbps >= state.threshold;
 
-              updatePortResult(port, {
+              updateChannelResult(channel, {
                 status: passed ? 'pass' : 'fail',
                 speedMbps: throughputMbps,
               });
 
               addLogEntry(
-                `${port}: ${passed ? 'PASS' : 'FAIL'} - ${throughputMbps} Mbps (threshold: ${state.threshold})`,
+                `${channel}: ${passed ? 'PASS' : 'FAIL'} - ${throughputMbps} Mbps (threshold: ${state.threshold})`,
                 passed ? 'success' : 'error'
               );
 
@@ -200,23 +202,23 @@ export default function ProductionTest() {
 
         // If stopped, mark as skipped
         if (stopRequestedRef.current) {
-          updatePortResult(port, { status: 'skipped' });
-          addLogEntry(`${port}: Skipped (test stopped)`, 'warning');
+          updateChannelResult(channel, { status: 'skipped' });
+          addLogEntry(`${channel}: Skipped (test stopped)`, 'warning');
           return false;
         }
 
         // Timeout - mark as fail
-        updatePortResult(port, { status: 'fail', speedMbps: 0 });
-        addLogEntry(`${port}: FAIL - Timeout`, 'error');
+        updateChannelResult(channel, { status: 'fail', speedMbps: 0 });
+        addLogEntry(`${channel}: FAIL - Timeout`, 'error');
         return false;
       } catch (err) {
         console.error('Production test API error:', err);
-        updatePortResult(port, { status: 'fail', speedMbps: 0 });
-        addLogEntry(`${port}: FAIL - API error`, 'error');
+        updateChannelResult(channel, { status: 'fail', speedMbps: 0 });
+        addLogEntry(`${channel}: FAIL - API error`, 'error');
         return false;
       }
     },
-    [state.threshold, updatePortResult, addLogEntry]
+    [state.threshold, updateChannelResult, addLogEntry]
   );
 
   // Start test
@@ -224,22 +226,22 @@ export default function ProductionTest() {
     setState((prev) => ({
       ...prev,
       testState: 'running',
-      portResults: createInitialResults(prev.selectedPorts),
-      currentPort: null,
+      channelResults: createInitialResults(prev.selectedChannels),
+      currentChannel: null,
     }));
     stopRequestedRef.current = false;
     addLogEntry('Production test started', 'info');
 
-    // Test each selected port sequentially
-    for (const port of state.selectedPorts) {
+    // Test each selected channel sequentially
+    for (const channel of state.selectedChannels) {
       if (stopRequestedRef.current) break;
-      await runPortTest(port);
+      await runChannelTest(channel);
     }
 
     setState((prev) => ({
       ...prev,
       testState: 'completed',
-      currentPort: null,
+      currentChannel: null,
     }));
 
     if (stopRequestedRef.current) {
@@ -247,7 +249,7 @@ export default function ProductionTest() {
     } else {
       addLogEntry('Production test completed', 'success');
     }
-  }, [state.selectedPorts, runPortTest, addLogEntry]);
+  }, [state.selectedChannels, runChannelTest, addLogEntry]);
 
   // Stop test
   const stopTest = useCallback(async () => {
@@ -264,8 +266,8 @@ export default function ProductionTest() {
   const newTest = useCallback(() => {
     setState((prev) => ({
       ...INITIAL_STATE,
-      selectedPorts: prev.selectedPorts,
-      portResults: createInitialResults(prev.selectedPorts),
+      selectedChannels: prev.selectedChannels,
+      channelResults: createInitialResults(prev.selectedChannels),
       threshold: prev.threshold,
     }));
   }, []);
@@ -274,11 +276,11 @@ export default function ProductionTest() {
   const viewResults = useCallback(() => {
     navigate('/production-results', {
       state: {
-        results: state.portResults,
+        results: state.channelResults,
         threshold: state.threshold,
       },
     });
-  }, [navigate, state.portResults, state.threshold]);
+  }, [navigate, state.channelResults, state.threshold]);
 
   // Handle back
   const handleBack = () => {
@@ -324,16 +326,17 @@ export default function ProductionTest() {
           {/* Left Column - Diagram */}
           <div className="w-1/2">
             <DiagramPanel
-              portStates={portStates}
-              onBrixClick={openPortSelection}
+              channels={channelDisplayStates}
+              onBrixClick={openChannelSelection}
               tetherStatus={tetherStatus}
+              statusLabelOverride={state.testState === 'running' ? 'TESTING' : undefined}
             />
           </div>
 
-          {/* Right Column - Port Status Table */}
+          {/* Right Column - Channel Status Table */}
           <div className="w-1/2">
-            <PortStatusTable
-              ports={state.portResults}
+            <ChannelStatusTable
+              channels={state.channelResults}
               threshold={state.threshold}
             />
           </div>
@@ -349,10 +352,11 @@ export default function ProductionTest() {
           <>
             <button
               type="button"
-              onClick={openPortSelection}
-              className="w-[160px] h-[56px] rounded-xl font-bold text-lg
+              onClick={openChannelSelection}
+              className="w-[160px] h-[60px] rounded-xl font-bold text-lg
                 bg-gray-700 hover:bg-gray-600 text-white
                 transition-all focus-ring btn-press"
+              aria-label="Configure channel selection"
               data-testid="configure-button"
             >
               CONFIGURE
@@ -360,12 +364,12 @@ export default function ProductionTest() {
             <button
               type="button"
               onClick={startTest}
-              disabled={!isAgentConnected || state.selectedPorts.length === 0}
+              disabled={!isAgentConnected || state.selectedChannels.length === 0}
               className={`
-                w-[200px] h-[56px] rounded-xl font-bold text-lg
+                w-[200px] h-[60px] rounded-xl font-bold text-lg
                 transition-all focus-ring btn-press
                 ${
-                  !isAgentConnected || state.selectedPorts.length === 0
+                  !isAgentConnected || state.selectedChannels.length === 0
                     ? 'bg-gray-700 text-gray-500 cursor-not-allowed'
                     : 'bg-green-600 hover:bg-green-700 text-white'
                 }
@@ -382,7 +386,7 @@ export default function ProductionTest() {
           <button
             type="button"
             onClick={stopTest}
-            className="w-[200px] h-[56px] rounded-xl font-bold text-lg
+            className="w-[200px] h-[60px] rounded-xl font-bold text-lg
               bg-red-600 hover:bg-red-700 text-white
               transition-all focus-ring btn-press"
             aria-label="Stop production test"
@@ -397,9 +401,10 @@ export default function ProductionTest() {
             <button
               type="button"
               onClick={newTest}
-              className="w-[160px] h-[56px] rounded-xl font-bold text-lg
+              className="w-[160px] h-[60px] rounded-xl font-bold text-lg
                 bg-gray-700 hover:bg-gray-600 text-white
                 transition-all focus-ring btn-press"
+              aria-label="Start new test"
               data-testid="new-test-button"
             >
               NEW TEST
@@ -407,9 +412,10 @@ export default function ProductionTest() {
             <button
               type="button"
               onClick={viewResults}
-              className="w-[200px] h-[56px] rounded-xl font-bold text-lg
+              className="w-[200px] h-[60px] rounded-xl font-bold text-lg
                 bg-blue-600 hover:bg-blue-700 text-white
                 transition-all focus-ring btn-press"
+              aria-label="View test results"
               data-testid="view-results-button"
             >
               VIEW RESULTS
@@ -418,13 +424,13 @@ export default function ProductionTest() {
         )}
       </footer>
 
-      {/* Port Selection Popup */}
-      <PortSelectionPopup
+      {/* Channel Selection Popup */}
+      <ChannelSelectionPopup
         isOpen={state.isPopupOpen}
-        selectedPorts={state.selectedPorts}
-        onTogglePort={handleTogglePort}
-        onClose={closePortSelection}
-        onConfirm={confirmPortSelection}
+        selectedChannels={state.selectedChannels}
+        onToggleChannel={handleToggleChannel}
+        onClose={closeChannelSelection}
+        onConfirm={confirmChannelSelection}
       />
     </PageLayout>
   );
