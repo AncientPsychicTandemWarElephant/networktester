@@ -1,10 +1,14 @@
 // SOW-023: Advanced Traffic Profiles Type Definitions
+// SOW-027: Added bidirectional traffic types
 
 // All traffic types available in dropdown
 export type TrafficType =
   // Basic
   | 'off'
   | 'bulk-tcp'
+  | 'bulk-tcp-bidir'    // SOW-027: Bidirectional TCP
+  | 'bulk-udp'
+  | 'bulk-udp-bidir'    // SOW-027: Bidirectional UDP
   // Video presets
   | 'video-4k30'
   | 'video-4k60'
@@ -85,11 +89,20 @@ export interface AgentCollectionConfig {
   metrics: AgentMetric[];
 }
 
+// Simple event format for LoadTest (stored in settings)
+export interface LoadTestEvent {
+  time: number;
+  name: string;
+  channelConfigs: Array<{ channel: string; trafficType: TrafficType }>;
+}
+
 export interface ProfileSettings {
   testMode: TestMode;
   duration: number;
   thresholds: ThresholdConfig;
   agentCollection: AgentCollectionConfig;
+  // LoadTest events (simple format)
+  loadTestEvents?: LoadTestEvent[];
 }
 
 export interface TrafficProfile {
@@ -126,10 +139,14 @@ export interface PresetSpec {
 }
 
 // All preset specifications
+// SOW-027: Added bidirectional traffic presets
 export const TRAFFIC_PRESETS: PresetSpec[] = [
   // Basic
   { type: 'off', label: 'OFF', category: 'basic', protocol: 'tcp', bandwidthMbps: 0, bandwidthLabel: '-', packetSize: 0, pattern: 'continuous', patternLabel: '-', metrics: [] },
   { type: 'bulk-tcp', label: 'Bulk TCP', category: 'basic', protocol: 'tcp', bandwidthMbps: 0, bandwidthLabel: 'MAX', packetSize: 1500, pattern: 'continuous', patternLabel: 'Continuous', metrics: ['Throughput', 'Retransmits'] },
+  { type: 'bulk-tcp-bidir', label: 'Bulk TCP Bidir', category: 'basic', protocol: 'tcp', bandwidthMbps: 0, bandwidthLabel: 'MAX', packetSize: 1500, pattern: 'continuous', patternLabel: 'Bidirectional', metrics: ['Throughput', 'Retransmits'] },
+  { type: 'bulk-udp', label: 'Bulk UDP', category: 'basic', protocol: 'udp', bandwidthMbps: 0, bandwidthLabel: 'MAX', packetSize: 1500, pattern: 'continuous', patternLabel: 'Continuous', metrics: ['Throughput', 'Packet Loss'] },
+  { type: 'bulk-udp-bidir', label: 'Bulk UDP Bidir', category: 'basic', protocol: 'udp', bandwidthMbps: 0, bandwidthLabel: 'MAX', packetSize: 1500, pattern: 'continuous', patternLabel: 'Bidirectional', metrics: ['Throughput', 'Packet Loss'] },
 
   // Video
   { type: 'video-4k30', label: 'Video - 4K @ 30fps', category: 'video', protocol: 'udp', bandwidthMbps: 25, bandwidthLabel: '25 Mbps', packetSize: 1316, pattern: 'continuous', patternLabel: 'Continuous', metrics: ['Jitter', 'Packet Loss', 'Burst Loss', 'Frame Loss'] },

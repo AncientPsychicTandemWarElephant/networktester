@@ -1,633 +1,353 @@
-// SOW-018: Load Test Redesign - Main Page
-// SOW-026: Using shared DiagramPanel
+// SOW-029: Load Test Page - Using Shared TestPageLayout
 
-import { useState, useCallback, useRef, useMemo, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAgentStatus } from '../../hooks/useAgentStatus';
-import { PageLayout } from '../../components/layout/PageLayout';
-import { DiagramPanel } from '../../components/shared/DiagramPanel';
+import { useAgentStatus, useProfiles } from '../../hooks';
 import {
-  ChannelStatusTable,
-  ChannelConfigPopup,
-  TimelinePanel,
-  TimelineEditorPopup,
-  type ChannelConfig,
-  type ChannelMetrics,
+  TestPageLayout,
+  LOAD_TEST_CONFIG,
+  useTestEngine,
   type TimelineEvent,
   type StressTestPlan,
-  type LogEntry,
+  type ChannelConfig,
+  type TestPresetConfig,
+} from '../../components/TestPage';
+import {
+  TimelineEditorPopup,
+  ProfileSettingsPanel,
   CHANNELS,
-  createDefaultChannelConfigs,
-  createDefaultPlan,
 } from '../../components/LoadTest';
-import { LiveLog } from '../../components/shared';
-import { api } from '../../api/kiosk-backend';
-import type { ChannelDisplayState, TetherStatus } from '../../types/shared';
 
-// SOW-018: State types
-type TestState = 'idle' | 'running' | 'paused' | 'completed';
-
-interface LoadTestPageState {
-  testState: TestState;
-  channelConfigs: ChannelConfig[];
-  channelMetrics: ChannelMetrics[];
-  plan: StressTestPlan;
-  elapsed: number;
-  logEntries: LogEntry[];
-  isChannelPopupOpen: boolean;
-  isTimelineEditorOpen: boolean;
-}
-
-// Helper to format timestamp as HH:MM:SS
-function formatTimestamp(): string {
-  return new Date().toLocaleTimeString('en-US', {
-    hour12: false,
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
-}
-
-// Create initial metrics (all idle)
-function createInitialMetrics(): ChannelMetrics[] {
-  return CHANNELS.map(ch => ({
+// Create default channel configs
+function createDefaultChannelConfigs(): ChannelConfig[] {
+  return CHANNELS.map((ch) => ({
     channel: ch,
-    throughputMbps: 0,
-    status: 'idle',
+    trafficType: 'off',
   }));
 }
 
-// Initial state
-const INITIAL_STATE: LoadTestPageState = {
-  testState: 'idle',
-  channelConfigs: createDefaultChannelConfigs(),
-  channelMetrics: createInitialMetrics(),
-  plan: createDefaultPlan(),
-  elapsed: 0,
-  logEntries: [],
-  isChannelPopupOpen: false,
-  isTimelineEditorOpen: false,
-};
+// Create default plan
+function createDefaultPlan(): StressTestPlan {
+  return {
+    duration: 300,
+    events: [],
+  };
+}
 
 export default function LoadTest() {
   const navigate = useNavigate();
   const { data: agentStatus } = useAgentStatus();
 
-  const [state, setState] = useState<LoadTestPageState>(INITIAL_STATE);
-  const stopRequestedRef = useRef(false);
-  const timerRef = useRef<number | null>(null);
-  const pollRef = useRef<number | null>(null);
-  const sessionIdRef = useRef<string | null>(null);
+  // Profile management
+  const {
+    profiles,
+    currentProfile,
+    loadProfile,
+    createProfile,
+    updateProfile,
+    deleteProfile,
+    duplicateProfile,
+    setProductionProfile,
+    clearProductionProfile,
+  } = useProfiles();
+
+  // Local state
+  const [channelConfigs, setChannelConfigs] = useState<ChannelConfig[]>(createDefaultChannelConfigs);
+  const [plan, setPlan] = useState<StressTestPlan>(createDefaultPlan);
+  const [channelCount, setChannelCount] = useState(4); // Max 4 channels
+  const [isTimelineEditorOpen, setIsTimelineEditorOpen] = useState(false);
+  const [isProfileSettingsOpen, setIsProfileSettingsOpen] = useState(false);
 
   const isAgentConnected = agentStatus?.status === 'connected';
 
-  // Derived state - SOW-026: Using shared TetherStatus type
-  const tetherStatus: TetherStatus = useMemo(() => {
-    if (state.testState === 'running') return 'active';
-    return isAgentConnected ? 'connected' : 'disconnected';
-  }, [state.testState, isAgentConnected]);
+  // Track profile ID to avoid resetting state on auto-save
+  const profileIdRef = useRef<string | null>(null);
 
-  // SOW-026: Convert channelConfigs to ChannelDisplayState for shared DiagramPanel
-  const channelDisplayStates: ChannelDisplayState[] = useMemo(
-    () =>
-      state.channelConfigs.map((config) => ({
-        channel: config.channel,
-        isActive: config.trafficType !== 'off',
-      })),
-    [state.channelConfigs]
-  );
+  // Test engine
+  const testEngine = useTestEngine({
+    mode: 'load',
+    channelConfigs,
+    channelCount,
+    plan,
+  });
 
-  // Cleanup on unmount
+  // Load profile data into state when profile changes
   useEffect(() => {
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-      if (pollRef.current) clearInterval(pollRef.current);
-    };
-  }, []);
+    if (currentProfile) {
+      if (profileIdRef.current === currentProfile.id) {
+        return;
+      }
+      profileIdRef.current = currentProfile.id;
 
-  // Add log entry helper
-  const addLogEntry = useCallback(
-    (message: string, level: LogEntry['level'] = 'info') => {
-      setState((prev) => ({
-        ...prev,
-        logEntries: [
-          ...prev.logEntries,
-          { timestamp: formatTimestamp(), message, level },
-        ].slice(-100),
+      const configs = CHANNELS.map((ch) => {
+        const profileChannel = currentProfile.channels?.find((c) => c.channel === ch);
+        return {
+          channel: ch,
+          trafficType: profileChannel?.trafficType || 'off',
+        } as ChannelConfig;
+      });
+
+      setChannelConfigs(configs);
+
+      // Load events from profile settings
+      const savedEvents = currentProfile.settings?.loadTestEvents || [];
+      const events: TimelineEvent[] = savedEvents.map((e) => ({
+        time: e.time,
+        name: e.name,
+        channelConfigs: e.channelConfigs.map((c) => ({
+          channel: c.channel,
+          trafficType: c.trafficType,
+        })) as ChannelConfig[],
       }));
-    },
-    []
-  );
 
-  // Update channel config
-  const handleUpdateChannel = useCallback((channel: string, config: ChannelConfig) => {
-    setState((prev) => ({
-      ...prev,
-      channelConfigs: prev.channelConfigs.map((c) =>
-        c.channel === channel ? config : c
-      ),
-    }));
-  }, []);
+      setPlan({
+        duration: currentProfile.settings?.duration || 300,
+        events,
+      });
+    }
+  }, [currentProfile]);
 
-  // Popup handlers (channel popup no longer opened from BRIX - controlled via test plan)
-  const closeChannelPopup = useCallback(() => {
-    setState((prev) => ({ ...prev, isChannelPopupOpen: false }));
-    addLogEntry('Channel configuration updated', 'info');
-  }, [addLogEntry]);
+  // Auto-save profile when configs or events change
+  useEffect(() => {
+    if (currentProfile) {
+      const channels = channelConfigs.map((config) => ({
+        channel: config.channel as 'CH 1' | 'CH 2' | 'CH 3' | 'CH 4' | 'CH 5',
+        trafficType: config.trafficType,
+      }));
 
-  const openTimelineEditor = useCallback(() => {
-    setState((prev) => ({ ...prev, isTimelineEditorOpen: true }));
-  }, []);
+      // Convert events to storage format
+      const loadTestEvents = plan.events.map((e) => ({
+        time: e.time,
+        name: e.name,
+        channelConfigs: e.channelConfigs.map((c) => ({
+          channel: c.channel,
+          trafficType: c.trafficType,
+        })),
+      }));
 
-  const closeTimelineEditor = useCallback(() => {
-    setState((prev) => ({ ...prev, isTimelineEditorOpen: false }));
-    addLogEntry('Test plan updated', 'info');
-  }, [addLogEntry]);
+      updateProfile(currentProfile.id, {
+        channels,
+        settings: {
+          ...currentProfile.settings,
+          duration: plan.duration,
+          loadTestEvents,
+        },
+      });
+    }
+  }, [channelConfigs, plan.duration, plan.events, currentProfile, updateProfile]);
 
-  // Plan management
+  // Timeline handlers
   const handleUpdateDuration = useCallback((duration: number) => {
-    setState((prev) => ({
-      ...prev,
-      plan: { ...prev.plan, duration },
-    }));
+    setPlan((prev) => ({ ...prev, duration }));
   }, []);
 
   const handleAddEvent = useCallback((event: TimelineEvent) => {
-    setState((prev) => ({
+    setPlan((prev) => ({
       ...prev,
-      plan: {
-        ...prev.plan,
-        events: [...prev.plan.events, event].sort((a, b) => a.time - b.time),
-      },
+      events: [...prev.events, event].sort((a, b) => a.time - b.time),
     }));
   }, []);
 
   const handleUpdateEvent = useCallback((index: number, event: TimelineEvent) => {
-    setState((prev) => ({
+    setPlan((prev) => ({
       ...prev,
-      plan: {
-        ...prev.plan,
-        events: prev.plan.events.map((e, i) => (i === index ? event : e)),
-      },
+      events: prev.events.map((e, i) => (i === index ? event : e)),
     }));
   }, []);
 
   const handleDeleteEvent = useCallback((index: number) => {
-    setState((prev) => ({
+    setPlan((prev) => ({
       ...prev,
-      plan: {
-        ...prev.plan,
-        events: prev.plan.events.filter((_, i) => i !== index),
-      },
+      events: prev.events.filter((_, i) => i !== index),
     }));
   }, []);
 
-  // Apply event configs (called during test execution)
-  const applyEventConfigs = useCallback(
-    async (event: TimelineEvent) => {
-      addLogEntry(`Event: ${event.name} triggered`, 'info');
-      setState((prev) => ({
-        ...prev,
-        channelConfigs: event.channelConfigs,
-      }));
+  // Profile handlers
+  const handleProfileChange = useCallback(
+    (profile: { id: string }) => {
+      loadProfile(profile.id);
+      testEngine.addLogEntry('Profile loaded', 'info');
+    },
+    [loadProfile, testEngine]
+  );
 
-      // Update traffic to API for each channel
-      for (const config of event.channelConfigs) {
-        try {
-          await api.post('/traffic/update', {
-            channel: config.channel.toLowerCase().replace(' ', ''),
-            trafficType: config.trafficType,
-          });
-        } catch (err) {
-          console.error('Failed to update channel:', err);
+  const handleCreateProfile = useCallback(() => {
+    const newProfile = createProfile();
+    testEngine.addLogEntry(`Created new profile: ${newProfile.name}`, 'info');
+    setIsProfileSettingsOpen(true);
+  }, [createProfile, testEngine]);
+
+  const handleUpdateProfileName = useCallback(
+    (name: string) => {
+      if (currentProfile) {
+        updateProfile(currentProfile.id, { name });
+        testEngine.addLogEntry(`Profile renamed to: ${name}`, 'info');
+      }
+    },
+    [currentProfile, updateProfile, testEngine]
+  );
+
+  const handleSetProductionProfile = useCallback(
+    (isProduction: boolean) => {
+      if (currentProfile) {
+        if (isProduction) {
+          setProductionProfile(currentProfile.id);
+          testEngine.addLogEntry('Set as production profile', 'info');
+        } else {
+          clearProductionProfile();
+          testEngine.addLogEntry('Removed production profile designation', 'info');
         }
       }
     },
-    [addLogEntry]
+    [currentProfile, setProductionProfile, clearProductionProfile, testEngine]
   );
 
-  // Poll metrics
-  const pollMetrics = useCallback(async () => {
-    if (!sessionIdRef.current) return;
-
-    try {
-      const response = await api.get(`/load-test/${sessionIdRef.current}/metrics`);
-      const data = response.data;
-
-      if (data.channels) {
-        setState((prev) => ({
-          ...prev,
-          channelMetrics: CHANNELS.map((ch) => {
-            const apiChannel = data.channels.find(
-              (c: { channel: string }) => c.channel === ch.toLowerCase().replace(' ', '')
-            );
-            return {
-              channel: ch,
-              throughputMbps: apiChannel?.throughputMbps || apiChannel?.throughput_mbps || 0,
-              status: apiChannel?.status || 'idle',
-            };
-          }),
-        }));
-
-        // Log throughput updates
-        for (const apiChannel of data.channels || []) {
-          if (apiChannel.throughputMbps > 0 || apiChannel.throughput_mbps > 0) {
-            const throughput = apiChannel.throughputMbps || apiChannel.throughput_mbps;
-            const ch = CHANNELS.find(
-              (c) => c.toLowerCase().replace(' ', '') === apiChannel.channel
-            );
-            if (ch) {
-              addLogEntry(`${ch}: ${throughput} Mbps`, 'info');
-            }
-          }
-        }
+  const handleUseAsTemplate = useCallback(() => {
+    if (currentProfile) {
+      const duplicate = duplicateProfile(currentProfile.id);
+      if (duplicate) {
+        testEngine.addLogEntry(`Created template copy: ${duplicate.name}`, 'info');
       }
-    } catch (err) {
-      console.error('Failed to poll metrics:', err);
     }
-  }, [addLogEntry]);
+  }, [currentProfile, duplicateProfile, testEngine]);
 
-  // Run test plan
-  const runPlan = useCallback(async () => {
-    setState((prev) => ({
-      ...prev,
-      testState: 'running',
-      elapsed: 0,
-      channelMetrics: createInitialMetrics(),
-    }));
-    stopRequestedRef.current = false;
-    addLogEntry('Load test started', 'info');
-
-    // Start the test session
-    try {
-      const response = await api.post('/load-test/start', {
-        duration: state.plan.duration,
-        channelConfigs: state.channelConfigs.map((c) => ({
-          channel: c.channel.toLowerCase().replace(' ', ''),
-          trafficType: c.trafficType,
-        })),
-      });
-      sessionIdRef.current = response.data.sessionId || response.data.session_id;
-    } catch (err) {
-      console.error('Failed to start test:', err);
-      addLogEntry('Failed to start test', 'error');
-      setState((prev) => ({ ...prev, testState: 'idle' }));
-      return;
+  const handleDeleteProfile = useCallback(() => {
+    if (currentProfile) {
+      const name = currentProfile.name;
+      deleteProfile(currentProfile.id);
+      testEngine.addLogEntry(`Deleted profile: ${name}`, 'warning');
+      setIsProfileSettingsOpen(false);
     }
+  }, [currentProfile, deleteProfile, testEngine]);
 
-    // Sort events by time
-    const sortedEvents = [...state.plan.events].sort((a, b) => a.time - b.time);
-    let eventIndex = 0;
-
-    // Start elapsed timer (1 second intervals)
-    timerRef.current = window.setInterval(() => {
-      if (stopRequestedRef.current) return;
-
-      setState((prev) => {
-        const newElapsed = prev.elapsed + 1;
-
-        // Check if test completed
-        if (newElapsed >= prev.plan.duration) {
-          if (timerRef.current) clearInterval(timerRef.current);
-          if (pollRef.current) clearInterval(pollRef.current);
-          addLogEntry('Load test completed', 'success');
-          return { ...prev, elapsed: newElapsed, testState: 'completed' };
-        }
-
-        return { ...prev, elapsed: newElapsed };
-      });
-
-      // Check for events to trigger
-      while (
-        eventIndex < sortedEvents.length &&
-        sortedEvents[eventIndex].time <= (state.elapsed + 1)
-      ) {
-        applyEventConfigs(sortedEvents[eventIndex]);
-        eventIndex++;
-      }
-    }, 1000);
-
-    // Start metrics polling (500ms intervals)
-    pollRef.current = window.setInterval(() => {
-      if (stopRequestedRef.current) return;
-      pollMetrics();
-    }, 500);
-  }, [state.plan, state.channelConfigs, state.elapsed, addLogEntry, applyEventConfigs, pollMetrics]);
-
-  // Stop test
-  const stopTest = useCallback(async () => {
-    stopRequestedRef.current = true;
-    if (timerRef.current) clearInterval(timerRef.current);
-    if (pollRef.current) clearInterval(pollRef.current);
-
-    addLogEntry('Test stopped by user', 'warning');
-
-    try {
-      await api.post('/emergency-stop');
-    } catch {
-      // Best effort
-    }
-
-    setState((prev) => ({ ...prev, testState: 'completed' }));
-  }, [addLogEntry]);
-
-  // New test (reset)
-  const newTest = useCallback(() => {
-    setState((prev) => ({
-      ...INITIAL_STATE,
-      plan: prev.plan, // Keep the plan
-      channelConfigs: prev.channelConfigs, // Keep channel configs
-    }));
-  }, []);
-
-  // View results
-  const viewResults = useCallback(() => {
+  // Navigation
+  const handleViewResults = useCallback(() => {
     navigate('/results', {
       state: {
         testType: 'load',
-        channelConfigs: state.channelConfigs,
-        plan: state.plan,
-        elapsed: state.elapsed,
+        channelConfigs,
+        plan,
+        elapsed: testEngine.elapsed,
       },
     });
-  }, [navigate, state.channelConfigs, state.plan, state.elapsed]);
+  }, [navigate, channelConfigs, plan, testEngine.elapsed]);
 
-  // Save plan
-  const savePlan = useCallback(async () => {
-    const planData = {
-      name: 'Load Test Plan',
-      duration: state.plan.duration,
-      events: state.plan.events,
-    };
+  const handleNewTest = useCallback(() => {
+    testEngine.resetTest();
+  }, [testEngine]);
 
-    const blob = new Blob([JSON.stringify(planData, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `load-test-plan-${Date.now()}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-
-    addLogEntry('Plan saved to file', 'success');
-  }, [state.plan, addLogEntry]);
-
-  // Load plan
-  const loadPlan = useCallback(() => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.json';
-    input.onchange = async (e) => {
-      const file = (e.target as HTMLInputElement).files?.[0];
-      if (!file) return;
-
-      try {
-        const text = await file.text();
-        const data = JSON.parse(text);
-
-        if (data.duration && data.events) {
-          setState((prev) => ({
-            ...prev,
-            plan: {
-              duration: data.duration,
-              events: data.events,
-            },
-          }));
-          addLogEntry('Plan loaded from file', 'success');
-        } else {
-          addLogEntry('Invalid plan file', 'error');
+  // Preset handler - applies preset configs and events respecting current channel count
+  const handleSelectPreset = useCallback(
+    (preset: TestPresetConfig) => {
+      // Map preset channels to current channel configs (respecting channelCount)
+      const newConfigs = CHANNELS.map((ch, index) => {
+        // If channel is beyond channelCount or not in preset, set to 'off'
+        if (index >= channelCount) {
+          return { channel: ch, trafficType: 'off' as const };
         }
-      } catch (err) {
-        addLogEntry('Failed to load plan', 'error');
-      }
-    };
-    input.click();
-  }, [addLogEntry]);
+        // Find the preset config for this channel
+        const presetConfig = preset.channels.find((c) => c.channel === ch);
+        return {
+          channel: ch,
+          trafficType: presetConfig?.trafficType || 'off',
+        } as ChannelConfig;
+      });
 
-  // Handle back
-  const handleBack = () => {
-    if (state.testState === 'running') {
-      stopTest();
-    }
-    navigate('/');
-  };
+      setChannelConfigs(newConfigs);
+
+      // Apply preset events if provided, otherwise keep existing events
+      if (preset.events && preset.events.length > 0) {
+        // Map preset events to respect current channelCount
+        const mappedEvents = preset.events.map((event) => ({
+          ...event,
+          channelConfigs: CHANNELS.map((ch, index) => {
+            if (index >= channelCount) {
+              return { channel: ch, trafficType: 'off' as const };
+            }
+            const eventConfig = event.channelConfigs.find((c) => c.channel === ch);
+            return {
+              channel: ch,
+              trafficType: eventConfig?.trafficType || 'off',
+            } as ChannelConfig;
+          }),
+        }));
+        setPlan({
+          duration: preset.duration,
+          events: mappedEvents,
+        });
+      } else {
+        setPlan((prev) => ({
+          ...prev,
+          duration: preset.duration,
+        }));
+      }
+
+      testEngine.addLogEntry(`Loaded preset: ${preset.name}`, 'info');
+    },
+    [channelCount, testEngine]
+  );
 
   return (
-    <PageLayout title="Load Test - Network Tester">
-      {/* Header */}
-      <header className="h-[60px] bg-card border-b border-card-border px-6 flex items-center justify-between">
-        <button
-          type="button"
-          onClick={handleBack}
-          className="min-w-[100px] min-h-[60px] px-4 flex items-center gap-2 hover:bg-white/10 rounded-lg focus-ring"
-          aria-label="Back to main menu"
-          data-testid="back-button"
-        >
-          <span>◄</span>
-          <span>BACK</span>
-        </button>
-
-        <h1 className="text-xl font-bold">LOAD TEST</h1>
-
-        <div
-          className="flex items-center gap-2 min-w-[250px] justify-end"
-          data-testid="agent-status"
-        >
-          <span className="text-gray-400">Agent:</span>
-          <span className={isAgentConnected ? 'text-green-500' : 'text-red-500'}>
-            ● {isAgentConnected ? 'CONNECTED' : 'DISCONNECTED'}
-          </span>
-        </div>
-      </header>
-
-      {/* Main Content - 2-column layout */}
-      <main className="flex-1 min-h-0 p-4 flex flex-col gap-4">
-        <div className="flex gap-4 flex-1 min-h-0">
-          {/* Left Column - Diagram */}
-          <div className="w-1/2">
-            <DiagramPanel
-              channels={channelDisplayStates}
-              tetherStatus={tetherStatus}
-              brixClickable={false}
-              statusLabelOverride={state.testState === 'running' ? 'TESTING' : undefined}
-            />
-          </div>
-
-          {/* Right Column - Channel Status Table */}
-          <div className="w-1/2">
-            <ChannelStatusTable
-              channelConfigs={state.channelConfigs}
-              channelMetrics={state.channelMetrics}
-            />
-          </div>
-        </div>
-
-        {/* Bottom Row - Timeline and Live Log */}
-        <div className="flex gap-4">
-          {/* Timeline Panel - ~45% */}
-          <div className="w-[45%]">
-            <TimelinePanel
-              duration={state.plan.duration}
-              elapsed={state.elapsed}
-              events={state.plan.events}
-              isRunning={state.testState === 'running'}
-              onEditPlan={openTimelineEditor}
-            />
-          </div>
-
-          {/* Live Log - ~55% */}
-          <div className="w-[55%]">
-            <LiveLog entries={state.logEntries} maxEntries={100} />
-          </div>
-        </div>
-      </main>
-
-      {/* Footer - 80px with buttons */}
-      <footer className="h-[80px] border-t border-card-border px-6 flex items-center justify-between">
-        {/* Left Buttons */}
-        <div className="flex gap-3">
-          <button
-            type="button"
-            onClick={loadPlan}
-            disabled={state.testState === 'running'}
-            className={`w-[120px] h-[60px] rounded-xl font-bold text-lg transition-all focus-ring btn-press
-              ${state.testState === 'running'
-                ? 'bg-gray-700 text-gray-500 cursor-not-allowed'
-                : 'bg-gray-700 hover:bg-gray-600 text-white'
-              }
-            `}
-            aria-label="Load test plan"
-            data-testid="load-button"
-          >
-            LOAD
-          </button>
-          <button
-            type="button"
-            onClick={savePlan}
-            disabled={state.testState === 'running'}
-            className={`w-[120px] h-[60px] rounded-xl font-bold text-lg transition-all focus-ring btn-press
-              ${state.testState === 'running'
-                ? 'bg-gray-700 text-gray-500 cursor-not-allowed'
-                : 'bg-gray-700 hover:bg-gray-600 text-white'
-              }
-            `}
-            aria-label="Save test plan"
-            data-testid="save-button"
-          >
-            SAVE
-          </button>
-        </div>
-
-        {/* Right Buttons */}
-        <div className="flex gap-3">
-          {state.testState === 'idle' && (
-            <button
-              type="button"
-              onClick={runPlan}
-              disabled={!isAgentConnected}
-              className={`w-[200px] h-[60px] rounded-xl font-bold text-lg transition-all focus-ring btn-press
-                ${!isAgentConnected
-                  ? 'bg-gray-700 text-gray-500 cursor-not-allowed'
-                  : 'bg-green-600 hover:bg-green-700 text-white'
-                }
-              `}
-              aria-label="Run test plan"
-              data-testid="run-plan-button"
-            >
-              RUN PLAN
-            </button>
-          )}
-
-          {state.testState === 'running' && (
-            <button
-              type="button"
-              onClick={stopTest}
-              className="w-[200px] h-[60px] rounded-xl font-bold text-lg
-                bg-red-600 hover:bg-red-700 text-white
-                transition-all focus-ring btn-press"
-              aria-label="Stop test"
-              data-testid="stop-button"
-            >
-              STOP
-            </button>
-          )}
-
-          {state.testState === 'paused' && (
-            <>
-              <button
-                type="button"
-                onClick={runPlan}
-                className="w-[160px] h-[60px] rounded-xl font-bold text-lg
-                  bg-green-600 hover:bg-green-700 text-white
-                  transition-all focus-ring btn-press"
-                aria-label="Resume test"
-                data-testid="resume-button"
-              >
-                RESUME
-              </button>
-              <button
-                type="button"
-                onClick={stopTest}
-                className="w-[160px] h-[60px] rounded-xl font-bold text-lg
-                  bg-red-600 hover:bg-red-700 text-white
-                  transition-all focus-ring btn-press"
-                aria-label="Stop test"
-                data-testid="stop-button"
-              >
-                STOP
-              </button>
-            </>
-          )}
-
-          {state.testState === 'completed' && (
-            <>
-              <button
-                type="button"
-                onClick={newTest}
-                className="w-[160px] h-[60px] rounded-xl font-bold text-lg
-                  bg-gray-700 hover:bg-gray-600 text-white
-                  transition-all focus-ring btn-press"
-                aria-label="Start new test"
-                data-testid="new-test-button"
-              >
-                NEW TEST
-              </button>
-              <button
-                type="button"
-                onClick={viewResults}
-                className="w-[200px] h-[60px] rounded-xl font-bold text-lg
-                  bg-blue-600 hover:bg-blue-700 text-white
-                  transition-all focus-ring btn-press"
-                aria-label="View test results"
-                data-testid="view-results-button"
-              >
-                VIEW RESULTS
-              </button>
-            </>
-          )}
-        </div>
-      </footer>
-
-      {/* Channel Config Popup */}
-      <ChannelConfigPopup
-        isOpen={state.isChannelPopupOpen}
-        channelConfigs={state.channelConfigs}
-        onUpdateChannel={handleUpdateChannel}
-        onClose={closeChannelPopup}
+    <>
+      <TestPageLayout
+        config={LOAD_TEST_CONFIG}
+        profile={currentProfile}
+        onProfileChange={handleProfileChange}
+        profiles={profiles}
+        testState={testEngine.testState}
+        onStartTest={testEngine.startTest}
+        onStopTest={testEngine.stopTest}
+        onNewTest={handleNewTest}
+        onViewResults={handleViewResults}
+        channelConfigs={channelConfigs}
+        channelMetrics={testEngine.channelMetrics}
+        channelCount={channelCount}
+        onChannelCountChange={setChannelCount}
+        plan={plan}
+        elapsed={testEngine.elapsed}
+        logEntries={testEngine.logEntries}
+        onEditPlan={() => setIsTimelineEditorOpen(true)}
+        onCreateProfile={handleCreateProfile}
+        onOpenProfileSettings={() => setIsProfileSettingsOpen(true)}
+        onUpdateProfileName={handleUpdateProfileName}
+        onSetProductionProfile={handleSetProductionProfile}
+        isAgentConnected={isAgentConnected}
+        onSelectPreset={handleSelectPreset}
       />
 
       {/* Timeline Editor Popup */}
       <TimelineEditorPopup
-        isOpen={state.isTimelineEditorOpen}
-        duration={state.plan.duration}
-        events={state.plan.events}
+        isOpen={isTimelineEditorOpen}
+        duration={plan.duration}
+        events={plan.events}
+        profileName={currentProfile?.name}
+        isProductionProfile={currentProfile?.isProductionProfile}
+        onUpdateProfileName={handleUpdateProfileName}
+        onSetProductionProfile={handleSetProductionProfile}
+        onUseAsTemplate={handleUseAsTemplate}
+        onDeleteProfile={handleDeleteProfile}
         onUpdateDuration={handleUpdateDuration}
         onAddEvent={handleAddEvent}
         onUpdateEvent={handleUpdateEvent}
         onDeleteEvent={handleDeleteEvent}
-        onClose={closeTimelineEditor}
+        onClose={() => setIsTimelineEditorOpen(false)}
       />
-    </PageLayout>
+
+      {/* Profile Settings Panel */}
+      {isProfileSettingsOpen && currentProfile && (
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50">
+          <div className="w-full max-w-md mx-4">
+            <ProfileSettingsPanel
+              profile={currentProfile}
+              onUpdateName={handleUpdateProfileName}
+              onSetProductionProfile={handleSetProductionProfile}
+              onUseAsTemplate={handleUseAsTemplate}
+              onDelete={handleDeleteProfile}
+              onClose={() => setIsProfileSettingsOpen(false)}
+            />
+          </div>
+        </div>
+      )}
+    </>
   );
 }
