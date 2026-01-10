@@ -108,14 +108,27 @@ cd packages/kiosk-ui
 npm run build
 
 # Deploy to Pi (from local machine)
+# IMPORTANT: Must deploy to /home/ntrevean/networktester/packages/kiosk-ui/dist/
+# NOT to /home/ntrevean/kiosk-ui/ - that's an old unused location!
 rsync -avz --delete packages/kiosk-ui/dist/ ntrevean@10.0.0.40:/home/ntrevean/networktester/packages/kiosk-ui/dist/
 
 # Restart serve.py on Pi (if needed)
 ssh ntrevean@10.0.0.40 "pkill -f 'python3 serve.py'; cd ~/networktester/packages/kiosk-ui && nohup python3 serve.py > /tmp/serve.log 2>&1 &"
 
 # Refresh browser on Pi (clear cache)
-ssh ntrevean@10.0.0.40 "pkill -9 chromium; rm -rf ~/.cache/chromium; DISPLAY=:0 nohup chromium --kiosk http://localhost:8080 >/dev/null 2>&1 &"
+# IMPORTANT: UI is served on port 3000, NOT port 8080 (8080 is the Agent API)
+ssh ntrevean@10.0.0.40 "pkill -9 chromium; rm -rf ~/.cache/chromium; DISPLAY=:0 nohup chromium --kiosk http://localhost:3000 >/dev/null 2>&1 &"
+
+# One-liner for build + deploy + refresh:
+cd packages/kiosk-ui && npm run build && rsync -avz --delete dist/ ntrevean@10.0.0.40:/home/ntrevean/networktester/packages/kiosk-ui/dist/ && ssh ntrevean@10.0.0.40 "pkill -9 chromium; rm -rf ~/.cache/chromium; DISPLAY=:0 nohup chromium --kiosk http://localhost:3000 >/dev/null 2>&1 &"
 ```
+
+### Port Reference
+| Port | Service | Notes |
+|------|---------|-------|
+| 3000 | Kiosk UI (serve.py) | Frontend - browser points here |
+| 3001 | Kiosk Backend (FastAPI) | Backend API for orchestrating tests |
+| 8080 | Agent API (uvicorn) | Agent service on controller Pi |
 
 ### Kiosk UI Version
 - Version is displayed in bottom-left corner of main menu

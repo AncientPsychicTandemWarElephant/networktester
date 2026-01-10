@@ -174,7 +174,7 @@ export const ThroughputPlot = memo(function ThroughputPlot({
     ctx.font = '11px monospace';
     ctx.textAlign = 'right';
     ctx.textBaseline = 'top';
-    ctx.fillText('Mbps', THROUGHPUT_PLOT_PADDING.left - 8, THROUGHPUT_PLOT_PADDING.top - 20);
+    ctx.fillText('Mbps', THROUGHPUT_PLOT_PADDING.left - 8, 2);
 
     // Vertical grid lines (X-axis - time)
     const xSteps = 6;
@@ -274,44 +274,28 @@ export const ThroughputPlot = memo(function ThroughputPlot({
 
   return (
     <div
-      className="bg-card border border-card-border rounded-lg p-4 h-full flex flex-col"
+      className="bg-card border border-card-border rounded-lg p-1 h-full flex flex-col"
       data-testid="throughput-plot"
       aria-label="Channel throughput time-series chart"
     >
-      {/* Header row with legend and time window selector */}
-      <div className="flex items-center justify-between mb-2">
-        {/* Legend (DOM element for accessibility) */}
-        <div
-          className="flex flex-wrap gap-4 text-sm"
-          data-testid="throughput-legend"
-          aria-label="Channel legend"
-        >
-          {channels.length > 0 ? (
-            channels.map((channel) => (
-              <div key={channel} className="flex items-center gap-2">
-                <span
-                  className="inline-block w-5 h-0.5"
-                  style={{ backgroundColor: CHANNEL_COLORS[channel] || '#888888' }}
-                />
-                <span className="text-gray-300">{channel}</span>
-              </div>
-            ))
-          ) : (
-            <span className="text-gray-500">No channels</span>
-          )}
-        </div>
+      {/* Canvas container - fills entire card, dropdown overlaid on top-right */}
+      <div className="relative flex-1 min-h-0">
+        <canvas
+          ref={canvasRef}
+          className="w-full h-full"
+          aria-hidden="true"
+        />
 
-        {/* Time window dropdown - top-right corner */}
-        <div className="relative">
+        {/* Time window dropdown - overlaid in top-right of plot area */}
+        <div className="absolute top-1 right-1 z-10">
           <button
             type="button"
             onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-            className="px-3 h-8 rounded-lg text-sm font-medium bg-gray-700 hover:bg-gray-600 text-white transition-all focus-ring flex items-center gap-2"
+            className="px-2 h-6 rounded text-xs font-medium bg-gray-800/80 hover:bg-gray-700 text-white transition-all focus-ring flex items-center gap-1 border border-gray-600"
             aria-label="Select time window"
             aria-expanded={isDropdownOpen}
             data-testid="throughput-window-button"
           >
-            <span>⏱</span>
             <span>{formatWindowSize(windowSize)}</span>
             <span className="text-xs">{isDropdownOpen ? '▲' : '▼'}</span>
           </button>
@@ -319,7 +303,7 @@ export const ThroughputPlot = memo(function ThroughputPlot({
           {/* Dropdown menu */}
           {isDropdownOpen && (
             <div
-              className="absolute top-[36px] right-0 bg-gray-800 border border-gray-600 rounded-lg shadow-2xl overflow-hidden z-50"
+              className="absolute top-[28px] right-0 bg-gray-800 border border-gray-600 rounded-lg shadow-2xl overflow-hidden z-50"
               data-testid="throughput-window-dropdown"
             >
               {TIME_WINDOW_OPTIONS.map((option) => (
@@ -338,15 +322,6 @@ export const ThroughputPlot = memo(function ThroughputPlot({
             </div>
           )}
         </div>
-      </div>
-
-      {/* Canvas container - fills remaining space */}
-      <div className="relative flex-1 min-h-0">
-        <canvas
-          ref={canvasRef}
-          className="w-full h-full"
-          aria-hidden="true"
-        />
 
         {/* Empty state overlay */}
         {history.length === 0 && (

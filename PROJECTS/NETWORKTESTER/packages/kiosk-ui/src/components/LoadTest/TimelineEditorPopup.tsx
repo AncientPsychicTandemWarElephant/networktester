@@ -342,7 +342,7 @@ export function TimelineEditorPopup({
       aria-labelledby="timeline-editor-title"
       data-testid="timeline-editor-popup"
     >
-      <div className="bg-card border border-card-border rounded-xl p-4 w-[95vw] max-w-[900px] h-[85vh] flex flex-col">
+      <div className="bg-card border border-card-border rounded-xl p-4 w-[95vw] max-w-[1350px] h-[85vh] flex flex-col">
         {/* Header with Profile Name */}
         <div className="flex items-center justify-between mb-3 pb-3 border-b border-gray-700">
           <div className="flex items-center gap-3">
@@ -430,12 +430,12 @@ export function TimelineEditorPopup({
             <table className="w-full text-sm" role="table" aria-label="Stress test events">
               <thead className="bg-gray-800 sticky top-0">
                 <tr>
-                  <th className="w-[70px] px-2 py-2 text-left text-xs">TIME</th>
-                  <th className="w-[120px] px-2 py-2 text-left text-xs">NAME</th>
+                  <th className="w-[70px] px-2 py-1 text-left text-xs">TIME</th>
+                  <th className="px-2 py-1 text-left text-xs">NAME</th>
                   {CHANNELS.slice(0, 4).map(ch => (
-                    <th key={ch} className="px-2 py-2 text-center text-xs">{ch.replace('CH ', '')}</th>
+                    <th key={ch} className="w-[60px] px-2 py-1 text-center text-xs">{ch.replace('CH ', '')}</th>
                   ))}
-                  <th className="w-[50px] px-2 py-2"></th>
+                  <th className="w-[50px] px-2 py-1"></th>
                 </tr>
               </thead>
               <tbody>
@@ -454,8 +454,8 @@ export function TimelineEditorPopup({
                       onClick={() => handleStartEditEvent(originalIndex)}
                       data-testid={`event-row-${idx}`}
                     >
-                      <td className="px-2 py-2 font-mono text-sm">{formatTime(event.time)}</td>
-                      <td className="px-2 py-2 font-medium text-sm truncate max-w-[120px]">{event.name}</td>
+                      <td className="px-2 py-1 font-mono text-sm">{formatTime(event.time)}</td>
+                      <td className="px-2 py-1 font-medium text-sm">{event.name}</td>
                       {CHANNELS.slice(0, 4).map(ch => {
                         const config = event.channelConfigs.find(c => c.channel === ch);
                         const isActive = config?.trafficType && config.trafficType !== 'off';
@@ -537,8 +537,8 @@ export function TimelineEditorPopup({
               >
                 −
               </button>
-              <div className="w-[80px] h-[50px] bg-gray-900 border border-gray-600 rounded-lg
-                flex items-center justify-center font-mono text-xl">
+              <div className="w-[100px] h-[50px] bg-gray-900 border border-gray-600 rounded-lg
+                flex items-center justify-center font-mono text-lg">
                 {formatTime(newEventTimeSeconds)}
               </div>
               <button

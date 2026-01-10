@@ -34,13 +34,13 @@ export function LiveLog({ entries, maxEntries = 100 }: LiveLogProps) {
 
   return (
     <div
-      className="bg-card border border-card-border rounded-lg p-4 h-[150px] flex flex-col"
+      className="bg-card border border-card-border rounded-lg p-1 h-full flex flex-col"
       data-testid="live-log"
     >
-      <h3 className="font-bold mb-2 flex-shrink-0">LIVE LOG</h3>
+      {/* Log content area - dark grey background box */}
       <div
         ref={scrollRef}
-        className="flex-1 overflow-y-auto font-mono text-sm leading-6 scroll-smooth"
+        className="flex-1 overflow-y-auto font-mono text-sm leading-5 scroll-smooth bg-gray-900 rounded p-1.5"
         role="log"
         aria-live="polite"
         aria-label="Activity log"

@@ -186,9 +186,9 @@ export const TestPageLayout = memo(function TestPageLayout({
       />
 
       {/* Main Content */}
-      <main className="flex-1 min-h-0 p-4 flex flex-col gap-4">
-        {/* Top Row - Diagram + Channel Status (compact height for 4 channels) */}
-        <div className="flex gap-4 h-[280px] flex-shrink-0">
+      <main className="flex-1 min-h-0 p-2 flex flex-col gap-1.5">
+        {/* SOW-032: Top Row - Diagram + Channel Status */}
+        <div className="flex gap-2 h-[280px] flex-shrink-0">
           {/* Left Column - Diagram */}
           <div className="w-1/2">
             <DiagramPanel
@@ -206,7 +206,7 @@ export const TestPageLayout = memo(function TestPageLayout({
           </div>
 
           {/* Right Column - Aggregate + Channel Status Table */}
-          <div className="w-1/2 flex flex-col gap-4">
+          <div className="w-1/2 flex flex-col gap-2">
             {/* Aggregate Display (load test during/after test) */}
             {config.mode === 'load' && (testState === 'running' || testState === 'completed') && (
               <AggregateDisplay
@@ -232,61 +232,68 @@ export const TestPageLayout = memo(function TestPageLayout({
           </div>
         </div>
 
-        {/* Bottom Section - Timeline (load only) and Live Log/Plot - Stacked vertically */}
-        {/* SOW-028/031: This section should grow to fill remaining space */}
-        <div className="flex flex-col gap-4 flex-1 min-h-0">
-          {/* Timeline Panel - full width, 40% taller for better touch targets */}
-          {config.showTimelinePanel && (
-            <div className="h-[224px] flex-shrink-0 overflow-visible relative z-10">
-              <TimelinePanel
-                duration={plan.duration}
-                elapsed={elapsed}
-                events={plan.events}
-                isRunning={testState === 'running'}
-                onEditPlan={onEditPlan || (() => {})}
-                profiles={profiles}
-                currentProfileId={profile?.id}
-                onSelectProfile={handleSelectProfile}
-                onSelectPreset={onSelectPreset}
-                onCreateProfile={onCreateProfile}
+        {/* SOW-032: Middle Section - Log/Plot (flex to fill space) */}
+        <div className="flex gap-2 flex-1 min-h-0">
+          {/* Live Log - 50% width for load test, full width for production */}
+          <div className={config.mode === 'load' ? 'w-1/2 min-h-0' : 'flex-1 min-h-0'}>
+            <LiveLog entries={logEntries} maxEntries={100} />
+          </div>
+
+          {/* Throughput Plot - 50% width, load test only */}
+          {config.mode === 'load' && (
+            <div className="w-1/2 min-h-0">
+              <ThroughputPlot
+                channelMetrics={channelMetrics}
+                history={throughputHistory}
+                channelCount={channelCount}
+                yAxisState={throughputYAxisState}
+                onYAxisChange={setThroughputYAxisState}
               />
             </div>
           )}
-
-          {/* SOW-031: Bottom row - Live Log (50%) + Throughput Plot (50%) for load test */}
-          <div className="flex gap-4 flex-1 min-h-[200px]">
-            {/* Live Log - 50% width for load test, full width for production */}
-            <div className={config.mode === 'load' ? 'w-1/2 min-h-0' : 'flex-1 min-h-0'}>
-              <LiveLog entries={logEntries} maxEntries={100} />
-            </div>
-
-            {/* Throughput Plot - 50% width, load test only */}
-            {config.mode === 'load' && (
-              <div className="w-1/2 min-h-0">
-                <ThroughputPlot
-                  channelMetrics={channelMetrics}
-                  history={throughputHistory}
-                  channelCount={channelCount}
-                  yAxisState={throughputYAxisState}
-                  onYAxisChange={setThroughputYAxisState}
-                />
-              </div>
-            )}
-          </div>
         </div>
+
+        {/* SOW-032: Timeline Panel at BOTTOM - with integrated action buttons */}
+        {config.showTimelinePanel && (
+          <div className="h-[120px] flex-shrink-0 overflow-visible relative z-10">
+            <TimelinePanel
+              duration={plan.duration}
+              elapsed={elapsed}
+              events={plan.events}
+              isRunning={testState === 'running'}
+              onEditPlan={onEditPlan || (() => {})}
+              profiles={profiles}
+              currentProfileId={profile?.id}
+              onSelectProfile={handleSelectProfile}
+              onSelectPreset={onSelectPreset}
+              onCreateProfile={onCreateProfile}
+              testState={testState}
+              canStartTest={canStartTest}
+              onStartTest={handleStartTestWithClear}
+              onStopTest={onStopTest}
+              onNewTest={onNewTest}
+              onViewResults={onViewResults}
+              actionButtonLabel={config.actionButtonLabel}
+              resultsButtonLabel={config.resultsButtonLabel}
+            />
+          </div>
+        )}
       </main>
 
-      <TestPageFooter
-        config={config}
-        testState={testState}
-        profile={profile}
-        isAgentConnected={isAgentConnected}
-        canStartTest={canStartTest}
-        onStartTest={handleStartTestWithClear}
-        onStopTest={onStopTest}
-        onNewTest={onNewTest}
-        onViewResults={onViewResults}
-      />
+      {/* SOW-032: Footer only for non-timeline modes (Production Test) */}
+      {!config.showTimelinePanel && (
+        <TestPageFooter
+          config={config}
+          testState={testState}
+          profile={profile}
+          isAgentConnected={isAgentConnected}
+          canStartTest={canStartTest}
+          onStartTest={handleStartTestWithClear}
+          onStopTest={onStopTest}
+          onNewTest={onNewTest}
+          onViewResults={onViewResults}
+        />
+      )}
 
       {/* No Production Profile Modal */}
       {showNoProductionProfileModal && (
