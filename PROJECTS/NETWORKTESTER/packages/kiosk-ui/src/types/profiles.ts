@@ -33,6 +33,9 @@ export type ChannelName = 'CH 1' | 'CH 2' | 'CH 3' | 'CH 4' | 'CH 5';
 export type TimelineAction = 'start' | 'stop' | 'modify';
 export type TestMode = 'sequential' | 'parallel';
 
+// SOW-034: Test execution method
+export type TestMethod = 'continuous' | 'event-chunked';
+
 export interface CustomConfig {
   protocol: 'tcp' | 'udp';
   bandwidthMbps: number;
@@ -98,6 +101,7 @@ export interface LoadTestEvent {
 
 export interface ProfileSettings {
   testMode: TestMode;
+  testMethod?: TestMethod;  // SOW-034: 'continuous' | 'event-chunked'
   duration: number;
   thresholds: ThresholdConfig;
   agentCollection: AgentCollectionConfig;
@@ -174,6 +178,7 @@ export function getPreset(type: TrafficType): PresetSpec | undefined {
 // Default profile settings
 export const DEFAULT_PROFILE_SETTINGS: ProfileSettings = {
   testMode: 'sequential',
+  testMethod: 'continuous',  // SOW-034: Default to continuous method
   duration: 60,
   thresholds: {
     bulkTcp: {

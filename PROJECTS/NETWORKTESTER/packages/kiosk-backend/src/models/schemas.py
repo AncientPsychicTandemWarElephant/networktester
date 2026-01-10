@@ -1,7 +1,15 @@
 """Pydantic models for API requests and responses."""
 
+from enum import Enum
 from typing import Optional, Literal, Any
 from pydantic import BaseModel, Field
+
+
+# SOW-034: Test Method enum
+class TestMethod(str, Enum):
+    """Test execution method."""
+    CONTINUOUS = "continuous"
+    EVENT_CHUNKED = "event-chunked"
 
 
 # Production Test Models
@@ -53,8 +61,8 @@ class BandwidthTarget(BaseModel):
 class LoadTestStartRequest(BaseModel):
     """Request to start a load test."""
 
-    traffic_type: Literal["tcp", "udp"] = "udp"
-    duration_seconds: int = Field(120, ge=1, le=3600)
+    traffic_type: Literal["tcp", "udp", "bidirectional"] = "udp"
+    duration_seconds: int = Field(120, ge=1, le=7200)
     bandwidth_target: BandwidthTarget = Field(default_factory=lambda: BandwidthTarget(mode="maximum"))
     parallel_streams: int = Field(4, ge=1, le=10)
     ports: list[str] = Field(
@@ -64,6 +72,11 @@ class LoadTestStartRequest(BaseModel):
         description="List of ports to test",
     )
     traffic_pattern: Literal["constant", "burst", "ramp"] = "constant"
+    # SOW-034: Test method and event support
+    test_method: TestMethod = TestMethod.CONTINUOUS
+    events: Optional[list[dict[str, Any]]] = None  # Timeline events for event-chunked
+    channel_configs: Optional[list[dict[str, Any]]] = None  # Per-channel traffic types
+    thresholds: Optional[dict[str, Any]] = None  # Threshold configuration
 
 
 class PortMetrics(BaseModel):

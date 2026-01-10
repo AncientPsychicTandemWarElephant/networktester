@@ -8,11 +8,10 @@ import type {
   LogEntry,
   ChannelMetrics,
   ChannelResult,
-  TimelineEvent,
   StressTestPlan,
   ChannelConfig,
 } from '../types';
-import { formatTimestamp, toApiChannelName } from '../types';
+import { formatTimestamp, toApiChannelName, toBackendPort } from '../types';
 
 // Constants
 const CHANNELS = ['CH 1', 'CH 2', 'CH 3', 'CH 4', 'CH 5'] as const;
@@ -82,6 +81,7 @@ export function useTestEngine({
   const timerRef = useRef<number | null>(null);
   const pollRef = useRef<number | null>(null);
   const sessionIdRef = useRef<string | null>(null);
+  const pollCountRef = useRef(0); // Track poll count for periodic aggregate logging
 
   // Cleanup on unmount
   useEffect(() => {
@@ -120,42 +120,34 @@ export function useTestEngine({
       const data = response.data;
 
       if (data.channels) {
-        setChannelMetrics(
-          CHANNELS.map((ch) => {
-            const apiChannel = data.channels.find(
-              (c: { channel: string }) => c.channel === toApiChannelName(ch)
-            );
-            return {
-              channel: ch,
-              throughputMbps: apiChannel?.throughputMbps || apiChannel?.throughput_mbps || 0,
-              status: apiChannel?.status || 'idle',
-            };
-          })
-        );
+        const updatedMetrics = CHANNELS.map((ch) => {
+          const apiChannel = data.channels.find(
+            (c: { channel: string }) => c.channel === toApiChannelName(ch)
+          );
+          return {
+            channel: ch,
+            throughputMbps: apiChannel?.throughputMbps || apiChannel?.throughput_mbps || 0,
+            status: apiChannel?.status || 'idle',
+          };
+        });
+        setChannelMetrics(updatedMetrics);
+
+        // Log aggregate throughput every 10 seconds (20 polls at 500ms interval)
+        pollCountRef.current += 1;
+        if (pollCountRef.current % 20 === 0) {
+          const totalMbps = updatedMetrics.reduce((sum, m) => sum + m.throughputMbps, 0);
+          if (totalMbps > 0) {
+            const formatted = totalMbps >= 1000
+              ? `${(totalMbps / 1000).toFixed(2)} Gbps`
+              : `${totalMbps.toFixed(0)} Mbps`;
+            addLogEntry(`Aggregate throughput: ${formatted}`, 'info');
+          }
+        }
       }
     } catch (err) {
       console.error('Failed to poll metrics:', err);
     }
-  }, []);
-
-  // Apply event configs (load test)
-  const applyEventConfigs = useCallback(
-    async (event: TimelineEvent) => {
-      addLogEntry(`Event: ${event.name} triggered`, 'info');
-
-      for (const config of event.channelConfigs) {
-        try {
-          await api.post('/traffic/update', {
-            channel: toApiChannelName(config.channel),
-            trafficType: config.trafficType,
-          });
-        } catch (err) {
-          console.error('Failed to update channel:', err);
-        }
-      }
-    },
-    [addLogEntry]
-  );
+  }, [addLogEntry]);
 
   // Run single channel test (production)
   const runChannelTest = useCallback(
@@ -234,13 +226,36 @@ export function useTestEngine({
     setElapsed(0);
     setChannelMetrics(createInitialMetrics());
     stopRequestedRef.current = false;
+    pollCountRef.current = 0; // Reset poll counter for aggregate logging
     addLogEntry('Load test started', 'info');
 
     try {
+      // Filter to active channels only (exclude 'off')
+      const activeChannels = channelConfigs
+        .slice(0, channelCount)
+        .filter((c) => c.trafficType !== 'off');
+
+      // Convert to backend port names (eth1, eth2, etc.)
+      const ports = activeChannels.map((c) => toBackendPort(c.channel));
+
+      // Determine primary traffic type (use first non-off channel's type)
+      const primaryTrafficType = activeChannels[0]?.trafficType || 'bulk-tcp';
+      const trafficType = primaryTrafficType.includes('udp') ? 'udp' : 'tcp';
+
+      // SOW-034: Include test_method and events in start request
       const response = await api.post('/load-test/start', {
-        duration: plan.duration,
-        channelConfigs: channelConfigs.slice(0, channelCount).map((c) => ({
-          channel: toApiChannelName(c.channel),
+        duration_seconds: plan.duration,
+        ports: ports.length > 0 ? ports : ['eth1'], // Minimum one port
+        traffic_type: trafficType,
+        traffic_pattern: 'constant',
+        parallel_streams: 4,
+        test_method: 'continuous',  // SOW-034: Default to continuous for now
+        events: plan.events.map(e => ({
+          time: e.time,
+          name: e.name,
+        })),
+        channel_configs: channelConfigs.slice(0, channelCount).map(c => ({
+          channel: toBackendPort(c.channel),
           trafficType: c.trafficType,
         })),
       });
@@ -255,8 +270,13 @@ export function useTestEngine({
     const sortedEvents = [...plan.events].sort((a, b) => a.time - b.time);
     let eventIndex = 0;
 
+    // Track elapsed in a local variable for event checking (state updates are async)
+    let currentElapsed = 0;
+
     timerRef.current = window.setInterval(() => {
       if (stopRequestedRef.current) return;
+
+      currentElapsed += 1;
 
       setElapsed((prev) => {
         const newElapsed = prev + 1;
@@ -272,9 +292,10 @@ export function useTestEngine({
         return newElapsed;
       });
 
-      // Check for events to trigger
-      while (eventIndex < sortedEvents.length && sortedEvents[eventIndex].time <= elapsed + 1) {
-        applyEventConfigs(sortedEvents[eventIndex]);
+      // Check for events to trigger using local elapsed tracker
+      // Note: /traffic/update endpoint not yet implemented - events are visual only for now
+      while (eventIndex < sortedEvents.length && sortedEvents[eventIndex].time <= currentElapsed) {
+        addLogEntry(`Event: ${sortedEvents[eventIndex].name}`, 'info');
         eventIndex++;
       }
     }, 1000);
@@ -283,7 +304,7 @@ export function useTestEngine({
       if (stopRequestedRef.current) return;
       pollMetrics();
     }, 500);
-  }, [plan, channelConfigs, channelCount, elapsed, addLogEntry, applyEventConfigs, pollMetrics]);
+  }, [plan, channelConfigs, channelCount, addLogEntry, pollMetrics]);
 
   // Start production test
   const startProductionTest = useCallback(async () => {
