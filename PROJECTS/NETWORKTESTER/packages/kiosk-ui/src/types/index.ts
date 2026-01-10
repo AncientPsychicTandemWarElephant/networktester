@@ -15,6 +15,9 @@ export type {
   BulkTcpConfigExtended,
   TrafficPattern,
   PortResultExtended,
+  // SOW-035 additions
+  LogDetails,
+  ChannelLogData,
 } from './shared';
 
 export {

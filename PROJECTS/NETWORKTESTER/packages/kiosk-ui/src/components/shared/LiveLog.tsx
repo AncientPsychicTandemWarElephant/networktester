@@ -1,5 +1,6 @@
 // SOW-017: Live Log Component (shared with Load/Interference Test)
 // SOW-026: Using shared LogEntry type
+// SOW-035: Enhanced with rich log styling
 
 import { useEffect, useRef } from 'react';
 import type { LogEntry } from '../../types/shared';
@@ -12,11 +13,24 @@ export interface LiveLogProps {
   maxEntries?: number;            // Default 100
 }
 
+// SOW-035: Extended level colors with event and summary types
 const LEVEL_COLORS: Record<string, string> = {
   info: 'text-gray-300',
   success: 'text-green-400',
   warning: 'text-yellow-400',
   error: 'text-red-400',
+  event: 'text-blue-400',
+  summary: 'text-purple-300',
+};
+
+// SOW-035: Icons for each level
+const LEVEL_ICONS: Record<string, string> = {
+  info: 'ℹ',
+  success: '✓',
+  warning: '⚠',
+  error: '✕',
+  event: '▶',
+  summary: '═',
 };
 
 export function LiveLog({ entries, maxEntries = 100 }: LiveLogProps) {
@@ -49,16 +63,53 @@ export function LiveLog({ entries, maxEntries = 100 }: LiveLogProps) {
           <p className="text-gray-500 italic">No activity yet...</p>
         ) : (
           displayEntries.map((entry, idx) => {
-            const levelColor = LEVEL_COLORS[entry.level || 'info'];
+            const level = entry.level || 'info';
+            const levelColor = LEVEL_COLORS[level];
+            // SOW-035: Use entry icon if provided, otherwise use level icon
+            const icon = entry.icon || LEVEL_ICONS[level];
+            const hasDetails = entry.details && (
+              entry.details.channels?.length ||
+              entry.details.aggregate ||
+              entry.details.threshold
+            );
+
             return (
               <div
                 key={`${entry.timestamp}-${idx}`}
-                className={`${levelColor} whitespace-nowrap`}
+                className={`${levelColor} whitespace-pre-wrap`}
                 data-testid={`log-entry-${idx}`}
               >
                 <span className="text-gray-500 mr-2">{entry.timestamp}</span>
-                {entry.icon && <span className="mr-1">{entry.icon}</span>}
+                {icon && <span className="mr-1">{icon}</span>}
                 <span>{entry.message}</span>
+                {/* SOW-035: Render rich details if present */}
+                {hasDetails && entry.details && (
+                  <div className="ml-16 text-xs text-gray-400 mt-0.5">
+                    {entry.details.channels?.map((ch) => (
+                      <div key={ch.channel} className="flex gap-2">
+                        <span className={ch.status === 'ok' ? 'text-green-400' : ch.status === 'warning' ? 'text-yellow-400' : 'text-red-400'}>
+                          {ch.channel}:
+                        </span>
+                        <span>{ch.throughputMbps.toFixed(0)} Mbps</span>
+                        {ch.jitterMs !== undefined && <span>J:{ch.jitterMs.toFixed(1)}ms</span>}
+                        {ch.lossPercent !== undefined && <span>L:{ch.lossPercent.toFixed(2)}%</span>}
+                      </div>
+                    ))}
+                    {entry.details.aggregate && (
+                      <div className="text-gray-300">
+                        Total: {entry.details.aggregate.throughputMbps.toFixed(0)} Mbps
+                        {entry.details.aggregate.efficiency !== undefined && (
+                          <span> ({entry.details.aggregate.efficiency.toFixed(1)}% efficiency)</span>
+                        )}
+                      </div>
+                    )}
+                    {entry.details.threshold && (
+                      <div className="text-yellow-400">
+                        {entry.details.threshold.metric}: {entry.details.threshold.value} (limit: {entry.details.threshold.limit})
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })
