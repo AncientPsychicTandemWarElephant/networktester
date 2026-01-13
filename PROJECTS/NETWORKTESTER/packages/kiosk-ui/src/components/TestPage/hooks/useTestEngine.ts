@@ -54,6 +54,8 @@ export interface UseTestEngineReturn {
   channelResults: ChannelResult[];
   currentChannel: string | null;
   logEntries: LogEntry[];
+  // SOW-050: Current event's channel configs for per-event plot mode
+  currentEventConfigs: ChannelConfig[] | null;
   // System checks
   systemChecks: SystemChecks;
   systemReady: boolean;
@@ -118,6 +120,8 @@ export function useTestEngine({
   );
   const [currentChannel, setCurrentChannel] = useState<string | null>(null);
   const [logEntries, setLogEntries] = useState<LogEntry[]>([]);
+  // SOW-050: Track current event's channel configs for per-event plot mode switching
+  const [currentEventConfigs, setCurrentEventConfigs] = useState<ChannelConfig[] | null>(null);
 
   // System checks state
   const [systemChecks, setSystemChecks] = useState<SystemChecks>(createInitialSystemChecks);
@@ -343,6 +347,8 @@ export function useTestEngine({
 
     // Set test state to completed (error state)
     setTestState('completed');
+    // SOW-050: Reset current event configs on error
+    setCurrentEventConfigs(null);
     stopRequestedRef.current = true;
 
     // Start recovery countdown (5 seconds)
@@ -517,7 +523,13 @@ export function useTestEngine({
           }
 
           addLogEntry(`Load test ${data.status}`, data.status === 'completed' ? 'success' : 'error');
+          // Set elapsed to full duration so timeline shows complete
+          setElapsed(plan.duration);
           setTestState('completed');
+          // Reset channel metrics to clear "testing" status
+          setChannelMetrics(prev => prev.map(m => ({ ...m, status: 'idle' as const })));
+          // SOW-050: Reset current event configs on completion
+          setCurrentEventConfigs(null);
           return;
         }
 
@@ -527,6 +539,12 @@ export function useTestEngine({
         ) || data.segments.find(
           (s: { state: string }) => s.state === 'populated'
         );
+
+        // SOW-050: Update currentEventConfigs for per-event plot mode switching
+        if (currentSegment && currentSegment.channel_configs) {
+          // channel_configs format: { channel: 'CH 1', trafficType: 'video-1080p60' }
+          setCurrentEventConfigs(currentSegment.channel_configs);
+        }
 
         // Check for skipped channels in segments
         for (const segment of data.segments) {
@@ -591,9 +609,18 @@ export function useTestEngine({
                 return `CH ${portNum}` === ch || c.port === toApiChannelName(ch);
               }
             );
+            // Use interval data if available for variance visibility
+            // Pick a random interval reading to show natural throughput fluctuation
+            let throughput = apiChannel?.throughputMbps || 0;
+            const intervals = apiChannel?.intervals;
+            if (intervals && intervals.length > 0) {
+              // Use a random interval reading to show variance
+              const randomIdx = Math.floor(Math.random() * intervals.length);
+              throughput = intervals[randomIdx].throughput_mbps || throughput;
+            }
             return {
               channel: ch,
-              throughputMbps: apiChannel?.throughputMbps || 0,
+              throughputMbps: throughput,
               status: apiChannel?.status || 'idle',
             };
           });
@@ -697,7 +724,7 @@ export function useTestEngine({
       console.error('Failed to poll metrics:', err);
       addLogEntry('⚠ Failed to poll metrics', 'warning');
     }
-  }, [addLogEntry]);
+  }, [addLogEntry, plan.duration]);
 
   // Run single channel test (production)
   const runChannelTest = useCallback(
@@ -953,6 +980,10 @@ export function useTestEngine({
 
     setTestState('completed');
     setCurrentChannel(null);
+    // Reset channel metrics to clear "testing" status
+    setChannelMetrics(prev => prev.map(m => ({ ...m, status: 'idle' as const })));
+    // SOW-050: Reset current event configs on completion
+    setCurrentEventConfigs(null);
 
     // Stop health monitoring
     stopHealthMonitoring();
@@ -1007,21 +1038,64 @@ export function useTestEngine({
     }
 
     setTestState('completed');
+    // Reset channel metrics to clear "testing" status
+    setChannelMetrics(prev => prev.map(m => ({ ...m, status: 'idle' as const })));
+    // SOW-050: Reset current event configs on stop
+    setCurrentEventConfigs(null);
   }, [addLogEntry, stopHealthMonitoring]);
 
-  // Reset test
-  const resetTest = useCallback(() => {
+  // Reset test - FULL STOP that breaks out of all loops
+  const resetTest = useCallback(async () => {
+    // First, set stop flag to halt any in-progress operations
+    stopRequestedRef.current = true;
+
+    // Clear ALL flags to prevent auto-restart loop
+    autoRestartRequestedRef.current = false;
+    backendDiedRef.current = false;
+    healthFailCountRef.current = 0;
+
+    // Stop ALL timers
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    if (pollRef.current) {
+      clearInterval(pollRef.current);
+      pollRef.current = null;
+    }
+    if (healthCheckRef.current) {
+      clearInterval(healthCheckRef.current);
+      healthCheckRef.current = null;
+    }
+    if (autoRestartTimerRef.current) {
+      clearTimeout(autoRestartTimerRef.current);
+      autoRestartTimerRef.current = null;
+    }
+    if (autoRestartCountdownRef.current) {
+      clearInterval(autoRestartCountdownRef.current);
+      autoRestartCountdownRef.current = null;
+    }
+
+    // Reset all UI state
     setTestState('idle');
     setElapsed(0);
     setChannelMetrics(createInitialMetrics());
     setChannelResults(createInitialResults(CHANNELS.slice(0, channelCount)));
     setCurrentChannel(null);
     setLogEntries([]);
+    // SOW-050: Reset current event configs on reset
+    setCurrentEventConfigs(null);
     sessionIdRef.current = null;
-    // Clear auto-restart state
     setAutoRestartCountdown(null);
-    if (autoRestartTimerRef.current) clearTimeout(autoRestartTimerRef.current);
-    if (autoRestartCountdownRef.current) clearInterval(autoRestartCountdownRef.current);
+    setIsResetting(false);
+    setResetResult(null);
+
+    // Try to stop any active test on the backend (best effort)
+    try {
+      await api.post('/emergency-stop');
+    } catch {
+      // Best effort - backend might not be reachable
+    }
   }, [channelCount]);
 
   // Cancel auto-restart
@@ -1106,6 +1180,8 @@ export function useTestEngine({
     channelResults,
     currentChannel,
     logEntries,
+    // SOW-050: Current event's channel configs for per-event plot mode
+    currentEventConfigs,
     // System checks
     systemChecks,
     systemReady,

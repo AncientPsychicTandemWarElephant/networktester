@@ -28,7 +28,7 @@ class Iperf3StartMultiRequest(BaseModel):
 
 
 @router.post("/iperf3/start", status_code=201)
-@limiter.limit("10/minute")
+@limiter.limit("120/minute")
 async def start_iperf3_server(request: Request, body: Iperf3StartRequest):
     """Start iperf3 server on a specific port.
 
@@ -76,7 +76,7 @@ async def start_iperf3_server(request: Request, body: Iperf3StartRequest):
 
 
 @router.post("/iperf3/stop")
-@limiter.limit("10/minute")
+@limiter.limit("120/minute")
 async def stop_iperf3_server(request: Request, body: Iperf3StopRequest):
     """Stop iperf3 server on a specific port.
 
@@ -103,7 +103,7 @@ async def stop_iperf3_server(request: Request, body: Iperf3StopRequest):
 
 
 @router.post("/iperf3/start-multi", status_code=201)
-@limiter.limit("10/minute")
+@limiter.limit("120/minute")
 async def start_iperf3_multi(request: Request, body: Iperf3StartMultiRequest):
     """Start multiple iperf3 servers for concurrent testing.
 
@@ -140,7 +140,7 @@ async def start_iperf3_multi(request: Request, body: Iperf3StartMultiRequest):
 
 
 @router.post("/iperf3/stop-all")
-@limiter.limit("10/minute")
+@limiter.limit("120/minute")
 async def stop_all_iperf3(request: Request):
     """Stop all running iperf3 servers.
 

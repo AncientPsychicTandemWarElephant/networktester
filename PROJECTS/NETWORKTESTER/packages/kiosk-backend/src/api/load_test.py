@@ -1135,6 +1135,8 @@ async def run_segment_tests(
                 "lossPercent": result.get("loss_percent"),
                 "lostPackets": result.get("lost_packets"),
                 "totalPackets": result.get("total_packets"),
+                # Per-second interval data for variance visibility
+                "intervals": result.get("intervals", []),
             }
 
         except Exception as e:

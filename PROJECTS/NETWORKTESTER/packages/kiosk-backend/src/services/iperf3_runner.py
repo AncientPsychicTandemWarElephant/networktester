@@ -59,6 +59,7 @@ class Iperf3Runner:
         duration: int = 10,
         parallel: int = 1,
         reverse: bool = False,
+        bidirectional: bool = False,
         namespace: Optional[str] = None,
         bind_ip: Optional[str] = None,
     ) -> dict[str, Any]:
@@ -70,6 +71,7 @@ class Iperf3Runner:
             duration: Test duration in seconds
             parallel: Number of parallel streams
             reverse: True for download (server to client)
+            bidirectional: True for simultaneous upload/download
             namespace: Network namespace to run in
             bind_ip: IP address to bind client to
 
@@ -85,16 +87,19 @@ class Iperf3Runner:
         cmd.extend(["-t", str(duration)])
         cmd.extend(["-P", str(parallel)])
         cmd.append("-J")  # JSON output
+        cmd.extend(["-i", "1"])  # 1-second interval reporting for variance visibility
 
-        if reverse:
+        if bidirectional:
+            cmd.append("--bidir")
+        elif reverse:
             cmd.append("-R")
 
         if bind_ip:
             cmd.extend(["-B", bind_ip])
 
-        # Wrap in ip netns exec if namespace specified
+        # Wrap in sudo ip netns exec if namespace specified (requires passwordless sudo)
         if namespace:
-            cmd = ["ip", "netns", "exec", namespace] + cmd
+            cmd = ["sudo", "ip", "netns", "exec", namespace] + cmd
 
         logger.info(f"Running TCP test: {' '.join(cmd)}")
 
@@ -108,7 +113,18 @@ class Iperf3Runner:
             stdout, stderr = await process.communicate()
 
             if process.returncode != 0:
-                error_msg = stderr.decode() if stderr else "Unknown error"
+                # iperf3 may output error in JSON to stdout, or plain text to stderr
+                error_msg = "Unknown error"
+                if stdout:
+                    try:
+                        json_out = json.loads(stdout.decode())
+                        if "error" in json_out:
+                            error_msg = json_out["error"]
+                    except json.JSONDecodeError:
+                        # Not JSON, check stderr
+                        error_msg = stderr.decode().strip() if stderr else stdout.decode().strip()
+                elif stderr:
+                    error_msg = stderr.decode().strip()
                 raise Iperf3RunnerError(f"iperf3 failed: {error_msg}")
 
             result = json.loads(stdout.decode())
@@ -151,12 +167,14 @@ class Iperf3Runner:
         cmd.extend(["-t", str(duration)])
         cmd.extend(["-b", bandwidth])
         cmd.append("-J")  # JSON output
+        cmd.extend(["-i", "1"])  # 1-second interval reporting for variance visibility
 
         if bind_ip:
             cmd.extend(["-B", bind_ip])
 
+        # Wrap in sudo ip netns exec if namespace specified (requires passwordless sudo)
         if namespace:
-            cmd = ["ip", "netns", "exec", namespace] + cmd
+            cmd = ["sudo", "ip", "netns", "exec", namespace] + cmd
 
         logger.info(f"Running UDP test: {' '.join(cmd)}")
 
@@ -170,7 +188,18 @@ class Iperf3Runner:
             stdout, stderr = await process.communicate()
 
             if process.returncode != 0:
-                error_msg = stderr.decode() if stderr else "Unknown error"
+                # iperf3 may output error in JSON to stdout, or plain text to stderr
+                error_msg = "Unknown error"
+                if stdout:
+                    try:
+                        json_out = json.loads(stdout.decode())
+                        if "error" in json_out:
+                            error_msg = json_out["error"]
+                    except json.JSONDecodeError:
+                        # Not JSON, check stderr
+                        error_msg = stderr.decode().strip() if stderr else stdout.decode().strip()
+                elif stderr:
+                    error_msg = stderr.decode().strip()
                 raise Iperf3RunnerError(f"iperf3 UDP test failed: {error_msg}")
 
             result = json.loads(stdout.decode())
@@ -219,8 +248,9 @@ class Iperf3Runner:
         if bind_ip:
             cmd.extend(["-B", bind_ip])
 
+        # Wrap in sudo ip netns exec if namespace specified (requires passwordless sudo)
         if namespace:
-            cmd = ["ip", "netns", "exec", namespace] + cmd
+            cmd = ["sudo", "ip", "netns", "exec", namespace] + cmd
 
         process_id = test_id or f"continuous_{port}"
 
@@ -307,11 +337,24 @@ class Iperf3Runner:
 
         retransmits = end.get("sum_sent", {}).get("retransmits", 0)
 
+        # Extract per-interval data for variance visibility
+        intervals = []
+        for interval in json_output.get("intervals", []):
+            # Get sum data for this interval (combines all streams)
+            interval_sum = interval.get("sum", {})
+            interval_bps = interval_sum.get("bits_per_second", 0)
+            intervals.append({
+                "start": interval_sum.get("start", 0),
+                "end": interval_sum.get("end", 0),
+                "throughput_mbps": round(interval_bps / 1_000_000, 2),
+            })
+
         return {
             "throughput_bps": int(throughput_bps),
             "throughput_mbps": throughput_bps / 1_000_000,
             "retransmits": retransmits,
             "duration_seconds": duration,
+            "intervals": intervals,  # Per-second throughput readings
         }
 
     @staticmethod
@@ -344,6 +387,18 @@ class Iperf3Runner:
         lost_packets = udp_sum.get("lost_packets", 0)
         loss_percent = (lost_packets / total_packets * 100) if total_packets > 0 else 0.0
 
+        # Extract per-interval data for variance visibility
+        intervals = []
+        for interval in json_output.get("intervals", []):
+            # Get sum data for this interval (combines all streams)
+            interval_sum = interval.get("sum", {})
+            interval_bps = interval_sum.get("bits_per_second", 0)
+            intervals.append({
+                "start": interval_sum.get("start", 0),
+                "end": interval_sum.get("end", 0),
+                "throughput_mbps": round(interval_bps / 1_000_000, 2),
+            })
+
         return {
             "throughput_bps": int(udp_sum.get("bits_per_second", 0)),
             "throughput_mbps": udp_sum.get("bits_per_second", 0) / 1_000_000,
@@ -352,6 +407,7 @@ class Iperf3Runner:
             "total_packets": total_packets,
             "loss_percent": loss_percent,
             "duration_seconds": udp_sum.get("seconds", 0),
+            "intervals": intervals,  # Per-second throughput readings
         }
 
 

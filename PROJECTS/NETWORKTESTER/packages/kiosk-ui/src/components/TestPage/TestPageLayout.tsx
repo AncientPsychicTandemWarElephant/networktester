@@ -1,12 +1,13 @@
 // SOW-029: Test Page Unification - Main Layout Component
 // SOW-031: Added ThroughputPlot with 50/50 split layout
+// SOW-035: Updated to use useMetricsHistory for adaptive plot modes
 
 import { memo, useMemo, useState, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PageLayout } from '../layout/PageLayout';
 import { DiagramPanel } from '../shared/DiagramPanel';
 import { LiveLog, ConfirmDialog } from '../shared';
-import { ChannelStatusTable, TimelinePanel, AggregateDisplay, ThroughputPlot } from '../LoadTest';
+import { ChannelStatusTable, TimelinePanel, ThroughputPlot, detectPlotMode } from '../LoadTest';
 import type { ThroughputYAxisState } from '../LoadTest/ThroughputPlot';
 import { loadYAxisState } from '../LoadTest/ThroughputPlot';
 import { ChannelStatusTable as ProductionChannelStatusTable } from '../ProductionTest';
@@ -14,7 +15,9 @@ import { TestPageHeader } from './TestPageHeader';
 import { TestPageFooter } from './TestPageFooter';
 import type { TestPageLayoutProps, TestPresetConfig } from './types';
 import type { ChannelDisplayState, TetherStatus } from '../../types/shared';
-import { useThroughputHistory } from '../../hooks/useThroughputHistory';
+import { useMetricsHistory } from '../../hooks/useMetricsHistory';
+import type { ChannelMetricsSnapshot } from '../../types/plotMetrics';
+import type { TrafficType } from '../../types/profiles';
 
 // No production profile modal
 const NoProductionProfileModal = memo(function NoProductionProfileModal({
@@ -42,9 +45,18 @@ const NoProductionProfileModal = memo(function NoProductionProfileModal({
   );
 });
 
-// Extended props to include preset selection
+// Extended props to include preset selection, auto-detect, and system reset
 interface ExtendedTestPageLayoutProps extends TestPageLayoutProps {
   onSelectPreset?: (preset: TestPresetConfig) => void;
+  onAutoDetect?: () => void;
+  isAutoDetecting?: boolean;
+  // System reset for error recovery
+  onSystemReset?: () => void;
+  isResetting?: boolean;
+  resetResult?: 'success' | 'error' | null;
+  autoRestartCountdown?: number | null;
+  // SOW-050: Current event's channel configs for per-event plot mode switching
+  currentEventConfigs?: { channel: string; trafficType: string }[] | null;
 }
 
 export const TestPageLayout = memo(function TestPageLayout({
@@ -70,18 +82,57 @@ export const TestPageLayout = memo(function TestPageLayout({
   onCreateProfile,
   isAgentConnected,
   onSelectPreset,
-}: ExtendedTestPageLayoutProps) {
+  onAutoDetect,
+  isAutoDetecting = false,
+  systemReady = true,
+  isCheckingSystem = false,
+  onSystemReset,
+  isResetting = false,
+  resetResult = null,
+  // autoRestartCountdown passed but not displayed in layout (shown in log instead)
+  // SOW-050: Current event's channel configs for per-event plot mode switching
+  currentEventConfigs = null,
+}: ExtendedTestPageLayoutProps & { systemReady?: boolean; isCheckingSystem?: boolean }) {
   const navigate = useNavigate();
   const [isExitConfirmOpen, setIsExitConfirmOpen] = useState(false);
 
-  // SOW-031: Throughput history and Y-axis state for plot
-  const { history: throughputHistory, addDataPoint, clearHistory } = useThroughputHistory();
+  // SOW-035: Full metrics history for adaptive plot modes
+  const {
+    history: metricsHistory,
+    throughputHistory,
+    segmentBoundaries,
+    addDataPoint,
+    clearHistory,
+  } = useMetricsHistory();
   const [throughputYAxisState, setThroughputYAxisState] = useState<ThroughputYAxisState>(loadYAxisState);
 
   // Add data point when channelMetrics updates during test
+  // Convert to ChannelMetricsSnapshot format
   useEffect(() => {
     if (channelMetrics.length > 0 && testState === 'running') {
-      addDataPoint(channelMetrics);
+      const snapshots: ChannelMetricsSnapshot[] = channelMetrics.map(m => {
+        // Use unknown cast for extra properties that may exist on extended metrics
+        const ext = m as unknown as Record<string, unknown>;
+        return {
+          channel: m.channel,
+          throughputMbps: m.throughputMbps,
+          status: m.status || 'idle',
+          // Include quality metrics if available (from video/lidar tests)
+          lossPercent: typeof ext.lossPercent === 'number' ? ext.lossPercent : undefined,
+          jitterMs: typeof ext.jitterMs === 'number' ? ext.jitterMs : undefined,
+          frameLossPercent: typeof ext.frameLossPercent === 'number' ? ext.frameLossPercent : undefined,
+          outOfOrderPercent: typeof ext.outOfOrderPercent === 'number' ? ext.outOfOrderPercent : undefined,
+          // Include latency metrics if available (from RS485 tests)
+          rttAvgMs: typeof ext.rttAvgMs === 'number' ? ext.rttAvgMs : undefined,
+          rttMinMs: typeof ext.rttMinMs === 'number' ? ext.rttMinMs : undefined,
+          rttMaxMs: typeof ext.rttMaxMs === 'number' ? ext.rttMaxMs : undefined,
+          rttP95Ms: typeof ext.rttP95Ms === 'number' ? ext.rttP95Ms : undefined,
+          successRatePercent: typeof ext.successRatePercent === 'number' ? ext.successRatePercent : undefined,
+          // Include traffic type for mode detection
+          trafficType: typeof ext.trafficType === 'string' ? ext.trafficType as TrafficType : undefined,
+        };
+      });
+      addDataPoint(snapshots);
     }
   }, [channelMetrics, testState, addDataPoint]);
 
@@ -91,6 +142,12 @@ export const TestPageLayout = memo(function TestPageLayout({
     onStartTest();
   }, [clearHistory, onStartTest]);
 
+  // Clear history when reset is clicked
+  const handleResetWithClear = useCallback(() => {
+    clearHistory();
+    onSystemReset?.();
+  }, [clearHistory, onSystemReset]);
+
   // Derived state for tether status
   const tetherStatus: TetherStatus = useMemo(() => {
     if (testState === 'running') return 'active';
@@ -98,12 +155,13 @@ export const TestPageLayout = memo(function TestPageLayout({
   }, [testState, isAgentConnected]);
 
   // Convert channelConfigs to ChannelDisplayState for DiagramPanel
-  // isActive is based on channelCount (which channels are enabled), not traffic type
+  // isActive is based on BOTH being within channelCount AND having traffic configured
   const channelDisplayStates: ChannelDisplayState[] = useMemo(
     () =>
       channelConfigs.map((cfg, index) => ({
         channel: cfg.channel,
-        isActive: index < channelCount, // Active based on channel count, not traffic type
+        // Channel is active only if within channelCount AND has traffic configured (not 'off')
+        isActive: index < channelCount && cfg.trafficType !== 'off',
       })),
     [channelConfigs, channelCount]
   );
@@ -164,15 +222,29 @@ export const TestPageLayout = memo(function TestPageLayout({
     [profiles, onProfileChange]
   );
 
+  // SOW-035: Detect plot mode based on active traffic types
+  // SOW-050: Use current event's configs during test for per-event mode switching
+  const plotMode = useMemo(() => {
+    // During test, use current event's configs if available
+    if (testState === 'running' && currentEventConfigs && currentEventConfigs.length > 0) {
+      return detectPlotMode(currentEventConfigs);
+    }
+    // Otherwise, use profile's default configs
+    const activeConfigs = channelConfigs.slice(0, channelCount);
+    return detectPlotMode(activeConfigs);
+  }, [testState, currentEventConfigs, channelConfigs, channelCount]);
+
   // Check if can start test
   const canStartTest = useMemo(() => {
     if (!isAgentConnected) return false;
+    if (isCheckingSystem) return false; // Block while checking
+    if (config.mode === 'load' && !systemReady) return false; // Block if system checks failed
     if (config.mode === 'production') {
       // Production mode needs a production profile
       return !!profile;
     }
     return true;
-  }, [isAgentConnected, config.mode, profile]);
+  }, [isAgentConnected, isCheckingSystem, systemReady, config.mode, profile]);
 
   // Show no production profile modal
   const showNoProductionProfileModal = config.mode === 'production' && !profile;
@@ -195,27 +267,20 @@ export const TestPageLayout = memo(function TestPageLayout({
               channels={config.mode === 'production' ? productionChannelDisplayStates : channelDisplayStates}
               tetherStatus={tetherStatus}
               statusLabelOverride={testState === 'running' ? 'TESTING' : undefined}
-              showAgent={true}
-              agentConnected={isAgentConnected}
+              showTester={true}
+              testerConnected={isAgentConnected}
               channelCount={channelCount}
               maxChannels={4}
               onIncrementChannels={handleIncrementChannels}
               onDecrementChannels={handleDecrementChannels}
               canEditChannels={testState === 'idle' && config.mode === 'load'}
+              onAutoDetect={onAutoDetect}
+              isAutoDetecting={isAutoDetecting}
             />
           </div>
 
-          {/* Right Column - Aggregate + Channel Status Table */}
+          {/* Right Column - Channel Status Table */}
           <div className="w-1/2 flex flex-col gap-2">
-            {/* Aggregate Display (load test during/after test) */}
-            {config.mode === 'load' && (testState === 'running' || testState === 'completed') && (
-              <AggregateDisplay
-                channelMetrics={channelMetrics}
-                theoreticalMaxMbps={channelCount * 1000}
-                visible={true}
-              />
-            )}
-
             {/* Channel Status Table - mode specific */}
             {config.mode === 'load' ? (
               <ChannelStatusTable
@@ -245,7 +310,10 @@ export const TestPageLayout = memo(function TestPageLayout({
               <ThroughputPlot
                 channelMetrics={channelMetrics}
                 history={throughputHistory}
+                metricsHistory={metricsHistory}
+                segmentBoundaries={segmentBoundaries}
                 channelCount={channelCount}
+                mode={plotMode}
                 yAxisState={throughputYAxisState}
                 onYAxisChange={setThroughputYAxisState}
               />
@@ -275,6 +343,9 @@ export const TestPageLayout = memo(function TestPageLayout({
               onViewResults={onViewResults}
               actionButtonLabel={config.actionButtonLabel}
               resultsButtonLabel={config.resultsButtonLabel}
+              onSystemReset={handleResetWithClear}
+              isResetting={isResetting}
+              resetResult={resetResult}
             />
           </div>
         )}

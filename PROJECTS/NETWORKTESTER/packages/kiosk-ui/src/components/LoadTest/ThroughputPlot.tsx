@@ -1,17 +1,24 @@
 // SOW-031: Throughput Plot for Load Test
-// Updated: Removed Y-axis controls, fixed at 1000 Mbps, X-axis control in top-right
+// SOW-035: Added adaptive plot mode (throughput, quality, latency)
+// SOW-035 Fix: Added full rendering for quality/latency modes and segment visualization
 
 import { memo, useMemo, useRef, useEffect, useState, useCallback } from 'react';
 import type { ChannelMetrics } from './types';
+import type { PlotMode, MetricsDataPoint, SegmentBoundary } from '../../types/plotMetrics';
 import {
   CHANNEL_COLORS,
   THROUGHPUT_WINDOW_SIZE,
   THROUGHPUT_PLOT_HEIGHT,
   THROUGHPUT_PLOT_PADDING,
 } from './constants';
+import { getPlotModeLabel } from './plotUtils';
 
-// Fixed Y-axis max at 1000 Mbps
-const FIXED_Y_MAX = 1000;
+// SOW-035: Mode-specific Y-axis configurations
+const MODE_Y_CONFIG = {
+  throughput: { max: 1000, unit: 'Mbps', steps: 5 },
+  quality: { max: 10, unit: '%', steps: 5 },     // Loss % (0-10%)
+  latency: { max: 100, unit: 'ms', steps: 5 },   // RTT ms (0-100ms)
+} as const;
 
 // Time window options in seconds
 const TIME_WINDOW_OPTIONS = [5, 10, 30, 60, 120, 300] as const;
@@ -29,9 +36,12 @@ export interface ThroughputYAxisState {
 
 export interface ThroughputPlotProps {
   channelMetrics: ChannelMetrics[];      // Current metrics (for legend active state)
-  history: ThroughputDataPoint[];         // Historical data for plotting
+  history: ThroughputDataPoint[];         // Historical data for plotting (throughput only)
+  metricsHistory?: MetricsDataPoint[];    // SOW-035: Full metrics history for quality/latency modes
+  segmentBoundaries?: SegmentBoundary[];  // SOW-035: Segment boundaries for visualization
   windowSize?: number;                    // seconds, default 60
   channelCount?: number;                  // How many channels are enabled (filters plot)
+  mode?: PlotMode;                        // SOW-035: Plot mode (throughput, quality, latency)
   yAxisState?: ThroughputYAxisState;      // Optional, no longer used
   onYAxisChange?: (state: ThroughputYAxisState) => void; // Optional, no longer used
 }
@@ -65,21 +75,107 @@ function saveWindowSize(value: number): void {
 
 // Keep for backwards compatibility
 function loadYAxisState(): ThroughputYAxisState {
-  return { mode: 'fixed', fixedMax: FIXED_Y_MAX };
+  return { mode: 'fixed', fixedMax: MODE_Y_CONFIG.throughput.max };
 }
 
 export const ThroughputPlot = memo(function ThroughputPlot({
   channelMetrics,
   history,
+  metricsHistory = [],
+  segmentBoundaries = [],
   channelCount = 4,
+  mode = 'throughput',
 }: ThroughputPlotProps) {
+  // SOW-035: Get mode label for display
+  const modeLabel = getPlotModeLabel(mode);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
   const [windowSize, setWindowSize] = useState(() => loadWindowSize());
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 
-  // Fixed Y-axis at 1000 Mbps
-  const yMax = FIXED_Y_MAX;
+  // SOW-035: Mode-specific Y-axis configuration with adaptive scaling
+  const yConfig = MODE_Y_CONFIG[mode];
+  const yUnit = yConfig.unit;
+  const ySteps = yConfig.steps;
+
+  // Calculate adaptive yMax for throughput mode to show variance
+  const yMax = useMemo(() => {
+    if (mode !== 'throughput' || history.length === 0) {
+      return yConfig.max;
+    }
+
+    // Get all throughput values from history
+    const allValues: number[] = [];
+    history.forEach(point => {
+      Object.values(point.values).forEach(v => {
+        if (v > 0) allValues.push(v);
+      });
+    });
+
+    if (allValues.length === 0) {
+      return yConfig.max;
+    }
+
+    const dataMin = Math.min(...allValues);
+    const dataMax = Math.max(...allValues);
+    const range = dataMax - dataMin;
+
+    // If data is tightly clustered (variance < 20% of max), zoom in
+    // to show the variance more clearly
+    if (range < dataMax * 0.2 && dataMin > 0) {
+      // Calculate a nice y-axis range centered on the data
+      // Add 20% padding above and below the data range
+      const padding = Math.max(range * 0.5, dataMax * 0.05); // At least 5% padding
+      const adaptiveMin = Math.max(0, Math.floor((dataMin - padding) / 50) * 50);
+      const adaptiveMax = Math.ceil((dataMax + padding) / 50) * 50;
+
+      // Ensure we have at least 100 Mbps range for readability
+      const adaptiveRange = adaptiveMax - adaptiveMin;
+      if (adaptiveRange < 100) {
+        return adaptiveMin + 100;
+      }
+      return adaptiveMax;
+    }
+
+    // Otherwise use the default fixed max
+    return yConfig.max;
+  }, [mode, history, yConfig.max]);
+
+  // Calculate yMin for adaptive scaling (only used in throughput mode)
+  const yMin = useMemo(() => {
+    if (mode !== 'throughput' || history.length === 0) {
+      return 0;
+    }
+
+    const allValues: number[] = [];
+    history.forEach(point => {
+      Object.values(point.values).forEach(v => {
+        if (v > 0) allValues.push(v);
+      });
+    });
+
+    if (allValues.length === 0) return 0;
+
+    const dataMin = Math.min(...allValues);
+    const dataMax = Math.max(...allValues);
+    const range = dataMax - dataMin;
+
+    // If data is tightly clustered, use adaptive min
+    if (range < dataMax * 0.2 && dataMin > 0) {
+      const padding = Math.max(range * 0.5, dataMax * 0.05);
+      return Math.max(0, Math.floor((dataMin - padding) / 50) * 50);
+    }
+
+    return 0;
+  }, [mode, history]);
+
+  // SOW-035: Detect if lidar traffic (for quality mode label)
+  // Check metricsHistory for traffic type info since ChannelMetrics doesn't have it
+  const isLidar = useMemo(() => {
+    if (metricsHistory.length === 0) return false;
+    const latest = metricsHistory[metricsHistory.length - 1];
+    return Object.values(latest.channels).some(ch => ch.trafficType?.startsWith('lidar-'));
+  }, [metricsHistory]);
 
   // Get unique channels - prioritize current metrics, fall back to history
   // Filter to only show enabled channels based on channelCount
@@ -137,132 +233,18 @@ export const ThroughputPlot = memo(function ThroughputPlot({
 
     const width = dimensions.width;
     const height = dimensions.height;
-    const plotWidth = width - THROUGHPUT_PLOT_PADDING.left - THROUGHPUT_PLOT_PADDING.right;
-    const plotHeight = height - THROUGHPUT_PLOT_PADDING.top - THROUGHPUT_PLOT_PADDING.bottom;
-
-    // Clear
-    ctx.clearRect(0, 0, width, height);
-
-    // Background
-    ctx.fillStyle = '#1f2937';
-    ctx.fillRect(THROUGHPUT_PLOT_PADDING.left, THROUGHPUT_PLOT_PADDING.top, plotWidth, plotHeight);
-
-    // Grid lines
-    ctx.strokeStyle = '#374151';
-    ctx.lineWidth = 1;
-
-    // Horizontal grid lines (Y-axis)
-    const ySteps = 5;
-    for (let i = 0; i <= ySteps; i++) {
-      const y = THROUGHPUT_PLOT_PADDING.top + (plotHeight * i) / ySteps;
-      ctx.beginPath();
-      ctx.moveTo(THROUGHPUT_PLOT_PADDING.left, y);
-      ctx.lineTo(THROUGHPUT_PLOT_PADDING.left + plotWidth, y);
-      ctx.stroke();
-
-      // Y-axis label
-      const value = yMax - (yMax * i) / ySteps;
-      ctx.fillStyle = '#9ca3af';
-      ctx.font = '12px monospace';
-      ctx.textAlign = 'right';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(`${value}`, THROUGHPUT_PLOT_PADDING.left - 8, y);
-    }
-
-    // Y-axis unit label
-    ctx.fillStyle = '#9ca3af';
-    ctx.font = '11px monospace';
-    ctx.textAlign = 'right';
-    ctx.textBaseline = 'top';
-    ctx.fillText('Mbps', THROUGHPUT_PLOT_PADDING.left - 8, 2);
-
-    // Vertical grid lines (X-axis - time)
-    const xSteps = 6;
     const now = Date.now();
     const windowMs = windowSize * 1000;
-    for (let i = 0; i <= xSteps; i++) {
-      const x = THROUGHPUT_PLOT_PADDING.left + (plotWidth * i) / xSteps;
-      ctx.beginPath();
-      ctx.strokeStyle = '#374151';
-      ctx.moveTo(x, THROUGHPUT_PLOT_PADDING.top);
-      ctx.lineTo(x, THROUGHPUT_PLOT_PADDING.top + plotHeight);
-      ctx.stroke();
 
-      // X-axis label
-      const secondsAgo = windowSize - (windowSize * i) / xSteps;
-      ctx.fillStyle = '#9ca3af';
-      ctx.font = '12px monospace';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'top';
-      ctx.fillText(
-        secondsAgo === 0 ? 'now' : `-${Math.round(secondsAgo)}s`,
-        x,
-        THROUGHPUT_PLOT_PADDING.top + plotHeight + 8
-      );
+    // SOW-035: Quality mode uses split layout (two mini-plots)
+    if (mode === 'quality') {
+      drawQualityMode(ctx, width, height, now, windowMs, metricsHistory, channels, isLidar, segmentBoundaries);
+    } else if (mode === 'latency') {
+      drawLatencyMode(ctx, width, height, now, windowMs, metricsHistory, channels, segmentBoundaries);
+    } else {
+      drawThroughputMode(ctx, width, height, now, windowMs, history, channels, yMin, yMax, ySteps, yUnit, segmentBoundaries);
     }
-
-    // Draw each channel line
-    channels.forEach((channel) => {
-      const color = CHANNEL_COLORS[channel] || '#888888';
-
-      // Filter points within window
-      const validPoints = history.filter(
-        (p) => p.timestamp >= now - windowMs && p.values[channel] !== undefined
-      );
-
-      if (validPoints.length < 1) return;
-
-      // Draw line
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-
-      let firstPoint = true;
-
-      validPoints.forEach((point) => {
-        const value = point.values[channel];
-        if (value === undefined) return;
-
-        const x =
-          THROUGHPUT_PLOT_PADDING.left +
-          ((point.timestamp - (now - windowMs)) / windowMs) * plotWidth;
-        const y =
-          THROUGHPUT_PLOT_PADDING.top + plotHeight - (value / yMax) * plotHeight;
-
-        // Clamp y to plot area
-        const clampedY = Math.max(THROUGHPUT_PLOT_PADDING.top, Math.min(y, THROUGHPUT_PLOT_PADDING.top + plotHeight));
-
-        if (firstPoint) {
-          ctx.moveTo(x, clampedY);
-          firstPoint = false;
-        } else {
-          ctx.lineTo(x, clampedY);
-        }
-      });
-
-      ctx.stroke();
-
-      // Draw data point circles
-      validPoints.forEach((point) => {
-        const value = point.values[channel];
-        if (value === undefined) return;
-
-        const x =
-          THROUGHPUT_PLOT_PADDING.left +
-          ((point.timestamp - (now - windowMs)) / windowMs) * plotWidth;
-        const y =
-          THROUGHPUT_PLOT_PADDING.top + plotHeight - (value / yMax) * plotHeight;
-
-        // Clamp y to plot area
-        const clampedY = Math.max(THROUGHPUT_PLOT_PADDING.top, Math.min(y, THROUGHPUT_PLOT_PADDING.top + plotHeight));
-
-        ctx.fillStyle = color;
-        ctx.beginPath();
-        ctx.arc(x, clampedY, 3, 0, Math.PI * 2);
-        ctx.fill();
-      });
-    });
-  }, [history, channels, yMax, windowSize, dimensions]);
+  }, [history, metricsHistory, channels, yMin, yMax, ySteps, yUnit, windowSize, dimensions, mode, segmentBoundaries, isLidar]);
 
   // Format window size for display
   const formatWindowSize = (seconds: number): string => {
@@ -271,6 +253,12 @@ export const ThroughputPlot = memo(function ThroughputPlot({
     }
     return `${seconds}s`;
   };
+
+  // Determine empty state based on mode and available data
+  const isEmpty = useMemo(() => {
+    if (mode === 'throughput') return history.length === 0;
+    return metricsHistory.length === 0;
+  }, [mode, history, metricsHistory]);
 
   return (
     <div
@@ -286,8 +274,8 @@ export const ThroughputPlot = memo(function ThroughputPlot({
           aria-hidden="true"
         />
 
-        {/* Time window dropdown - overlaid in top-right of plot area */}
-        <div className="absolute top-1 right-1 z-10">
+        {/* Time window dropdown - overlaid in top-right of plot area, moved left to be fully inside */}
+        <div className="absolute top-1 right-3 z-10">
           <button
             type="button"
             onClick={() => setIsDropdownOpen(!isDropdownOpen)}
@@ -321,18 +309,587 @@ export const ThroughputPlot = memo(function ThroughputPlot({
               ))}
             </div>
           )}
+
+          {/* Mode label - below the time dropdown */}
+          <div className="mt-1 text-right">
+            <span
+              className="px-2 py-0.5 rounded text-xs font-bold bg-gray-800/80 text-gray-300 border border-gray-600"
+              data-testid="throughput-mode-label"
+            >
+              {modeLabel}
+            </span>
+          </div>
         </div>
 
-        {/* Empty state overlay */}
-        {history.length === 0 && (
-          <div className="absolute inset-0 flex items-center justify-center text-gray-500">
-            No throughput data
+        {/* Empty state overlay - SOW-035: mode-specific message */}
+        {isEmpty && (
+          <div className="absolute inset-0 flex items-center justify-center text-gray-500 text-center px-4">
+            {mode === 'throughput' && 'No throughput data'}
+            {mode === 'quality' && 'Waiting for quality metrics...'}
+            {mode === 'latency' && 'Waiting for latency metrics...'}
           </div>
         )}
       </div>
     </div>
   );
 });
+
+// ============================================================================
+// Drawing Functions for Each Mode
+// ============================================================================
+
+function drawThroughputMode(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  now: number,
+  windowMs: number,
+  history: ThroughputDataPoint[],
+  channels: string[],
+  yMin: number,
+  yMax: number,
+  ySteps: number,
+  yUnit: string,
+  segmentBoundaries: SegmentBoundary[]
+) {
+  const plotWidth = width - THROUGHPUT_PLOT_PADDING.left - THROUGHPUT_PLOT_PADDING.right;
+  const plotHeight = height - THROUGHPUT_PLOT_PADDING.top - THROUGHPUT_PLOT_PADDING.bottom;
+  const yRange = yMax - yMin;
+
+  // Clear
+  ctx.clearRect(0, 0, width, height);
+
+  // Background
+  ctx.fillStyle = '#1f2937';
+  ctx.fillRect(THROUGHPUT_PLOT_PADDING.left, THROUGHPUT_PLOT_PADDING.top, plotWidth, plotHeight);
+
+  // Draw segment boundaries
+  drawSegmentBoundaries(ctx, segmentBoundaries, now, windowMs, plotWidth, plotHeight);
+
+  // Grid lines
+  ctx.strokeStyle = '#374151';
+  ctx.lineWidth = 1;
+
+  // Horizontal grid lines (Y-axis) - now using yMin to yMax range
+  for (let i = 0; i <= ySteps; i++) {
+    const y = THROUGHPUT_PLOT_PADDING.top + (plotHeight * i) / ySteps;
+    ctx.beginPath();
+    ctx.moveTo(THROUGHPUT_PLOT_PADDING.left, y);
+    ctx.lineTo(THROUGHPUT_PLOT_PADDING.left + plotWidth, y);
+    ctx.stroke();
+
+    // Y-axis label - calculate value from yMax down to yMin
+    const value = yMax - (yRange * i) / ySteps;
+    ctx.fillStyle = '#9ca3af';
+    ctx.font = '12px monospace';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`${Math.round(value)}`, THROUGHPUT_PLOT_PADDING.left - 8, y);
+  }
+
+  // Y-axis unit label
+  ctx.fillStyle = '#9ca3af';
+  ctx.font = '11px monospace';
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'top';
+  ctx.fillText(yUnit, THROUGHPUT_PLOT_PADDING.left - 8, 2);
+
+  // X-axis time labels
+  drawXAxisLabels(ctx, plotWidth, plotHeight, windowMs / 1000);
+
+  // Draw each channel line - pass yMin for proper scaling
+  channels.forEach((channel) => {
+    const color = CHANNEL_COLORS[channel] || '#888888';
+    const validPoints = history.filter(
+      (p) => p.timestamp >= now - windowMs && p.values[channel] !== undefined
+    );
+
+    if (validPoints.length < 1) return;
+
+    drawLineWithRange(ctx, validPoints, channel, color, now, windowMs, plotWidth, plotHeight, yMin, yMax, (p) => p.values[channel]);
+  });
+}
+
+function drawQualityMode(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  now: number,
+  windowMs: number,
+  metricsHistory: MetricsDataPoint[],
+  channels: string[],
+  isLidar: boolean,
+  segmentBoundaries: SegmentBoundary[]
+) {
+  const plotWidth = width - THROUGHPUT_PLOT_PADDING.left - THROUGHPUT_PLOT_PADDING.right;
+  const fullPlotHeight = height - THROUGHPUT_PLOT_PADDING.top - THROUGHPUT_PLOT_PADDING.bottom;
+
+  // Split into two mini-plots with a small gap
+  const gap = 10;
+  const miniPlotHeight = (fullPlotHeight - gap) / 2;
+
+  const topPlotTop = THROUGHPUT_PLOT_PADDING.top;
+  const bottomPlotTop = THROUGHPUT_PLOT_PADDING.top + miniPlotHeight + gap;
+
+  // Clear
+  ctx.clearRect(0, 0, width, height);
+
+  // ---- TOP PLOT: Loss % ----
+  ctx.fillStyle = '#1f2937';
+  ctx.fillRect(THROUGHPUT_PLOT_PADDING.left, topPlotTop, plotWidth, miniPlotHeight);
+
+  // Draw segment boundaries for top plot
+  drawSegmentBoundariesInRegion(ctx, segmentBoundaries, now, windowMs, plotWidth, miniPlotHeight, topPlotTop);
+
+  // Top plot grid and labels
+  const lossMax = 10; // 0-10%
+  const lossSteps = 5;
+  drawMiniPlotGrid(ctx, topPlotTop, miniPlotHeight, plotWidth, lossMax, lossSteps, '%', 'Loss %');
+
+  // Draw loss lines for each channel
+  channels.forEach((channel) => {
+    const color = CHANNEL_COLORS[channel] || '#888888';
+    const validPoints = metricsHistory.filter(
+      (p) => p.timestamp >= now - windowMs && p.channels[channel] !== undefined
+    );
+
+    if (validPoints.length < 1) return;
+
+    // Use frameLossPercent for video, lossPercent for lidar
+    drawLineInRegion(ctx, validPoints, channel, color, now, windowMs, plotWidth, miniPlotHeight, topPlotTop, lossMax, (p) => {
+      const ch = p.channels[channel];
+      return ch?.frameLossPercent ?? ch?.lossPercent ?? 0;
+    });
+  });
+
+  // ---- BOTTOM PLOT: Jitter (ms) or Out-of-Order (%) ----
+  ctx.fillStyle = '#1f2937';
+  ctx.fillRect(THROUGHPUT_PLOT_PADDING.left, bottomPlotTop, plotWidth, miniPlotHeight);
+
+  // Draw segment boundaries for bottom plot
+  drawSegmentBoundariesInRegion(ctx, segmentBoundaries, now, windowMs, plotWidth, miniPlotHeight, bottomPlotTop);
+
+  // Bottom plot grid and labels
+  const secondaryMax = isLidar ? 5 : 20; // OoO 0-5% or Jitter 0-20ms
+  const secondaryUnit = isLidar ? 'OoO %' : 'Jitter ms';
+  drawMiniPlotGrid(ctx, bottomPlotTop, miniPlotHeight, plotWidth, secondaryMax, 5, isLidar ? '%' : 'ms', secondaryUnit);
+
+  // Draw secondary metric lines
+  channels.forEach((channel) => {
+    const color = CHANNEL_COLORS[channel] || '#888888';
+    const validPoints = metricsHistory.filter(
+      (p) => p.timestamp >= now - windowMs && p.channels[channel] !== undefined
+    );
+
+    if (validPoints.length < 1) return;
+
+    drawLineInRegion(ctx, validPoints, channel, color, now, windowMs, plotWidth, miniPlotHeight, bottomPlotTop, secondaryMax, (p) => {
+      const ch = p.channels[channel];
+      return isLidar ? (ch?.outOfOrderPercent ?? 0) : (ch?.jitterMs ?? 0);
+    });
+  });
+
+  // X-axis time labels at bottom
+  drawXAxisLabels(ctx, plotWidth, fullPlotHeight, windowMs / 1000);
+}
+
+function drawLatencyMode(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  now: number,
+  windowMs: number,
+  metricsHistory: MetricsDataPoint[],
+  channels: string[],
+  segmentBoundaries: SegmentBoundary[]
+) {
+  const plotWidth = width - THROUGHPUT_PLOT_PADDING.left - THROUGHPUT_PLOT_PADDING.right;
+  const mainPlotHeight = height - THROUGHPUT_PLOT_PADDING.top - THROUGHPUT_PLOT_PADDING.bottom - 25; // Reserve space for success rate bar
+  const successBarTop = THROUGHPUT_PLOT_PADDING.top + mainPlotHeight + 5;
+  const successBarHeight = 15;
+
+  // Clear
+  ctx.clearRect(0, 0, width, height);
+
+  // Background for main plot
+  ctx.fillStyle = '#1f2937';
+  ctx.fillRect(THROUGHPUT_PLOT_PADDING.left, THROUGHPUT_PLOT_PADDING.top, plotWidth, mainPlotHeight);
+
+  // Draw segment boundaries
+  drawSegmentBoundariesInRegion(ctx, segmentBoundaries, now, windowMs, plotWidth, mainPlotHeight, THROUGHPUT_PLOT_PADDING.top);
+
+  // RTT Y-axis (auto-scale based on data)
+  let rttMax = 100;
+  metricsHistory.forEach(p => {
+    channels.forEach(ch => {
+      const metrics = p.channels[ch];
+      if (metrics?.rttMaxMs) {
+        rttMax = Math.max(rttMax, metrics.rttMaxMs * 1.2);
+      }
+    });
+  });
+  rttMax = Math.ceil(rttMax / 10) * 10; // Round up to nearest 10
+
+  // Grid and labels
+  const rttSteps = 5;
+  ctx.strokeStyle = '#374151';
+  ctx.lineWidth = 1;
+
+  for (let i = 0; i <= rttSteps; i++) {
+    const y = THROUGHPUT_PLOT_PADDING.top + (mainPlotHeight * i) / rttSteps;
+    ctx.beginPath();
+    ctx.moveTo(THROUGHPUT_PLOT_PADDING.left, y);
+    ctx.lineTo(THROUGHPUT_PLOT_PADDING.left + plotWidth, y);
+    ctx.stroke();
+
+    const value = rttMax - (rttMax * i) / rttSteps;
+    ctx.fillStyle = '#9ca3af';
+    ctx.font = '12px monospace';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`${Math.round(value)}`, THROUGHPUT_PLOT_PADDING.left - 8, y);
+  }
+
+  // Y-axis unit label
+  ctx.fillStyle = '#9ca3af';
+  ctx.font = '11px monospace';
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'top';
+  ctx.fillText('RTT ms', THROUGHPUT_PLOT_PADDING.left - 8, 2);
+
+  // Draw RTT band (min-max shaded area) and average line for each channel
+  channels.forEach((channel) => {
+    const color = CHANNEL_COLORS[channel] || '#888888';
+    const validPoints = metricsHistory.filter(
+      (p) => p.timestamp >= now - windowMs && p.channels[channel] !== undefined
+    );
+
+    if (validPoints.length < 1) return;
+
+    // Draw min-max band (shaded area)
+    ctx.fillStyle = color + '30'; // 30% opacity
+    ctx.beginPath();
+    let firstPoint = true;
+
+    // Draw upper edge (max values)
+    validPoints.forEach((point) => {
+      const ch = point.channels[channel];
+      const maxVal = ch?.rttMaxMs ?? ch?.rttAvgMs ?? 0;
+      const x = THROUGHPUT_PLOT_PADDING.left + ((point.timestamp - (now - windowMs)) / windowMs) * plotWidth;
+      const y = THROUGHPUT_PLOT_PADDING.top + mainPlotHeight - (maxVal / rttMax) * mainPlotHeight;
+      const clampedY = Math.max(THROUGHPUT_PLOT_PADDING.top, Math.min(y, THROUGHPUT_PLOT_PADDING.top + mainPlotHeight));
+
+      if (firstPoint) {
+        ctx.moveTo(x, clampedY);
+        firstPoint = false;
+      } else {
+        ctx.lineTo(x, clampedY);
+      }
+    });
+
+    // Draw lower edge (min values) in reverse
+    for (let i = validPoints.length - 1; i >= 0; i--) {
+      const point = validPoints[i];
+      const ch = point.channels[channel];
+      const minVal = ch?.rttMinMs ?? ch?.rttAvgMs ?? 0;
+      const x = THROUGHPUT_PLOT_PADDING.left + ((point.timestamp - (now - windowMs)) / windowMs) * plotWidth;
+      const y = THROUGHPUT_PLOT_PADDING.top + mainPlotHeight - (minVal / rttMax) * mainPlotHeight;
+      const clampedY = Math.max(THROUGHPUT_PLOT_PADDING.top, Math.min(y, THROUGHPUT_PLOT_PADDING.top + mainPlotHeight));
+      ctx.lineTo(x, clampedY);
+    }
+
+    ctx.closePath();
+    ctx.fill();
+
+    // Draw average RTT line
+    drawLineInRegion(ctx, validPoints, channel, color, now, windowMs, plotWidth, mainPlotHeight, THROUGHPUT_PLOT_PADDING.top, rttMax, (p) => {
+      return p.channels[channel]?.rttAvgMs ?? 0;
+    });
+  });
+
+  // X-axis time labels
+  const xSteps = 6;
+  for (let i = 0; i <= xSteps; i++) {
+    const x = THROUGHPUT_PLOT_PADDING.left + (plotWidth * i) / xSteps;
+    const secondsAgo = (windowMs / 1000) - ((windowMs / 1000) * i) / xSteps;
+    ctx.fillStyle = '#9ca3af';
+    ctx.font = '12px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText(
+      secondsAgo === 0 ? 'now' : `-${Math.round(secondsAgo)}s`,
+      x,
+      THROUGHPUT_PLOT_PADDING.top + mainPlotHeight + 3
+    );
+  }
+
+  // ---- SUCCESS RATE BAR ----
+  // Get latest success rate (average across channels)
+  let avgSuccessRate = 100;
+  const latestPoint = metricsHistory[metricsHistory.length - 1];
+  if (latestPoint) {
+    let total = 0;
+    let count = 0;
+    channels.forEach(ch => {
+      const rate = latestPoint.channels[ch]?.successRatePercent;
+      if (rate !== undefined) {
+        total += rate;
+        count++;
+      }
+    });
+    if (count > 0) avgSuccessRate = total / count;
+  }
+
+  // Background bar
+  ctx.fillStyle = '#374151';
+  ctx.fillRect(THROUGHPUT_PLOT_PADDING.left, successBarTop, plotWidth, successBarHeight);
+
+  // Filled portion
+  const fillWidth = (avgSuccessRate / 100) * plotWidth;
+  ctx.fillStyle = avgSuccessRate >= 98 ? '#22c55e' : avgSuccessRate >= 95 ? '#eab308' : '#ef4444';
+  ctx.fillRect(THROUGHPUT_PLOT_PADDING.left, successBarTop, fillWidth, successBarHeight);
+
+  // Success rate text
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '11px monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`Success: ${avgSuccessRate.toFixed(1)}%`, THROUGHPUT_PLOT_PADDING.left + plotWidth / 2, successBarTop + successBarHeight / 2);
+}
+
+// ============================================================================
+// Helper Drawing Functions
+// ============================================================================
+
+function drawSegmentBoundaries(
+  ctx: CanvasRenderingContext2D,
+  boundaries: SegmentBoundary[],
+  now: number,
+  windowMs: number,
+  plotWidth: number,
+  plotHeight: number
+) {
+  drawSegmentBoundariesInRegion(ctx, boundaries, now, windowMs, plotWidth, plotHeight, THROUGHPUT_PLOT_PADDING.top);
+}
+
+function drawSegmentBoundariesInRegion(
+  ctx: CanvasRenderingContext2D,
+  boundaries: SegmentBoundary[],
+  now: number,
+  windowMs: number,
+  plotWidth: number,
+  plotHeight: number,
+  plotTop: number
+) {
+  boundaries.forEach(boundary => {
+    if (boundary.time < now - windowMs || boundary.time > now) return;
+
+    const x = THROUGHPUT_PLOT_PADDING.left + ((boundary.time - (now - windowMs)) / windowMs) * plotWidth;
+
+    // Vertical dashed line
+    ctx.strokeStyle = '#6b7280';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(x, plotTop);
+    ctx.lineTo(x, plotTop + plotHeight);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Segment name label
+    ctx.fillStyle = '#9ca3af';
+    ctx.font = '10px monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(boundary.name, x + 3, plotTop - 2);
+
+    // State indicator
+    if (boundary.state === 'testing') {
+      // Pulsing overlay for testing state
+      ctx.fillStyle = '#3b82f620';
+      ctx.fillRect(x, plotTop, plotWidth - (x - THROUGHPUT_PLOT_PADDING.left), plotHeight);
+    } else if (boundary.state === 'pending') {
+      // Gray background for pending
+      ctx.fillStyle = '#37415120';
+      ctx.fillRect(x, plotTop, plotWidth - (x - THROUGHPUT_PLOT_PADDING.left), plotHeight);
+    }
+  });
+}
+
+function drawMiniPlotGrid(
+  ctx: CanvasRenderingContext2D,
+  plotTop: number,
+  plotHeight: number,
+  plotWidth: number,
+  yMax: number,
+  ySteps: number,
+  _unit: string,  // Used for future threshold line labels
+  label: string
+) {
+  ctx.strokeStyle = '#374151';
+  ctx.lineWidth = 1;
+
+  for (let i = 0; i <= ySteps; i++) {
+    const y = plotTop + (plotHeight * i) / ySteps;
+    ctx.beginPath();
+    ctx.moveTo(THROUGHPUT_PLOT_PADDING.left, y);
+    ctx.lineTo(THROUGHPUT_PLOT_PADDING.left + plotWidth, y);
+    ctx.stroke();
+
+    const value = yMax - (yMax * i) / ySteps;
+    ctx.fillStyle = '#9ca3af';
+    ctx.font = '10px monospace';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`${value}`, THROUGHPUT_PLOT_PADDING.left - 5, y);
+  }
+
+  // Label
+  ctx.fillStyle = '#9ca3af';
+  ctx.font = '10px monospace';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText(label, THROUGHPUT_PLOT_PADDING.left + 5, plotTop + 3);
+}
+
+function drawXAxisLabels(
+  ctx: CanvasRenderingContext2D,
+  plotWidth: number,
+  plotHeight: number,
+  windowSeconds: number
+) {
+  const xSteps = 6;
+  for (let i = 0; i <= xSteps; i++) {
+    const x = THROUGHPUT_PLOT_PADDING.left + (plotWidth * i) / xSteps;
+    ctx.beginPath();
+    ctx.strokeStyle = '#374151';
+    ctx.moveTo(x, THROUGHPUT_PLOT_PADDING.top);
+    ctx.lineTo(x, THROUGHPUT_PLOT_PADDING.top + plotHeight);
+    ctx.stroke();
+
+    const secondsAgo = windowSeconds - (windowSeconds * i) / xSteps;
+    ctx.fillStyle = '#9ca3af';
+    ctx.font = '12px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText(
+      secondsAgo === 0 ? 'now' : `-${Math.round(secondsAgo)}s`,
+      x,
+      THROUGHPUT_PLOT_PADDING.top + plotHeight + 8
+    );
+  }
+}
+
+// Draw line with yMin/yMax range for adaptive scaling
+function drawLineWithRange(
+  ctx: CanvasRenderingContext2D,
+  points: ThroughputDataPoint[],
+  _channel: string,
+  color: string,
+  now: number,
+  windowMs: number,
+  plotWidth: number,
+  plotHeight: number,
+  yMin: number,
+  yMax: number,
+  getValue: (p: ThroughputDataPoint) => number | undefined
+) {
+  const yRange = yMax - yMin;
+  if (yRange <= 0) return;
+
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+
+  let firstPoint = true;
+
+  points.forEach((point) => {
+    const value = getValue(point);
+    if (value === undefined) return;
+
+    const x = THROUGHPUT_PLOT_PADDING.left + ((point.timestamp - (now - windowMs)) / windowMs) * plotWidth;
+    // Scale value within yMin-yMax range
+    const normalizedValue = (value - yMin) / yRange;
+    const y = THROUGHPUT_PLOT_PADDING.top + plotHeight - normalizedValue * plotHeight;
+    const clampedY = Math.max(THROUGHPUT_PLOT_PADDING.top, Math.min(y, THROUGHPUT_PLOT_PADDING.top + plotHeight));
+
+    if (firstPoint) {
+      ctx.moveTo(x, clampedY);
+      firstPoint = false;
+    } else {
+      ctx.lineTo(x, clampedY);
+    }
+  });
+
+  ctx.stroke();
+
+  // Draw data point circles
+  points.forEach((point) => {
+    const value = getValue(point);
+    if (value === undefined) return;
+
+    const x = THROUGHPUT_PLOT_PADDING.left + ((point.timestamp - (now - windowMs)) / windowMs) * plotWidth;
+    const normalizedValue = (value - yMin) / yRange;
+    const y = THROUGHPUT_PLOT_PADDING.top + plotHeight - normalizedValue * plotHeight;
+    const clampedY = Math.max(THROUGHPUT_PLOT_PADDING.top, Math.min(y, THROUGHPUT_PLOT_PADDING.top + plotHeight));
+
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, clampedY, 3, 0, Math.PI * 2);
+    ctx.fill();
+  });
+}
+
+function drawLineInRegion(
+  ctx: CanvasRenderingContext2D,
+  points: MetricsDataPoint[],
+  _channel: string,  // Reserved for future per-channel styling
+  color: string,
+  now: number,
+  windowMs: number,
+  plotWidth: number,
+  plotHeight: number,
+  plotTop: number,
+  yMax: number,
+  getValue: (p: MetricsDataPoint) => number
+) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+
+  let firstPoint = true;
+
+  points.forEach((point) => {
+    const value = getValue(point);
+
+    const x = THROUGHPUT_PLOT_PADDING.left + ((point.timestamp - (now - windowMs)) / windowMs) * plotWidth;
+    const y = plotTop + plotHeight - (value / yMax) * plotHeight;
+    const clampedY = Math.max(plotTop, Math.min(y, plotTop + plotHeight));
+
+    if (firstPoint) {
+      ctx.moveTo(x, clampedY);
+      firstPoint = false;
+    } else {
+      ctx.lineTo(x, clampedY);
+    }
+  });
+
+  ctx.stroke();
+
+  // Draw data point circles
+  points.forEach((point) => {
+    const value = getValue(point);
+
+    const x = THROUGHPUT_PLOT_PADDING.left + ((point.timestamp - (now - windowMs)) / windowMs) * plotWidth;
+    const y = plotTop + plotHeight - (value / yMax) * plotHeight;
+    const clampedY = Math.max(plotTop, Math.min(y, plotTop + plotHeight));
+
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, clampedY, 2, 0, Math.PI * 2);
+    ctx.fill();
+  });
+}
 
 // Export loadYAxisState for parent component to initialize state
 export { loadYAxisState };

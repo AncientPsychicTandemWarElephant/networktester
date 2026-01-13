@@ -23,7 +23,7 @@ class TestStartRequest(BaseModel):
 
 
 @router.post("/test/start", status_code=201)
-@limiter.limit("10/minute")
+@limiter.limit("120/minute")
 async def start_test(request: Request, body: TestStartRequest):
     """Start a new test session.
 
@@ -97,7 +97,7 @@ async def get_test_status(request: Request, session_id: str):
 
 
 @router.post("/test/{session_id}/stop")
-@limiter.limit("10/minute")
+@limiter.limit("120/minute")
 async def stop_test(request: Request, session_id: str):
     """Stop a running test and get results.
 
