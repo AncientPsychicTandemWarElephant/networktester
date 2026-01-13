@@ -2,6 +2,7 @@
 
 import type { ChannelConfig, ChannelMetrics } from './types';
 import { getTrafficTypeShortLabel, getTrafficTypeOption } from './types';
+import { CHANNEL_COLORS } from './constants';
 
 export interface ChannelStatusTableProps {
   channelConfigs: ChannelConfig[];
@@ -11,6 +12,18 @@ export interface ChannelStatusTableProps {
 
 // Max channels to display (matches DiagramPanel)
 const MAX_CHANNELS = 4;
+
+// Parse bandwidth string to Mbps number (e.g., "25 Mbps" -> 25, "MAX" -> null)
+function parseBandwidthToMbps(bandwidth: string | undefined): number | null {
+  if (!bandwidth || bandwidth === 'MAX' || bandwidth === '-') return null;
+  const match = bandwidth.match(/^([\d.]+)\s*(Mbps|kbps|Gbps)?/i);
+  if (!match) return null;
+  const value = parseFloat(match[1]);
+  const unit = (match[2] || 'Mbps').toLowerCase();
+  if (unit === 'kbps') return value / 1000;
+  if (unit === 'gbps') return value * 1000;
+  return value;
+}
 
 export function ChannelStatusTable({ channelConfigs, channelMetrics, channelCount = MAX_CHANNELS }: ChannelStatusTableProps) {
   // Only show first 4 channels
@@ -26,12 +39,47 @@ export function ChannelStatusTable({ channelConfigs, channelMetrics, channelCoun
     return Math.min((throughput / 1000) * 100, 100);
   };
 
+  // Calculate aggregates for tally row
+  const aggregates = displayConfigs.reduce(
+    (acc, config, idx) => {
+      const isEnabled = idx < channelCount;
+      const isActive = isEnabled && config.trafficType !== 'off';
+      if (!isActive) return acc;
+
+      const option = getTrafficTypeOption(config.trafficType);
+      const targetMbps = parseBandwidthToMbps(option?.bandwidth);
+      const metrics = getMetrics(config.channel);
+      const actualMbps = metrics?.throughputMbps ?? 0;
+
+      return {
+        targetTotal: targetMbps !== null ? acc.targetTotal + targetMbps : acc.targetTotal,
+        hasMaxTarget: acc.hasMaxTarget || option?.bandwidth === 'MAX',
+        actualTotal: acc.actualTotal + actualMbps,
+        activeCount: acc.activeCount + 1,
+      };
+    },
+    { targetTotal: 0, hasMaxTarget: false, actualTotal: 0, activeCount: 0 }
+  );
+
+  // Format target display
+  const targetDisplay = aggregates.hasMaxTarget
+    ? aggregates.targetTotal > 0
+      ? `${aggregates.targetTotal.toFixed(0)} + MAX`
+      : 'MAX'
+    : aggregates.targetTotal > 0
+      ? `${aggregates.targetTotal.toFixed(0)} Mbps`
+      : '-';
+
+  // Format actual display
+  const actualDisplay = aggregates.actualTotal > 0
+    ? `${aggregates.actualTotal.toFixed(0)} Mbps`
+    : '-';
+
   return (
     <div
-      className="bg-card border border-card-border rounded-lg p-3 h-full overflow-auto"
+      className="bg-card border border-card-border rounded-lg p-2 h-full overflow-auto"
       data-testid="channel-status-table"
     >
-      <h3 className="font-bold mb-2 text-sm">CHANNEL STATUS</h3>
       <div className="overflow-hidden rounded-lg border border-gray-700 flex-1">
         <table className="w-full text-xs" role="table" aria-label="Channel throughput status">
           <thead className="bg-gray-800">
@@ -53,11 +101,14 @@ export function ChannelStatusTable({ channelConfigs, channelMetrics, channelCoun
               const protocol = option?.protocol || '-';
               const targetBw = option?.bandwidth || '-';
               const throughput = isEnabled ? (metrics?.throughputMbps ?? 0) : 0;
+              const isTesting = metrics?.status === 'testing';
               const statusColor = metrics?.status === 'error'
                 ? 'text-red-400'
                 : metrics?.status === 'active'
                   ? 'text-green-400'
-                  : 'text-gray-400';
+                  : metrics?.status === 'testing'
+                    ? 'text-blue-400'
+                    : 'text-gray-400';
 
               return (
                 <tr
@@ -67,12 +118,17 @@ export function ChannelStatusTable({ channelConfigs, channelMetrics, channelCoun
                       ? 'opacity-40 bg-gray-900/50'
                       : metrics?.status === 'active'
                         ? 'bg-blue-500/10'
-                        : ''
+                        : metrics?.status === 'testing'
+                          ? 'bg-yellow-500/10 animate-pulse'
+                          : ''
                   }`}
                   aria-label={`${config.channel}: ${isEnabled ? modeLabel : 'disabled'}`}
                   data-testid={`channel-status-row-${idx + 1}`}
                 >
-                  <td className={`px-2 py-1 font-medium whitespace-nowrap ${!isEnabled ? 'text-gray-600' : ''}`}>
+                  <td
+                    className="px-2 py-1 font-bold whitespace-nowrap"
+                    style={{ color: isEnabled ? CHANNEL_COLORS[config.channel] || '#888888' : '#4B5563' }}
+                  >
                     {config.channel}
                   </td>
                   <td className={`px-2 py-1 whitespace-nowrap ${!isEnabled ? 'text-gray-600' : isActive ? 'text-blue-400' : 'text-gray-500'}`}>
@@ -88,13 +144,27 @@ export function ChannelStatusTable({ channelConfigs, channelMetrics, channelCoun
                     {isEnabled && isActive ? (
                       <div className="flex items-center gap-2">
                         <span className={`font-mono ${statusColor}`}>
-                          {throughput > 0 ? `${throughput} Mbps` : '-'}
+                          {isTesting ? (
+                            <span className="animate-pulse">testing...</span>
+                          ) : throughput > 0 ? (
+                            `${throughput} Mbps`
+                          ) : (
+                            '-'
+                          )}
                         </span>
-                        {throughput > 0 && (
+                        {throughput > 0 && !isTesting && (
                           <div className="flex-1 h-2 bg-gray-700 rounded overflow-hidden min-w-[40px]">
                             <div
                               className="h-full bg-green-500 transition-all duration-300"
                               style={{ width: `${getProgressWidth(throughput)}%` }}
+                            />
+                          </div>
+                        )}
+                        {isTesting && (
+                          <div className="flex-1 h-2 bg-gray-700 rounded overflow-hidden min-w-[40px]">
+                            <div
+                              className="h-full bg-yellow-500/50 animate-pulse"
+                              style={{ width: '100%' }}
                             />
                           </div>
                         )}
@@ -107,6 +177,31 @@ export function ChannelStatusTable({ channelConfigs, channelMetrics, channelCoun
               );
             })}
           </tbody>
+          <tfoot className="bg-gray-800 border-t-2 border-gray-600">
+            <tr>
+              <td className="px-2 py-1.5 font-bold text-gray-300" colSpan={3}>
+                TOTAL
+              </td>
+              <td className="px-2 py-1.5 font-mono text-yellow-400 whitespace-nowrap">
+                {targetDisplay}
+              </td>
+              <td className="px-2 py-1.5">
+                <div className="flex items-center gap-2">
+                  <span className={`font-mono ${aggregates.actualTotal > 0 ? 'text-green-400' : 'text-gray-400'}`}>
+                    {actualDisplay}
+                  </span>
+                  {aggregates.actualTotal > 0 && (
+                    <div className="flex-1 h-2 bg-gray-700 rounded overflow-hidden min-w-[40px]">
+                      <div
+                        className="h-full bg-green-500 transition-all duration-300"
+                        style={{ width: `${getProgressWidth(aggregates.actualTotal)}%` }}
+                      />
+                    </div>
+                  )}
+                </div>
+              </td>
+            </tr>
+          </tfoot>
         </table>
       </div>
     </div>

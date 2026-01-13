@@ -3,6 +3,7 @@
 import asyncio
 import logging
 from datetime import datetime
+from enum import Enum
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
@@ -20,24 +21,249 @@ from ..services import (
     get_iperf3_runner,
     get_interface_manager,
     get_config_service,
+    get_video_stream_service,
+    get_rs485_command_service,
+    get_lidar_simulator_service,
+    TRAFFIC_PROFILES,
 )
 from ..services.results_storage import get_results_storage
 from ..services.session_manager import SessionExistsError
 from ..services.agent_client import AgentClientError
 from ..services.iperf3_runner import Iperf3RunnerError
+from ..services.video_stream import VideoStreamError
+from ..services.rs485_command import RS485CommandError
+from ..services.lidar_simulator import LidarSimulatorError, LIDAR_PROFILES
 from ..middleware import limiter
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
+# =============================================================================
+# SOW-038: Validation Constants
+# =============================================================================
+
+MAX_EVENTS = 20
+MIN_SEGMENT_DURATION = 2  # seconds
+MAX_TOTAL_DURATION = 3600  # 1 hour
+MIN_TOTAL_DURATION = 5  # seconds
+MAX_EVENT_NAME_LENGTH = 50
+
+VALID_TRAFFIC_TYPES = [
+    # Bulk traffic
+    "bulk-tcp", "bulk-udp",
+    "bulk-tcp-bidir", "bulk-udp-bidir",  # SOW-049: Added bidirectional
+    # Video profiles (SOW-049: Updated to match frontend profiles.ts)
+    "video-4k60", "video-4k30",
+    "video-1080p60", "video-1080p30",
+    "video-720p30",
+    # Legacy video (kept for backwards compatibility)
+    "video-hd", "video-4k",
+    # RS485 profiles
+    "rs485-slow", "rs485-standard", "rs485-fast",
+    # Lidar profiles
+    "lidar-vlp16", "lidar-vlp32", "lidar-os1-64", "lidar-os1", "lidar-mid360",
+    # Control
+    "off"
+]
+
+
+class ErrorCode(str, Enum):
+    """SOW-038: Standard error codes."""
+    VALIDATION_ERROR = "VALIDATION_ERROR"
+    CONCURRENT_TEST = "CONCURRENT_TEST"
+    RATE_LIMIT_EXCEEDED = "RATE_LIMIT_EXCEEDED"
+    AGENT_UNAVAILABLE = "AGENT_UNAVAILABLE"
+    AGENT_CONNECTION_LOST = "AGENT_CONNECTION_LOST"
+    SESSION_NOT_FOUND = "SESSION_NOT_FOUND"
+    INTERNAL_ERROR = "INTERNAL_ERROR"
+
+
+def create_validation_error(
+    message: str,
+    field: str = None,
+    constraint: str = None,
+    value: Any = None,
+    limit: Any = None,
+) -> dict:
+    """Create a standardized validation error response.
+
+    Args:
+        message: Human-readable error message
+        field: Field that failed validation
+        constraint: Constraint that was violated
+        value: Actual value provided
+        limit: Limit that was exceeded
+
+    Returns:
+        Error response dict
+    """
+    error = {
+        "code": ErrorCode.VALIDATION_ERROR.value,
+        "message": message,
+    }
+    if field or constraint:
+        error["details"] = {}
+        if field:
+            error["details"]["field"] = field
+        if constraint:
+            error["details"]["constraint"] = constraint
+        if value is not None:
+            error["details"]["value"] = value
+        if limit is not None:
+            error["details"]["limit"] = limit
+    return {"error": error}
+
+
+def validate_load_test_request(body: LoadTestStartRequest) -> tuple[bool, dict]:
+    """Validate load test request against SOW-038 limits.
+
+    Args:
+        body: The request body to validate
+
+    Returns:
+        Tuple of (is_valid, error_response or None)
+    """
+    # Duration validation
+    if body.duration_seconds < MIN_TOTAL_DURATION:
+        return False, create_validation_error(
+            f"Duration must be at least {MIN_TOTAL_DURATION} seconds",
+            field="duration_seconds",
+            constraint="min_duration",
+            value=body.duration_seconds,
+            limit=MIN_TOTAL_DURATION,
+        )
+
+    if body.duration_seconds > MAX_TOTAL_DURATION:
+        return False, create_validation_error(
+            f"Duration cannot exceed {MAX_TOTAL_DURATION} seconds (1 hour)",
+            field="duration_seconds",
+            constraint="max_duration",
+            value=body.duration_seconds,
+            limit=MAX_TOTAL_DURATION,
+        )
+
+    # Ports validation (already enforced by schema, but double-check)
+    if not body.ports or len(body.ports) == 0:
+        return False, create_validation_error(
+            "At least one port is required",
+            field="ports",
+            constraint="min_length",
+            value=0,
+            limit=1,
+        )
+
+    # Event-chunked specific validation
+    if body.test_method.value == "event-chunked" and body.events:
+        events = body.events
+
+        # Max events check
+        if len(events) > MAX_EVENTS:
+            return False, create_validation_error(
+                f"Cannot have more than {MAX_EVENTS} events",
+                field="events",
+                constraint="max_events",
+                value=len(events),
+                limit=MAX_EVENTS,
+            )
+
+        # Validate each event
+        for i, event in enumerate(events):
+            event_time = event.get("time", 0)
+            event_name = event.get("name", "")
+
+            # Negative time check
+            if event_time < 0:
+                return False, create_validation_error(
+                    f"Event time cannot be negative (event {i}: {event_time}s)",
+                    field=f"events[{i}].time",
+                    constraint="min_time",
+                    value=event_time,
+                    limit=0,
+                )
+
+            # Time beyond duration check
+            if event_time > body.duration_seconds:
+                return False, create_validation_error(
+                    f"Event time cannot exceed test duration (event {i}: {event_time}s > {body.duration_seconds}s)",
+                    field=f"events[{i}].time",
+                    constraint="max_time",
+                    value=event_time,
+                    limit=body.duration_seconds,
+                )
+
+            # Event name length check
+            if len(event_name) > MAX_EVENT_NAME_LENGTH:
+                return False, create_validation_error(
+                    f"Event name cannot exceed {MAX_EVENT_NAME_LENGTH} characters",
+                    field=f"events[{i}].name",
+                    constraint="max_length",
+                    value=len(event_name),
+                    limit=MAX_EVENT_NAME_LENGTH,
+                )
+
+            # Validate channel configs for this event
+            channel_configs = event.get("channelConfigs", [])
+            if channel_configs:
+                for j, cc in enumerate(channel_configs):
+                    traffic_type = cc.get("trafficType", "")
+                    if traffic_type and traffic_type not in VALID_TRAFFIC_TYPES:
+                        return False, create_validation_error(
+                            f"Invalid traffic type: '{traffic_type}'. Valid types: {', '.join(VALID_TRAFFIC_TYPES)}",
+                            field=f"events[{i}].channelConfigs[{j}].trafficType",
+                            constraint="valid_traffic_type",
+                            value=traffic_type,
+                            limit=VALID_TRAFFIC_TYPES,
+                        )
+
+        # SOW-038 F004: Check for duplicate event times
+        sorted_events = sorted(events, key=lambda e: e.get("time", 0))
+        seen_times = set()
+        for event in sorted_events:
+            event_time = event.get("time", 0)
+            if event_time in seen_times:
+                return False, create_validation_error(
+                    f"Duplicate event time: {event_time}s (events must have unique times)",
+                    field="events",
+                    constraint="unique_times",
+                    value=event_time,
+                    limit="unique",
+                )
+            seen_times.add(event_time)
+
+        # Check minimum segment duration
+        for i, event in enumerate(sorted_events):
+            start_time = event.get("time", 0)
+            if i + 1 < len(sorted_events):
+                end_time = sorted_events[i + 1].get("time", body.duration_seconds)
+            else:
+                end_time = body.duration_seconds
+
+            segment_duration = end_time - start_time
+            if segment_duration < MIN_SEGMENT_DURATION:
+                return False, create_validation_error(
+                    f"Segment duration cannot be less than {MIN_SEGMENT_DURATION} seconds "
+                    f"(segment '{event.get('name', i)}': {segment_duration}s)",
+                    field=f"events",
+                    constraint="min_segment_duration",
+                    value=segment_duration,
+                    limit=MIN_SEGMENT_DURATION,
+                )
+
+    return True, None
+
+
 def port_to_channel(port: str) -> str:
     """Convert backend port name to frontend channel format.
 
     Examples:
-        eth1 -> ch1
-        eth2 -> ch2
+        port1 -> ch1
+        port2 -> ch2
+        eth1 -> ch1 (legacy support)
     """
+    if port.startswith("port"):
+        num = port[4:]
+        return f"ch{num}"
     if port.startswith("eth"):
         num = port[3:]
         return f"ch{num}"
@@ -250,6 +476,935 @@ async def run_load_test(session_id: str) -> None:
         session_manager.fail_session(str(e))
 
 
+def channel_to_port(channel: str) -> str:
+    """Convert frontend channel name to backend port name.
+
+    Args:
+        channel: Frontend channel (e.g., "CH 1", "ch1")
+
+    Returns:
+        Backend port name (e.g., "port1")
+    """
+    # Handle various formats: "CH 1", "ch1", "CH1"
+    channel_lower = channel.lower().replace(" ", "")
+    if channel_lower.startswith("ch"):
+        num = channel_lower[2:]
+        return f"port{num}"
+    return channel
+
+
+def build_segments(events: list, total_duration: int, default_configs: list) -> list:
+    """Build test segments from timeline events.
+
+    Args:
+        events: Timeline events with time, name, channelConfigs
+        total_duration: Total test duration in seconds
+        default_configs: Default channel configurations
+
+    Returns:
+        List of segment definitions
+    """
+    if not events:
+        # No events = single segment for entire duration
+        return [{
+            "event_name": "Full Test",
+            "start_time": 0,
+            "end_time": total_duration,
+            "channel_configs": default_configs,
+        }]
+
+    # Sort events by time
+    sorted_events = sorted(events, key=lambda e: e.get("time", 0))
+
+    segments = []
+    for i, event in enumerate(sorted_events):
+        start_time = event.get("time", 0)
+
+        # End time is next event's start or total duration
+        if i + 1 < len(sorted_events):
+            end_time = sorted_events[i + 1].get("time", total_duration)
+        else:
+            end_time = total_duration
+
+        segments.append({
+            "event_name": event.get("name", f"Event {i}"),
+            "start_time": start_time,
+            "end_time": end_time,
+            "channel_configs": event.get("channelConfigs", default_configs),
+        })
+
+    return segments
+
+
+# SOW-040: Video profiles that use true video validation
+# SOW-049: Updated to match frontend profiles.ts
+VIDEO_PROFILES = {
+    "video-4k60", "video-4k30",
+    "video-1080p60", "video-1080p30",
+    "video-720p30",
+    # Legacy (kept for backwards compatibility)
+    "video-hd", "video-4k",
+}
+
+# Video port offset (video uses 5210+, iperf3 uses 5201+)
+VIDEO_PORT_OFFSET = 5210
+
+# SOW-044: RS485 profiles that use true RS485 validation
+RS485_PROFILES = {"rs485-slow", "rs485-standard", "rs485-fast"}
+
+# RS485 port offset (RS485 uses 5220+)
+RS485_PORT_OFFSET = 5220
+
+# SOW-045: Lidar profiles that use true Lidar validation
+LIDAR_PROFILES_SET = {"lidar-vlp16", "lidar-vlp32", "lidar-os1-64", "lidar-os1", "lidar-mid360"}
+
+# Lidar port offset (Lidar uses 5230+)
+LIDAR_PORT_OFFSET = 5230
+
+
+async def run_video_test(
+    port_info: dict,
+    duration: int,
+    agent_ip: str,
+    agent_client,
+    video_stream_service,
+) -> dict:
+    """Run true video validation test for a single port.
+
+    SOW-040: Uses FFmpeg streaming and frame-level validation.
+
+    Args:
+        port_info: Port configuration with traffic type
+        duration: Test duration in seconds
+        agent_ip: Agent IP address
+        agent_client: Agent API client
+        video_stream_service: Video streaming service
+
+    Returns:
+        dict: Port result with video metrics
+    """
+    port = port_info["port"]
+    port_index = port_info.get("port_index", 0)
+    traffic_type = port_info["traffic_type"]
+    port_config = port_info["port_config"]
+
+    # Use video port range (5210-5219)
+    video_port = VIDEO_PORT_OFFSET + port_index
+
+    try:
+        # Step 1: Start receiver on Agent (must be ready before sender)
+        logger.info(f"Starting video receiver on Agent port {video_port} for {traffic_type}")
+        receiver_response = await agent_client.start_video_receiver(
+            port=video_port,
+            duration=duration,
+            profile=traffic_type,
+        )
+        receiver_id = receiver_response.get("receiver_id")
+
+        if not receiver_id:
+            raise VideoStreamError("No receiver_id returned from Agent")
+
+        # Step 2: Wait for receiver to be ready (500ms buffer per SOW-040)
+        await asyncio.sleep(0.5)
+
+        # Step 3: Stream video from Kiosk to Agent
+        logger.info(f"Starting video stream to {agent_ip}:{video_port}")
+        stream_result = await video_stream_service.start_stream(
+            target_ip=agent_ip,
+            port=video_port,
+            profile=traffic_type,
+            duration=duration,
+            namespace=port_config.get("namespace"),
+        )
+
+        frames_sent = stream_result.get("frames_sent", 0)
+        logger.info(f"Video stream completed: {frames_sent} frames sent")
+
+        # Step 4: Wait for receiver to process buffered frames
+        # The sender runs faster than realtime, so give receiver time to catch up
+        await asyncio.sleep(2.0)
+
+        # Step 5: Get validation results from Agent
+        video_results = await agent_client.get_video_results(
+            receiver_id=receiver_id,
+            frames_sent=frames_sent,
+        )
+
+        # Step 5: Calculate metrics
+        frames_received = video_results.get("frames_received", 0)
+        decode_errors = video_results.get("decode_errors", 0)
+        frame_loss_percent = video_results.get("frame_loss_percent", 0)
+
+        # Calculate throughput from bytes sent and duration
+        bytes_sent = stream_result.get("bytes_sent", 0)
+        duration_actual = stream_result.get("duration_actual", duration)
+        throughput_mbps = (bytes_sent * 8 / 1_000_000) / duration_actual if duration_actual > 0 else 0
+
+        # Determine status based on SOW-040 thresholds
+        if frame_loss_percent > 5 or decode_errors > 3:
+            status = "failed"
+        elif frame_loss_percent > 1 or decode_errors > 0:
+            status = "degraded"
+        else:
+            status = "healthy"
+
+        return {
+            "port": port,
+            "trafficType": traffic_type,
+            "throughputMbps": round(throughput_mbps, 2),
+            "status": status,
+            # Legacy fields (set to None for video - use videoMetrics instead)
+            "jitterMs": None,
+            "lossPercent": None,
+            "lostPackets": None,
+            "totalPackets": None,
+            # SOW-040: Video-specific metrics
+            "videoMetrics": {
+                "framesSent": frames_sent,
+                "framesReceived": frames_received,
+                "framesDecoded": frames_received,
+                "decodeErrors": decode_errors,
+                "frameLossPercent": round(frame_loss_percent, 2),
+                "ptsGaps": video_results.get("pts_gaps", []),
+                "gopSize": video_results.get("gop_size", 30),
+                "avgBitrateKbps": int(throughput_mbps * 1000),
+                "profile": traffic_type,
+            },
+        }
+
+    except Exception as e:
+        logger.error(f"Video test failed for {port}: {e}")
+        return {
+            "port": port,
+            "trafficType": traffic_type,
+            "throughputMbps": 0,
+            "status": "failed",
+            "error": str(e),
+        }
+
+
+async def run_rs485_test(
+    port_info: dict,
+    duration: int,
+    agent_ip: str,
+    agent_client,
+    rs485_command_service,
+) -> dict:
+    """Run true RS485 validation test for a single port.
+
+    SOW-044: Uses TCP command/response pattern and RTT measurement.
+
+    Args:
+        port_info: Port configuration with traffic type
+        duration: Test duration in seconds
+        agent_ip: Agent IP address
+        agent_client: Agent API client
+        rs485_command_service: RS485 command service
+
+    Returns:
+        dict: Port result with RS485 metrics
+    """
+    port = port_info["port"]
+    port_index = port_info.get("port_index", 0)
+    traffic_type = port_info["traffic_type"]
+    port_config = port_info["port_config"]
+
+    # Use RS485 port range (5220-5229)
+    rs485_port = RS485_PORT_OFFSET + port_index
+    responder_id = None  # Track for cleanup
+
+    try:
+        # SOW-046: Pre-cleanup - stop any existing responder on this port
+        try:
+            await agent_client.stop_rs485_responder_by_port(rs485_port)
+            logger.info(f"Pre-cleanup: Stopped existing RS485 responder on port {rs485_port}")
+        except Exception:
+            pass  # No responder to stop, continue
+
+        # Step 1: Start responder on Agent (must be ready before sender)
+        logger.info(f"Starting RS485 responder on Agent port {rs485_port} for {traffic_type}")
+        responder_response = await agent_client.start_rs485_responder(
+            port=rs485_port,
+            duration=duration,
+            profile=traffic_type,
+        )
+        responder_id = responder_response.get("responder_id")
+
+        if not responder_id:
+            raise RS485CommandError("No responder_id returned from Agent")
+
+        # Step 2: Wait for responder to be ready (500ms buffer)
+        await asyncio.sleep(0.5)
+
+        # Step 3: Start command session from Kiosk to Agent
+        logger.info(f"Starting RS485 commands to {agent_ip}:{rs485_port}")
+        session_id = await rs485_command_service.start_session(
+            target_ip=agent_ip,
+            port=rs485_port,
+            profile=traffic_type,
+            duration=duration,
+            namespace=port_config.get("namespace"),
+        )
+
+        # Step 4: Wait for completion
+        await rs485_command_service.wait_for_completion(session_id, timeout=duration + 10)
+
+        # Step 5: Get results from sender
+        sender_results = rs485_command_service.get_results(session_id)
+        commands_sent = sender_results.get("commands_sent", 0)
+
+        logger.info(f"RS485 session completed: {commands_sent} commands sent")
+
+        # Step 6: Get validation results from Agent
+        agent_results = await agent_client.get_rs485_results(
+            responder_id=responder_id,
+            commands_sent=commands_sent,
+        )
+
+        # Step 7: Calculate metrics (sender-side RTT is authoritative)
+        rtt_stats = sender_results.get("rtt_stats", {})
+        success_rate = sender_results.get("success_rate_percent", 0)
+        throughput_mbps = sender_results.get("throughput_mbps", 0)
+
+        # Get profile info for thresholds
+        profile_info = TRAFFIC_PROFILES.get(traffic_type, {})
+        target_rtt_ms = profile_info.get("target_rtt_ms", 25)
+        target_jitter_percent = profile_info.get("max_jitter_percent", 20)
+        baud_rate = profile_info.get("baud_rate", 115200)
+
+        # Calculate jitter percentage (relative to target RTT for meaningful thresholds)
+        rtt_avg_ms = rtt_stats.get("avg_ms", 0)
+        jitter_ms = rtt_stats.get("jitter_ms", 0)
+        # Use target_rtt_ms as denominator - when RTT is much faster than target,
+        # jitter relative to actual RTT becomes meaninglessly large
+        jitter_percent = (jitter_ms / target_rtt_ms * 100) if target_rtt_ms > 0 else 0
+
+        # SOW-044 § 6.2: Determine status based on thresholds
+        rtt_p95_ms = rtt_stats.get("p95_ms", 999)
+
+        # Fail conditions (threshold × 1.5)
+        if success_rate < 99 or rtt_p95_ms > target_rtt_ms * 1.5 or jitter_percent > target_jitter_percent * 1.5:
+            status = "failed"
+        # Degraded conditions (at or slightly above threshold)
+        elif success_rate < 100 or rtt_p95_ms > target_rtt_ms or jitter_percent > target_jitter_percent:
+            status = "degraded"
+        else:
+            status = "healthy"
+
+        # Get agent processing stats
+        agent_processing = agent_results.get("processing_stats", {})
+
+        # Calculate error totals
+        crc_errors = sender_results.get("crc_errors", 0)
+        timeout_errors = sender_results.get("timeout_errors", 0)
+        sequence_errors = sender_results.get("sequence_errors", 0)
+        total_errors = crc_errors + timeout_errors + sequence_errors
+
+        return {
+            "port": port,
+            "trafficType": traffic_type,
+            "throughputMbps": round(throughput_mbps, 4),
+            "status": status,
+            # Legacy fields (set to None for RS485 - use rs485Metrics instead)
+            "jitterMs": jitter_ms,
+            "lossPercent": round(100 - success_rate, 2),
+            "lostPackets": commands_sent - sender_results.get("responses_received", 0),
+            "totalPackets": commands_sent,
+            # SOW-044: RS485-specific metrics
+            "rs485Metrics": {
+                "profile": traffic_type,
+                "baudRate": baud_rate,
+                "commandsSent": commands_sent,
+                "commandsReceived": sender_results.get("responses_received", 0),
+                "successRatePercent": round(success_rate, 2),
+                "errors": total_errors,
+                "rttMinMs": rtt_stats.get("min_ms", 0),
+                "rttMaxMs": rtt_stats.get("max_ms", 0),
+                "rttAvgMs": rtt_avg_ms,
+                "rttP50Ms": rtt_stats.get("p50_ms", 0),
+                "rttP95Ms": rtt_stats.get("p95_ms", 0),
+                "rttP99Ms": rtt_stats.get("p99_ms", 0),
+                "jitterMs": jitter_ms,
+                "jitterPercent": round(jitter_percent, 2),
+                "commandsPerSec": sender_results.get("actual_command_rate_hz", 0),
+                "targetRttMs": target_rtt_ms,
+                "targetJitterPercent": target_jitter_percent,
+                "agentProcessingAvgUs": agent_processing.get("avg_us", 0),
+                "agentProcessingMaxUs": agent_processing.get("max_us", 0),
+                "crcErrors": crc_errors,
+                "timeoutErrors": timeout_errors,
+                "sequenceErrors": sequence_errors,
+            },
+        }
+
+    except Exception as e:
+        logger.error(f"RS485 test failed for {port}: {e}")
+        return {
+            "port": port,
+            "trafficType": traffic_type,
+            "throughputMbps": 0,
+            "status": "failed",
+            "error": str(e),
+        }
+    finally:
+        # Always stop the responder to free the port for next test
+        if responder_id:
+            try:
+                await agent_client.stop_rs485_responder(responder_id)
+                logger.info(f"Stopped RS485 responder {responder_id}")
+            except Exception as e:
+                logger.warning(f"Failed to stop RS485 responder {responder_id}: {e}")
+
+
+async def run_lidar_test(
+    port_info: dict,
+    duration: int,
+    agent_ip: str,
+    agent_client,
+    lidar_simulator_service,
+) -> dict:
+    """Run true Lidar validation test for a single port.
+
+    SOW-045: Uses UDP burst-rotation pattern and packet validation.
+
+    Args:
+        port_info: Port configuration with traffic type
+        duration: Test duration in seconds
+        agent_ip: Agent IP address
+        agent_client: Agent API client
+        lidar_simulator_service: Lidar simulator service
+
+    Returns:
+        dict: Port result with Lidar metrics
+    """
+    port = port_info["port"]
+    port_index = port_info.get("port_index", 0)
+    traffic_type = port_info["traffic_type"]
+    port_config = port_info["port_config"]
+
+    # Use Lidar port range (5230-5239)
+    lidar_port = LIDAR_PORT_OFFSET + port_index
+    validator_id = None  # Track for cleanup
+
+    try:
+        # SOW-046: Pre-cleanup - stop any existing validator on this port
+        try:
+            await agent_client.stop_lidar_validator_by_port(lidar_port)
+            logger.info(f"Pre-cleanup: Stopped existing Lidar validator on port {lidar_port}")
+        except Exception:
+            pass  # No validator to stop, continue
+
+        # Step 1: Start validator on Agent (must be ready before sender)
+        logger.info(f"Starting Lidar validator on Agent port {lidar_port} for {traffic_type}")
+        validator_response = await agent_client.start_lidar_validator(
+            port=lidar_port,
+            duration=duration,
+            profile=traffic_type,
+        )
+        validator_id = validator_response.get("validator_id")
+
+        if not validator_id:
+            raise LidarSimulatorError("No validator_id returned from Agent")
+
+        # Step 2: Wait for validator to be ready (500ms buffer)
+        await asyncio.sleep(0.5)
+
+        # Step 3: Start Lidar simulation from Kiosk to Agent
+        logger.info(f"Starting Lidar simulation to {agent_ip}:{lidar_port}")
+        session_id = await lidar_simulator_service.start_session(
+            target_ip=agent_ip,
+            port=lidar_port,
+            profile=traffic_type,
+            duration=duration,
+            namespace=port_config.get("namespace"),
+        )
+
+        # Step 4: Wait for completion
+        await lidar_simulator_service.wait_for_completion(session_id, timeout=duration + 10)
+
+        # Step 5: Get results from sender
+        sender_results = lidar_simulator_service.get_results(session_id)
+        packets_sent = sender_results.get("packets_sent", 0)
+
+        logger.info(f"Lidar simulation completed: {packets_sent} packets sent")
+
+        # Step 6: Small delay for Agent to process final packets
+        await asyncio.sleep(1.0)
+
+        # Step 7: Get validation results from Agent
+        agent_results = await agent_client.get_lidar_results(
+            validator_id=validator_id,
+            packets_sent=packets_sent,
+        )
+
+        # Step 8: Calculate metrics
+        loss_percent = agent_results.get("loss_percent", 100)
+        ooo_percent = agent_results.get("out_of_order_percent", 100)
+        scan_loss_percent = agent_results.get("scan_loss_percent", 100)
+        throughput_mbps = sender_results.get("throughput_mbps", 0)
+
+        # Get profile info for thresholds (SOW-045 § 2.2)
+        profile_info = LIDAR_PROFILES.get(traffic_type, {})
+        target_data_rate = profile_info.get("data_rate_mbps", 10)
+        max_loss_percent = profile_info.get("max_loss_percent", 0.5)
+        max_ooo_percent = profile_info.get("max_ooo_percent", 0.1)
+
+        # SOW-045 § 6.2: Determine status based on thresholds
+        # Fail: Packet Loss >max_loss_percent*1.5, OoO >0.5%, Scan Loss >5%
+        # Degraded: Loss >max_loss_percent, OoO >max_ooo_percent (0.1%), Scan Loss >1%
+        # Healthy: All within thresholds
+        # Note: Fail threshold uses profile's max_loss_percent * 1.5 to account for
+        # variance in high-throughput profiles like OS1-64
+        fail_loss_threshold = max(2.0, max_loss_percent * 1.5)  # At least 2%, or 1.5x profile max
+        if loss_percent > fail_loss_threshold or ooo_percent > 0.5 or scan_loss_percent > 5:
+            status = "failed"
+        elif loss_percent > max_loss_percent or ooo_percent > max_ooo_percent or scan_loss_percent > 1:
+            status = "degraded"
+        else:
+            status = "healthy"
+
+        return {
+            "port": port,
+            "trafficType": traffic_type,
+            "throughputMbps": round(throughput_mbps, 2),
+            "status": status,
+            # Legacy fields
+            "jitterMs": None,
+            "lossPercent": round(loss_percent, 3),
+            "lostPackets": agent_results.get("packets_lost", 0),
+            "totalPackets": packets_sent,
+            # SOW-045 § 6.1: Lidar-specific metrics
+            "lidarMetrics": {
+                "profile": traffic_type,
+                "sensorName": profile_info.get("name", traffic_type),
+                "packetsSent": packets_sent,
+                "packetsReceived": agent_results.get("packets_received", 0),
+                "packetsLost": agent_results.get("packets_lost", 0),
+                "lossPercent": round(loss_percent, 3),
+                "outOfOrderCount": agent_results.get("packets_out_of_order", 0),
+                "outOfOrderPercent": round(ooo_percent, 3),
+                "duplicateCount": agent_results.get("duplicate_count", 0),
+                "rotationsSent": sender_results.get("rotations_sent", 0),
+                "rotationsComplete": agent_results.get("rotations_complete", 0),
+                "rotationsPartial": agent_results.get("rotations_partial", 0),
+                "scanLossPercent": round(scan_loss_percent, 2),
+                "gapEvents": agent_results.get("gap_events", 0),
+                "largestGap": agent_results.get("largest_gap", 0),
+                "actualRotationHz": round(sender_results.get("actual_rotation_hz", 0), 2),
+                "targetRotationHz": profile_info.get("rotation_hz", 20),
+                "targetLossPercent": max_loss_percent,
+                "targetOooPercent": max_ooo_percent,
+            },
+        }
+
+    except Exception as e:
+        logger.error(f"Lidar test failed for {port}: {e}")
+        return {
+            "port": port,
+            "trafficType": traffic_type,
+            "throughputMbps": 0,
+            "status": "failed",
+            "error": str(e),
+        }
+    finally:
+        # Always stop the validator to free the port for next test
+        if validator_id:
+            try:
+                await agent_client.stop_lidar_validator(validator_id)
+                logger.info(f"Stopped Lidar validator {validator_id}")
+            except Exception as e:
+                logger.warning(f"Failed to stop Lidar validator {validator_id}: {e}")
+
+
+async def run_segment_tests(
+    active_ports: list,
+    duration: int,
+    agent_ip: str,
+    iperf3_runner,
+    agent_client=None,
+    video_stream_service=None,
+    rs485_command_service=None,
+    lidar_simulator_service=None,
+) -> list:
+    """Run tests for all ports in a segment.
+
+    SOW-040: Routes video profiles to true video validation when available.
+    SOW-044: Routes RS485 profiles to true RS485 validation.
+    SOW-045: Routes Lidar profiles to true Lidar validation.
+
+    Args:
+        active_ports: List of port configs with traffic types
+        duration: Test duration in seconds
+        agent_ip: Agent IP address
+        iperf3_runner: iperf3 runner service
+        agent_client: Agent API client (for video/RS485/Lidar tests)
+        video_stream_service: Video streaming service (for video tests)
+        rs485_command_service: RS485 command service (for RS485 tests)
+        lidar_simulator_service: Lidar simulator service (for Lidar tests)
+
+    Returns:
+        List of port results
+    """
+    # Check if video streaming is available
+    video_available = (
+        video_stream_service is not None
+        and video_stream_service.is_ffmpeg_installed()
+    )
+
+    # RS485 is always available (pure Python, no dependencies)
+    rs485_available = rs485_command_service is not None
+
+    # Lidar is always available (pure Python, no dependencies)
+    lidar_available = lidar_simulator_service is not None
+
+    async def run_port_test(port_info: dict) -> dict:
+        port = port_info["port"]
+        iperf3_port = port_info["iperf3_port"]
+        traffic_type = port_info["traffic_type"]
+        port_config = port_info["port_config"]
+
+        # SOW-040: Route video profiles to true video validation
+        if traffic_type in VIDEO_PROFILES and video_available and agent_client:
+            return await run_video_test(
+                port_info=port_info,
+                duration=duration,
+                agent_ip=agent_ip,
+                agent_client=agent_client,
+                video_stream_service=video_stream_service,
+            )
+
+        # SOW-044: Route RS485 profiles to true RS485 validation
+        if traffic_type in RS485_PROFILES and rs485_available and agent_client:
+            return await run_rs485_test(
+                port_info=port_info,
+                duration=duration,
+                agent_ip=agent_ip,
+                agent_client=agent_client,
+                rs485_command_service=rs485_command_service,
+            )
+
+        # SOW-045: Route Lidar profiles to true Lidar validation
+        if traffic_type in LIDAR_PROFILES_SET and lidar_available and agent_client:
+            return await run_lidar_test(
+                port_info=port_info,
+                duration=duration,
+                agent_ip=agent_ip,
+                agent_client=agent_client,
+                lidar_simulator_service=lidar_simulator_service,
+            )
+
+        # Fallback to iperf3 for non-video profiles or when FFmpeg unavailable
+        if traffic_type in VIDEO_PROFILES and not video_available:
+            logger.warning(
+                f"FFmpeg not available, falling back to bandwidth simulation for {traffic_type}"
+            )
+
+        profile = TRAFFIC_PROFILES.get(traffic_type, TRAFFIC_PROFILES["bulk-tcp"])
+
+        try:
+            if profile["protocol"] == "udp":
+                result = await iperf3_runner.run_udp_test(
+                    server_ip=agent_ip,
+                    port=iperf3_port,
+                    duration=duration,
+                    bandwidth=profile.get("bandwidth", "1G"),
+                    namespace=port_config.get("namespace"),
+                    bind_ip=port_config.get("ip"),
+                )
+            else:
+                result = await iperf3_runner.run_tcp_test(
+                    server_ip=agent_ip,
+                    port=iperf3_port,
+                    duration=duration,
+                    parallel=profile.get("streams", 4),
+                    namespace=port_config.get("namespace"),
+                    bind_ip=port_config.get("ip"),
+                )
+
+            throughput = result.get("throughput_mbps", 0)
+            status = "healthy" if throughput > 800 else "degraded" if throughput > 400 else "failed"
+
+            # SOW-039: Include jitter and packet loss metrics for video testing validation
+            return {
+                "port": port,
+                "trafficType": traffic_type,
+                "throughputMbps": round(throughput, 2),
+                "status": status,
+                # UDP-specific metrics (available for video profiles)
+                "jitterMs": result.get("jitter_ms"),
+                "lossPercent": result.get("loss_percent"),
+                "lostPackets": result.get("lost_packets"),
+                "totalPackets": result.get("total_packets"),
+            }
+
+        except Exception as e:
+            logger.error(f"Segment test failed for {port}: {e}")
+            return {
+                "port": port,
+                "trafficType": traffic_type,
+                "throughputMbps": 0,
+                "status": "failed",
+            }
+
+    tasks = [run_port_test(p) for p in active_ports]
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+
+    return [r for r in results if isinstance(r, dict)]
+
+
+def calculate_final_results(segments: list) -> dict:
+    """Calculate final aggregate results from all segments.
+
+    Args:
+        segments: List of completed segment results
+
+    Returns:
+        Final results dict
+    """
+    populated = [s for s in segments if s.get("state") == "populated"]
+
+    if not populated:
+        return {"segments": segments, "aggregate": {}}
+
+    total_throughput = sum(
+        s.get("aggregate", {}).get("throughput_mbps", 0)
+        for s in populated
+    )
+    avg_throughput = total_throughput / len(populated)
+
+    return {
+        "segments": segments,
+        "aggregate": {
+            "avg_throughput_mbps": round(avg_throughput, 2),
+            "segments_completed": len(populated),
+            "segments_total": len(segments),
+        },
+    }
+
+
+async def run_event_chunked_test(session_id: str) -> None:
+    """Run event-chunked test with segment-based execution.
+
+    SOW-038: Implements failure handling with consecutive failure tracking.
+
+    Args:
+        session_id: Test session ID
+    """
+    session_manager = get_session_manager()
+    agent_client = get_agent_client()
+    iperf3_runner = get_iperf3_runner()
+    interface_manager = get_interface_manager()
+    config_service = get_config_service()
+
+    session = session_manager.get_session(session_id)
+    if not session:
+        return
+
+    config = session.config
+    total_duration = config.get("duration_seconds", 120)
+    events = config.get("events", [])
+    channel_configs = config.get("channel_configs", [])
+    ports = config.get("ports", [])
+
+    # Build segments from events
+    segments = build_segments(events, total_duration, channel_configs)
+
+    # SOW-038: Consecutive failure tracking
+    MAX_CONSECUTIVE_FAILURES = 3
+    consecutive_failures = 0
+    failed_segments = []
+
+    # Initialize results structure
+    session.results = {
+        "segments": [
+            {
+                "index": i,
+                "event_name": seg["event_name"],
+                "start_time": seg["start_time"],
+                "end_time": seg["end_time"],
+                "state": "pending",
+                "channels": None,
+                "aggregate": None,
+                # Include channel_configs so frontend can show expected traffic during testing
+                "channel_configs": seg.get("channel_configs", []),
+            }
+            for i, seg in enumerate(segments)
+        ],
+        "current_segment": None,
+    }
+
+    try:
+        for i, segment in enumerate(segments):
+            # SOW-038: Check consecutive failure limit
+            if consecutive_failures >= MAX_CONSECUTIVE_FAILURES:
+                logger.error(f"Stopping test: {MAX_CONSECUTIVE_FAILURES} consecutive segment failures")
+                # Mark remaining segments as skipped
+                for j in range(i, len(segments)):
+                    session.results["segments"][j]["state"] = "skipped"
+                # Add error info to results
+                session.results["error"] = {
+                    "code": ErrorCode.AGENT_CONNECTION_LOST.value,
+                    "message": f"Test stopped after {MAX_CONSECUTIVE_FAILURES} consecutive segment failures",
+                    "last_successful_segment": i - MAX_CONSECUTIVE_FAILURES - 1 if i > MAX_CONSECUTIVE_FAILURES else None,
+                    "failed_segments": failed_segments,
+                }
+                break
+            # Check if stopped
+            current = session_manager.get_session(session_id)
+            if not current or current.status != "running":
+                # Mark remaining as skipped
+                for j in range(i, len(segments)):
+                    session.results["segments"][j]["state"] = "skipped"
+                break
+
+            segment_duration = segment["end_time"] - segment["start_time"]
+            if segment_duration <= 0:
+                continue
+
+            # Update current segment
+            session.results["current_segment"] = {
+                "index": i,
+                "event_name": segment["event_name"],
+                "start_time": segment["start_time"],
+                "end_time": segment["end_time"],
+                "state": "testing",
+                "progress_percent": 0,
+            }
+            session.results["segments"][i]["state"] = "testing"
+
+            # Get channel configs for this segment
+            seg_channels = segment.get("channel_configs", channel_configs)
+
+            # Fallback: if no channel configs, default each port to bulk-tcp
+            if not seg_channels:
+                logger.warning(
+                    f"No channel_configs for segment {i}, defaulting all ports to bulk-tcp"
+                )
+                seg_channels = [
+                    {"channel": f"CH {j+1}", "trafficType": "bulk-tcp"}
+                    for j in range(len(ports))
+                ]
+
+            # Start iperf3 servers on Agent
+            active_ports = []
+            skipped_ports = []
+            for j, port in enumerate(ports):
+                port_config = interface_manager.get_port_config(port)
+                if not port_config:
+                    continue
+
+                # Check if port's interface is actually up before trying to use it
+                if not interface_manager.is_port_up(port):
+                    logger.warning(f"Skipping {port}: interface {port_config.get('interface')} is DOWN")
+                    skipped_ports.append({
+                        "port": port,
+                        "reason": f"Interface {port_config.get('interface')} is DOWN",
+                    })
+                    continue
+
+                # Find traffic type for this channel
+                traffic_type = "bulk-tcp"  # default
+                for cc in seg_channels:
+                    if channel_to_port(cc.get("channel", "")) == port:
+                        traffic_type = cc.get("trafficType", "bulk-tcp")
+                        break
+
+                if traffic_type == "off":
+                    continue
+
+                iperf3_port = 5201 + j
+                try:
+                    await agent_client.start_iperf3_server(iperf3_port)
+                    active_ports.append({
+                        "port": port,
+                        "port_index": j,  # SOW-040: For video port allocation
+                        "iperf3_port": iperf3_port,
+                        "traffic_type": traffic_type,
+                        "port_config": port_config,
+                    })
+                except AgentClientError as e:
+                    logger.error(f"Failed to start server for {port}: {e}")
+
+            # Log skipped ports for visibility
+            if skipped_ports:
+                logger.info(f"Skipped {len(skipped_ports)} ports due to interface status: {skipped_ports}")
+
+            await asyncio.sleep(0.3)  # Server startup delay
+
+            # SOW-040: Get video stream service for video profiles
+            video_stream_service = get_video_stream_service()
+
+            # SOW-044: Get RS485 command service for RS485 profiles
+            rs485_command_service = get_rs485_command_service()
+
+            # SOW-045: Get Lidar simulator service for Lidar profiles
+            lidar_simulator_service = get_lidar_simulator_service()
+
+            # Run tests for all active ports
+            port_results = await run_segment_tests(
+                active_ports,
+                segment_duration,
+                config_service.get_agent_ip(),
+                iperf3_runner,
+                agent_client=agent_client,
+                video_stream_service=video_stream_service,
+                rs485_command_service=rs485_command_service,
+                lidar_simulator_service=lidar_simulator_service,
+            )
+
+            # Stop servers
+            await agent_client.stop_all_iperf3_servers()
+
+            # Calculate aggregate
+            total_throughput = sum(r.get("throughputMbps", 0) for r in port_results)
+            theoretical_max = len(active_ports) * 1000
+            efficiency = (total_throughput / theoretical_max * 100) if theoretical_max > 0 else 0
+
+            # SOW-038: Check if segment had failures
+            all_failed = all(r.get("status") == "failed" for r in port_results) if port_results else True
+            any_failed = any(r.get("status") == "failed" for r in port_results) if port_results else False
+
+            if all_failed and active_ports:
+                # All ports failed - increment consecutive failure counter
+                consecutive_failures += 1
+                failed_segments.append(i)
+                segment_state = "failed"
+                logger.warning(f"Segment {i} failed ({consecutive_failures} consecutive failures)")
+            else:
+                # At least one port succeeded - reset counter
+                consecutive_failures = 0
+                segment_state = "populated"
+
+            # Store segment results
+            session.results["segments"][i] = {
+                "index": i,
+                "event_name": segment["event_name"],
+                "start_time": segment["start_time"],
+                "end_time": segment["end_time"],
+                "state": segment_state,
+                "channels": port_results,
+                "skipped_channels": skipped_ports,  # Include skipped channels info
+                "aggregate": {
+                    "throughput_mbps": round(total_throughput, 2),
+                    "theoretical_max_mbps": theoretical_max,
+                    "efficiency_percent": round(efficiency, 2),
+                },
+            }
+
+            if any_failed and not all_failed:
+                logger.warning(f"Segment {i} partial failure: some ports failed")
+
+            logger.info(f"Segment {i} complete: {total_throughput:.1f} Mbps (state={segment_state})")
+
+        # Mark session complete
+        final_results = calculate_final_results(session.results["segments"])
+        session_manager.complete_session(final_results)
+
+    except Exception as e:
+        logger.exception(f"Event-chunked test failed: {e}")
+        session_manager.fail_session(str(e))
+
+
 @router.post("/load-test/start", status_code=201)
 @limiter.limit("5/minute")
 async def start_load_test(
@@ -265,6 +1420,11 @@ async def start_load_test(
     Returns:
         dict: Session information
     """
+    # SOW-038: Validate request before processing
+    is_valid, validation_error = validate_load_test_request(body)
+    if not is_valid:
+        raise HTTPException(status_code=400, detail=validation_error)
+
     session_manager = get_session_manager()
     agent_client = get_agent_client()
 
@@ -304,9 +1464,12 @@ async def start_load_test(
         )
         raise HTTPException(status_code=409, detail=error.model_dump())
 
-    # Start the test in background
+    # Start the test in background - route based on test_method
     async def run_test():
-        await run_load_test(session.session_id)
+        if body.test_method.value == "event-chunked":
+            await run_event_chunked_test(session.session_id)
+        else:
+            await run_load_test(session.session_id)
 
     session_manager.start_session(run_test)
 
@@ -318,7 +1481,7 @@ async def start_load_test(
 
 
 @router.get("/load-test/{session_id}/metrics")
-@limiter.limit("100/minute")
+@limiter.limit("60/minute")  # SOW-038 § 3.3
 async def get_load_test_metrics(
     request: Request,
     session_id: str,
@@ -344,7 +1507,21 @@ async def get_load_test_metrics(
         raise HTTPException(status_code=404, detail=error.model_dump())
 
     results = session.results
+    test_method = session.config.get("test_method", "continuous")
 
+    # SOW-036: Handle event-chunked response format
+    if test_method == "event-chunked":
+        return {
+            "session_id": session.session_id,
+            "status": session.status,
+            "test_method": "event-chunked",
+            "elapsed_seconds": round(session.elapsed_seconds, 2),
+            "total_seconds": session.config.get("duration_seconds", 120),
+            "current_segment": results.get("current_segment"),
+            "segments": results.get("segments", []),
+        }
+
+    # Continuous method - existing format
     # Build channels array for frontend compatibility (ch1, ch2, etc.)
     ports_data = results.get("ports", [])
     channels = [
@@ -361,8 +1538,7 @@ async def get_load_test_metrics(
         "status": session.status,
         "elapsed_seconds": round(session.elapsed_seconds, 2),
         "total_seconds": session.config.get("duration_seconds", 120),
-        # SOW-034: Include test method in response
-        "test_method": session.config.get("test_method", "continuous"),
+        "test_method": "continuous",
         "channels": channels,  # Frontend compatibility (ch1, ch2 format)
         "aggregate": results.get("aggregate", {
             "throughput_mbps": 0,
@@ -403,6 +1579,14 @@ async def stop_load_test(
         )
         raise HTTPException(status_code=404, detail=error.model_dump())
 
+    # SOW-038 D4: Handle already stopped/completed sessions (idempotent)
+    if session.status in ("stopped", "completed", "failed"):
+        return {
+            "session_id": session_id,
+            "status": session.status,
+            "results": session.results,
+        }
+
     # Stop all iperf3 processes
     iperf3_runner.stop_all()
 
@@ -411,10 +1595,40 @@ async def stop_load_test(
     except AgentClientError:
         pass
 
+    # SOW-040: Stop all video receivers on Agent
+    try:
+        await agent_client.stop_all_video_receivers()
+    except AgentClientError:
+        pass
+
+    # SOW-040: Stop all video streams on Kiosk
+    video_stream_service = get_video_stream_service()
+    video_stream_service.stop_all_streams()
+
+    # SOW-044: Stop all RS485 responders on Agent
+    try:
+        await agent_client.stop_all_rs485_responders()
+    except AgentClientError:
+        pass
+
+    # SOW-044: Stop all RS485 command sessions on Kiosk
+    rs485_command_service = get_rs485_command_service()
+    rs485_command_service.stop_all_sessions()
+
+    # SOW-045: Stop all Lidar validators on Agent
+    try:
+        await agent_client.stop_all_lidar_validators()
+    except AgentClientError:
+        pass
+
+    # SOW-045: Stop all Lidar simulator sessions on Kiosk
+    lidar_simulator_service = get_lidar_simulator_service()
+    lidar_simulator_service.stop_all_sessions()
+
     results = session_manager.stop_session()
 
     return {
         "session_id": session_id,
         "status": "stopped",
-        "results": results.get("results", {}),
+        "results": results.get("results", {}) if results else {},
     }

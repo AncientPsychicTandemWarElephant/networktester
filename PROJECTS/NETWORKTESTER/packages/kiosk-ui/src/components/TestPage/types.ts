@@ -54,7 +54,7 @@ export const PRODUCTION_TEST_CONFIG: TestPageConfig = {
 export interface ChannelMetrics {
   channel: string;
   throughputMbps: number;
-  status: 'idle' | 'active' | 'error';
+  status: 'idle' | 'active' | 'error' | 'testing';
 }
 
 // Channel result for production test
@@ -125,6 +125,9 @@ export interface TestPageLayoutProps {
   onSetProductionProfile?: (isProduction: boolean) => void;
   // Agent status
   isAgentConnected: boolean;
+  // System checks (load test only)
+  systemReady?: boolean;
+  isCheckingSystem?: boolean;
 }
 
 // Props for TestPageHeader
@@ -159,7 +162,15 @@ export interface TestPageFooterProps {
 
 // Channel name transformation utilities
 export function toApiChannelName(channel: ChannelName | string): string {
+  // "CH 1" -> "ch1" (for metrics matching)
   return channel.toLowerCase().replace(' ', '');
+}
+
+export function toBackendPort(channel: ChannelName | string): string {
+  // "CH 1" -> "port1" (for backend API requests)
+  // Backend PORT_INTERFACE_MAP uses port1, port2, etc. (not eth1, eth2)
+  const num = channel.replace(/\D/g, '');
+  return `port${num}`;
 }
 
 export function fromApiChannelName(apiChannel: string): ChannelName {

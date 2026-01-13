@@ -1,7 +1,9 @@
 // SOW-029: Test Page Unification - Shared Test Engine Hook
+// SOW-035: Enhanced with rich event logging
+// SOW-036: System preflight checks and pre-test validation
 
 import { useState, useCallback, useRef, useEffect } from 'react';
-import { api } from '../../../api/kiosk-backend';
+import { api, resetSystem } from '../../../api/kiosk-backend';
 import type {
   TestMode,
   TestState,
@@ -11,11 +13,30 @@ import type {
   StressTestPlan,
   ChannelConfig,
 } from '../types';
+import type { LogDetails } from '../../../types/shared';
 import { formatTimestamp, toApiChannelName, toBackendPort } from '../types';
 
 // Constants
 const CHANNELS = ['CH 1', 'CH 2', 'CH 3', 'CH 4', 'CH 5'] as const;
 const PRODUCTION_TEST_DURATION = 10; // seconds per channel
+
+// System check status
+export type CheckStatus = 'pending' | 'running' | 'pass' | 'fail' | 'skip' | 'warn';
+
+export interface SystemCheck {
+  name: string;
+  status: CheckStatus;
+  message: string;
+  details?: Record<string, unknown>;
+}
+
+export interface SystemChecks {
+  backend_api: SystemCheck;
+  agent_connection: SystemCheck;
+  network_interfaces: SystemCheck;
+  iperf3_agent: SystemCheck;
+  connectivity_test: SystemCheck;
+}
 
 export interface UseTestEngineOptions {
   mode: TestMode;
@@ -33,12 +54,34 @@ export interface UseTestEngineReturn {
   channelResults: ChannelResult[];
   currentChannel: string | null;
   logEntries: LogEntry[];
+  // System checks
+  systemChecks: SystemChecks;
+  systemReady: boolean;
+  isCheckingSystem: boolean;
+  runPreflightChecks: () => Promise<boolean>;
   // Actions
   startTest: () => Promise<void>;
   stopTest: () => Promise<void>;
   resetTest: () => void;
+  // System reset (for error recovery)
+  isResetting: boolean;
+  resetResult: 'success' | 'error' | null;
+  handleSystemReset: () => Promise<void>;
+  autoRestartCountdown: number | null;
+  cancelAutoRestart: () => void;
   // Helpers
-  addLogEntry: (message: string, level?: LogEntry['level']) => void;
+  addLogEntry: (message: string, level?: LogEntry['level'], details?: LogDetails) => void;
+}
+
+// Create initial system checks state
+function createInitialSystemChecks(): SystemChecks {
+  return {
+    backend_api: { name: 'Backend API', status: 'pending', message: 'Not checked' },
+    agent_connection: { name: 'Agent Connection', status: 'pending', message: 'Not checked' },
+    network_interfaces: { name: 'Network Interfaces', status: 'pending', message: 'Not checked' },
+    iperf3_agent: { name: 'iperf3 on Agent', status: 'pending', message: 'Not checked' },
+    connectivity_test: { name: 'Connectivity Test', status: 'pending', message: 'Not checked' },
+  };
 }
 
 // Create initial metrics
@@ -76,30 +119,324 @@ export function useTestEngine({
   const [currentChannel, setCurrentChannel] = useState<string | null>(null);
   const [logEntries, setLogEntries] = useState<LogEntry[]>([]);
 
+  // System checks state
+  const [systemChecks, setSystemChecks] = useState<SystemChecks>(createInitialSystemChecks);
+  const [isCheckingSystem, setIsCheckingSystem] = useState(false);
+
+  // System reset state
+  const [isResetting, setIsResetting] = useState(false);
+  const [resetResult, setResetResult] = useState<'success' | 'error' | null>(null);
+  const [autoRestartCountdown, setAutoRestartCountdown] = useState<number | null>(null);
+
   // Refs
   const stopRequestedRef = useRef(false);
   const timerRef = useRef<number | null>(null);
   const pollRef = useRef<number | null>(null);
   const sessionIdRef = useRef<string | null>(null);
   const pollCountRef = useRef(0); // Track poll count for periodic aggregate logging
+  const autoRestartTimerRef = useRef<number | null>(null);
+  const autoRestartCountdownRef = useRef<number | null>(null);
+  const autoRestartRequestedRef = useRef(false);
+  const healthCheckRef = useRef<number | null>(null);
+  const healthFailCountRef = useRef(0);
+  const backendDiedRef = useRef(false);
+
+  // Compute systemReady from checks
+  const systemReady =
+    systemChecks.backend_api.status === 'pass' &&
+    systemChecks.agent_connection.status === 'pass' &&
+    systemChecks.network_interfaces.status === 'pass' &&
+    systemChecks.iperf3_agent.status === 'pass' &&
+    (systemChecks.connectivity_test.status === 'pass' || systemChecks.connectivity_test.status === 'skip');
 
   // Cleanup on unmount
   useEffect(() => {
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
       if (pollRef.current) clearInterval(pollRef.current);
+      if (autoRestartTimerRef.current) clearTimeout(autoRestartTimerRef.current);
+      if (autoRestartCountdownRef.current) clearInterval(autoRestartCountdownRef.current);
+      if (healthCheckRef.current) clearInterval(healthCheckRef.current);
     };
   }, []);
 
-  // Add log entry
+  // Auto-restart effect - triggers when testState becomes idle and autoRestartRequested is true
+  useEffect(() => {
+    if (testState === 'idle' && autoRestartRequestedRef.current) {
+      autoRestartRequestedRef.current = false;
+      // Small delay to ensure state is fully reset
+      const timer = setTimeout(() => {
+        // Start test will run preflight checks and then start
+        if (mode === 'load') {
+          startLoadTestRef.current?.();
+        } else {
+          startProductionTestRef.current?.();
+        }
+      }, 200);
+      return () => clearTimeout(timer);
+    }
+  }, [testState, mode]);
+
+  // Refs for start functions (to avoid circular dependencies)
+  const startLoadTestRef = useRef<(() => Promise<void>) | null>(null);
+  const startProductionTestRef = useRef<(() => Promise<void>) | null>(null);
+
+  // Run preflight checks - can be called on mount or before test
+  const runPreflightChecks = useCallback(async (): Promise<boolean> => {
+    setIsCheckingSystem(true);
+
+    // Reset all checks to running
+    setSystemChecks({
+      backend_api: { name: 'Backend API', status: 'running', message: 'Checking...' },
+      agent_connection: { name: 'Agent Connection', status: 'running', message: 'Checking...' },
+      network_interfaces: { name: 'Network Interfaces', status: 'running', message: 'Checking...' },
+      iperf3_agent: { name: 'iperf3 on Agent', status: 'running', message: 'Checking...' },
+      connectivity_test: { name: 'Connectivity Test', status: 'running', message: 'Checking...' },
+    });
+
+    setLogEntries((prev) => [...prev, {
+      timestamp: formatTimestamp(),
+      message: '─── PREFLIGHT CHECKS ───',
+      level: 'info'
+    }]);
+
+    try {
+      const response = await api.get('/preflight');
+      const data = response.data;
+      const checks = data.checks || {};
+
+      // Update system checks state from response
+      const newChecks: SystemChecks = {
+        backend_api: {
+          name: checks.backend_api?.name || 'Backend API',
+          status: checks.backend_api?.status === 'pass' ? 'pass' : 'fail',
+          message: checks.backend_api?.message || 'Unknown',
+          details: checks.backend_api?.details,
+        },
+        agent_connection: {
+          name: checks.agent_connection?.name || 'Agent Connection',
+          status: checks.agent_connection?.status === 'pass' ? 'pass' : 'fail',
+          message: checks.agent_connection?.message || 'Unknown',
+          details: checks.agent_connection?.details,
+        },
+        network_interfaces: {
+          name: checks.network_interfaces?.name || 'Network Interfaces',
+          status: checks.network_interfaces?.status === 'pass' ? 'pass' :
+                  checks.network_interfaces?.status === 'warn' ? 'warn' : 'fail',
+          message: checks.network_interfaces?.message || 'Unknown',
+          details: checks.network_interfaces?.details,
+        },
+        iperf3_agent: {
+          name: checks.iperf3_agent?.name || 'iperf3 on Agent',
+          status: checks.iperf3_agent?.status === 'pass' ? 'pass' : 'fail',
+          message: checks.iperf3_agent?.message || 'Unknown',
+          details: checks.iperf3_agent?.details,
+        },
+        connectivity_test: {
+          name: checks.connectivity_test?.name || 'Connectivity Test',
+          status: checks.connectivity_test?.status === 'pass' ? 'pass' :
+                  checks.connectivity_test?.status === 'skip' ? 'skip' : 'fail',
+          message: checks.connectivity_test?.message || 'Unknown',
+          details: checks.connectivity_test?.details,
+        },
+      };
+
+      setSystemChecks(newChecks);
+
+      // Log each check result
+      Object.values(newChecks).forEach((check) => {
+        const icon = check.status === 'pass' ? '✓' :
+                     check.status === 'warn' ? '⚠' :
+                     check.status === 'skip' ? '○' : '✗';
+        const level = check.status === 'pass' ? 'success' :
+                      check.status === 'warn' ? 'warning' :
+                      check.status === 'skip' ? 'warning' : 'error';
+        setLogEntries((prev) => [...prev, {
+          timestamp: formatTimestamp(),
+          message: `${icon} ${check.name}: ${check.message}`,
+          level,
+        }]);
+      });
+
+      // Log overall result
+      const allPassed = data.ready_to_test;
+      setLogEntries((prev) => [...prev, {
+        timestamp: formatTimestamp(),
+        message: allPassed
+          ? '─── ALL CHECKS PASSED ───'
+          : '─── CHECKS FAILED - Cannot start test ───',
+        level: allPassed ? 'success' : 'error',
+      }]);
+
+      setIsCheckingSystem(false);
+      return allPassed;
+
+    } catch (err) {
+      // API call failed - backend is unreachable
+      const failedChecks: SystemChecks = {
+        backend_api: { name: 'Backend API', status: 'fail', message: 'Cannot connect to backend' },
+        agent_connection: { name: 'Agent Connection', status: 'fail', message: 'Skipped - backend unreachable' },
+        network_interfaces: { name: 'Network Interfaces', status: 'fail', message: 'Skipped - backend unreachable' },
+        iperf3_agent: { name: 'iperf3 on Agent', status: 'fail', message: 'Skipped - backend unreachable' },
+        connectivity_test: { name: 'Connectivity Test', status: 'fail', message: 'Skipped - backend unreachable' },
+      };
+
+      setSystemChecks(failedChecks);
+
+      setLogEntries((prev) => [...prev, {
+        timestamp: formatTimestamp(),
+        message: '✗ Backend API: Cannot connect to backend',
+        level: 'error',
+      }, {
+        timestamp: formatTimestamp(),
+        message: '─── CHECKS FAILED - Cannot start test ───',
+        level: 'error',
+      }]);
+
+      setIsCheckingSystem(false);
+      return false;
+    }
+  }, []);
+
+  // SOW-043: Run preflight checks on mount for load and production test modes
+  // Previously only 'load' mode ran checks, leaving production unvalidated
+  useEffect(() => {
+    if (mode !== 'load' && mode !== 'production') return;
+    runPreflightChecks();
+  }, [mode, runPreflightChecks]);
+
+  // Add log entry - SOW-035: Enhanced with optional details
   const addLogEntry = useCallback(
-    (message: string, level: LogEntry['level'] = 'info') => {
-      setLogEntries((prev) =>
-        [...prev, { timestamp: formatTimestamp(), message, level }].slice(-100)
-      );
+    (message: string, level: LogEntry['level'] = 'info', details?: LogDetails) => {
+      const entry: LogEntry = { timestamp: formatTimestamp(), message, level };
+      if (details) {
+        entry.details = details;
+      }
+      setLogEntries((prev) => [...prev, entry].slice(-100));
     },
     []
   );
+
+  // Handle backend death - stop test and trigger recovery
+  const handleBackendDeath = useCallback(() => {
+    if (backendDiedRef.current) return; // Already handling
+    backendDiedRef.current = true;
+
+    // Stop all timers
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    if (pollRef.current) {
+      clearInterval(pollRef.current);
+      pollRef.current = null;
+    }
+    if (healthCheckRef.current) {
+      clearInterval(healthCheckRef.current);
+      healthCheckRef.current = null;
+    }
+
+    // Log the error
+    addLogEntry('─── BACKEND DISCONNECTED ───', 'error');
+    addLogEntry('✗ Lost connection to backend service', 'error');
+    addLogEntry('Test stopped - waiting for backend recovery...', 'warning');
+
+    // Set test state to completed (error state)
+    setTestState('completed');
+    stopRequestedRef.current = true;
+
+    // Start recovery countdown (5 seconds)
+    addLogEntry('Auto-recovery in 5 seconds...', 'info');
+    setAutoRestartCountdown(5);
+
+    // Countdown timer
+    autoRestartCountdownRef.current = window.setInterval(() => {
+      setAutoRestartCountdown((prev) => {
+        if (prev === null || prev <= 1) {
+          if (autoRestartCountdownRef.current) {
+            clearInterval(autoRestartCountdownRef.current);
+            autoRestartCountdownRef.current = null;
+          }
+          return null;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    // Auto-trigger reset after 5 seconds
+    autoRestartTimerRef.current = window.setTimeout(() => {
+      setAutoRestartCountdown(null);
+      addLogEntry('─── AUTO-RECOVERY ───', 'info');
+      addLogEntry('Attempting system reset...', 'info');
+
+      // Reset flags for next test
+      backendDiedRef.current = false;
+      healthFailCountRef.current = 0;
+
+      // Trigger the reset
+      // Note: handleSystemReset will be called via the auto-restart mechanism
+      setTestState('idle');
+      setElapsed(0);
+      setChannelMetrics(createInitialMetrics());
+      setChannelResults(createInitialResults(CHANNELS.slice(0, channelCount)));
+      setCurrentChannel(null);
+      sessionIdRef.current = null;
+      stopRequestedRef.current = false;
+
+      // Set flag to trigger system reset then restart
+      autoRestartRequestedRef.current = true;
+    }, 5000);
+  }, [addLogEntry, channelCount]);
+
+  // Check backend health during test
+  const checkBackendHealth = useCallback(async () => {
+    try {
+      const response = await api.get('/health', { timeout: 3000 });
+      if (response.data?.status === 'healthy') {
+        // Backend is alive - reset fail counter
+        healthFailCountRef.current = 0;
+        return true;
+      }
+    } catch {
+      // Health check failed
+      healthFailCountRef.current += 1;
+      addLogEntry(`⚠ Backend health check failed (${healthFailCountRef.current}/2)`, 'warning');
+
+      // Two consecutive failures = backend is dead
+      if (healthFailCountRef.current >= 2) {
+        handleBackendDeath();
+        return false;
+      }
+    }
+    return true;
+  }, [addLogEntry, handleBackendDeath]);
+
+  // Start backend health monitoring when test starts
+  const startHealthMonitoring = useCallback(() => {
+    healthFailCountRef.current = 0;
+    backendDiedRef.current = false;
+
+    // Check health every 2 seconds during test
+    healthCheckRef.current = window.setInterval(() => {
+      if (stopRequestedRef.current || backendDiedRef.current) {
+        if (healthCheckRef.current) {
+          clearInterval(healthCheckRef.current);
+          healthCheckRef.current = null;
+        }
+        return;
+      }
+      checkBackendHealth();
+    }, 2000);
+  }, [checkBackendHealth]);
+
+  // Stop health monitoring
+  const stopHealthMonitoring = useCallback(() => {
+    if (healthCheckRef.current) {
+      clearInterval(healthCheckRef.current);
+      healthCheckRef.current = null;
+    }
+    healthFailCountRef.current = 0;
+  }, []);
 
   // Update channel result
   const updateChannelResult = useCallback(
@@ -111,6 +448,11 @@ export function useTestEngine({
     []
   );
 
+  // Track logged skipped channels to avoid duplicate logs
+  const loggedSkippedChannelsRef = useRef<Set<string>>(new Set());
+  // Track completed segments to log results once
+  const loggedCompletedSegmentsRef = useRef<Set<number>>(new Set());
+
   // Poll metrics (load test)
   const pollMetrics = useCallback(async () => {
     if (!sessionIdRef.current) return;
@@ -119,6 +461,212 @@ export function useTestEngine({
       const response = await api.get(`/load-test/${sessionIdRef.current}/metrics`);
       const data = response.data;
 
+      pollCountRef.current += 1;
+
+      // Handle event-chunked segments
+      if (data.test_method === 'event-chunked' && data.segments) {
+        // Check if backend reports test completed
+        if (data.status === 'completed' || data.status === 'failed') {
+          // Stop ALL intervals: polling, health monitoring, AND the event timer
+          if (pollRef.current) {
+            clearInterval(pollRef.current);
+            pollRef.current = null;
+          }
+          if (healthCheckRef.current) {
+            clearInterval(healthCheckRef.current);
+            healthCheckRef.current = null;
+          }
+          if (timerRef.current) {
+            clearInterval(timerRef.current);
+            timerRef.current = null;
+          }
+
+          // Log final results for any remaining segments
+          for (const segment of data.segments) {
+            if (segment.state === 'populated' && !loggedCompletedSegmentsRef.current.has(segment.index)) {
+              loggedCompletedSegmentsRef.current.add(segment.index);
+              const aggregate = segment.aggregate;
+              const hasChannels = segment.channels && segment.channels.length > 0;
+              const totalThroughput = aggregate?.throughput_mbps || 0;
+
+              if (!hasChannels || totalThroughput === 0) {
+                addLogEntry(`⚠ SEGMENT "${segment.event_name}": No active traffic (channels OFF or interface DOWN)`, 'warning');
+                if (segment.skipped_channels && segment.skipped_channels.length > 0) {
+                  segment.skipped_channels.forEach((skip: { port: string; reason: string }) => {
+                    const portNum = skip.port.replace('port', '');
+                    addLogEntry(`  ⊘ CH ${portNum}: ${skip.reason}`, 'warning');
+                  });
+                }
+              } else if (aggregate && aggregate.throughput_mbps !== undefined) {
+                const formatted = aggregate.throughput_mbps >= 1000
+                  ? `${(aggregate.throughput_mbps / 1000).toFixed(2)} Gbps`
+                  : `${aggregate.throughput_mbps.toFixed(0)} Mbps`;
+                addLogEntry(`✓ SEGMENT COMPLETE: "${segment.event_name}" - ${formatted} (${aggregate.efficiency_percent?.toFixed(0) || 0}% efficiency)`, 'success');
+
+                segment.channels.forEach((ch: { port: string; throughputMbps: number; status: string }) => {
+                  const portNum = ch.port.replace('port', '');
+                  const channelName = `CH ${portNum}`;
+                  const chFormatted = ch.throughputMbps >= 1000
+                    ? `${(ch.throughputMbps / 1000).toFixed(2)} Gbps`
+                    : `${ch.throughputMbps.toFixed(0)} Mbps`;
+                  const statusIcon = ch.status === 'healthy' ? '✓' : ch.status === 'degraded' ? '⚠' : '✗';
+                  addLogEntry(`  ${statusIcon} ${channelName}: ${chFormatted}`, ch.status === 'healthy' ? 'success' : ch.status === 'degraded' ? 'warning' : 'error');
+                });
+              }
+            }
+          }
+
+          addLogEntry(`Load test ${data.status}`, data.status === 'completed' ? 'success' : 'error');
+          setTestState('completed');
+          return;
+        }
+
+        // Find the current testing segment
+        const currentSegment = data.segments.find(
+          (s: { state: string }) => s.state === 'testing'
+        ) || data.segments.find(
+          (s: { state: string }) => s.state === 'populated'
+        );
+
+        // Check for skipped channels in segments
+        for (const segment of data.segments) {
+          if (segment.skipped_channels && segment.skipped_channels.length > 0) {
+            for (const skipped of segment.skipped_channels) {
+              // Create a unique key for this skip event
+              const skipKey = `${segment.index}-${skipped.port}`;
+              if (!loggedSkippedChannelsRef.current.has(skipKey)) {
+                loggedSkippedChannelsRef.current.add(skipKey);
+                // Convert port name to channel (port1 -> CH 1)
+                const portNum = skipped.port.replace('port', '');
+                const channelName = `CH ${portNum}`;
+                addLogEntry(`⚠ ${channelName} skipped: ${skipped.reason}`, 'warning');
+              }
+            }
+          }
+
+          // Log segment completion results once
+          if (segment.state === 'populated' && !loggedCompletedSegmentsRef.current.has(segment.index)) {
+            loggedCompletedSegmentsRef.current.add(segment.index);
+            const aggregate = segment.aggregate;
+
+            // Check if segment had no active channels
+            const hasChannels = segment.channels && segment.channels.length > 0;
+            const totalThroughput = aggregate?.throughput_mbps || 0;
+
+            if (!hasChannels || totalThroughput === 0) {
+              // No active channels - warn user
+              addLogEntry(`⚠ SEGMENT "${segment.event_name}": No active traffic (channels OFF or interface DOWN)`, 'warning');
+              if (segment.skipped_channels && segment.skipped_channels.length > 0) {
+                segment.skipped_channels.forEach((skip: { port: string; reason: string }) => {
+                  const portNum = skip.port.replace('port', '');
+                  addLogEntry(`  ⊘ CH ${portNum}: ${skip.reason}`, 'warning');
+                });
+              }
+            } else if (aggregate && aggregate.throughput_mbps !== undefined) {
+              const formatted = aggregate.throughput_mbps >= 1000
+                ? `${(aggregate.throughput_mbps / 1000).toFixed(2)} Gbps`
+                : `${aggregate.throughput_mbps.toFixed(0)} Mbps`;
+              addLogEntry(`✓ SEGMENT COMPLETE: "${segment.event_name}" - ${formatted} (${aggregate.efficiency_percent?.toFixed(0) || 0}% efficiency)`, 'success');
+
+              // Log individual channel results
+              segment.channels.forEach((ch: { port: string; throughputMbps: number; status: string }) => {
+                const portNum = ch.port.replace('port', '');
+                const channelName = `CH ${portNum}`;
+                const chFormatted = ch.throughputMbps >= 1000
+                  ? `${(ch.throughputMbps / 1000).toFixed(2)} Gbps`
+                  : `${ch.throughputMbps.toFixed(0)} Mbps`;
+                const statusIcon = ch.status === 'healthy' ? '✓' : ch.status === 'degraded' ? '⚠' : '✗';
+                addLogEntry(`  ${statusIcon} ${channelName}: ${chFormatted}`, ch.status === 'healthy' ? 'success' : ch.status === 'degraded' ? 'warning' : 'error');
+              });
+            }
+          }
+        }
+
+        // Update metrics from current segment channels
+        if (currentSegment && currentSegment.channels && currentSegment.channels.length > 0) {
+          const updatedMetrics = CHANNELS.map((ch) => {
+            const apiChannel = currentSegment.channels.find(
+              (c: { port: string }) => {
+                const portNum = c.port.replace('port', '');
+                return `CH ${portNum}` === ch || c.port === toApiChannelName(ch);
+              }
+            );
+            return {
+              channel: ch,
+              throughputMbps: apiChannel?.throughputMbps || 0,
+              status: apiChannel?.status || 'idle',
+            };
+          });
+          setChannelMetrics(updatedMetrics);
+
+          // Log throughput every 2 seconds (every 2 polls)
+          if (pollCountRef.current % 2 === 0) {
+            const activeChannels = updatedMetrics.filter(m => m.throughputMbps > 0);
+            if (activeChannels.length > 0) {
+              // Log individual channel throughput
+              activeChannels.forEach(m => {
+                const formatted = m.throughputMbps >= 1000
+                  ? `${(m.throughputMbps / 1000).toFixed(2)} Gbps`
+                  : `${m.throughputMbps.toFixed(0)} Mbps`;
+                addLogEntry(`📊 ${m.channel}: ${formatted}`, 'info');
+              });
+
+              // Log aggregate if multiple channels
+              if (activeChannels.length > 1) {
+                const totalMbps = activeChannels.reduce((sum, m) => sum + m.throughputMbps, 0);
+                const formatted = totalMbps >= 1000
+                  ? `${(totalMbps / 1000).toFixed(2)} Gbps`
+                  : `${totalMbps.toFixed(0)} Mbps`;
+                addLogEntry(`📈 Total: ${formatted}`, 'info');
+              }
+            }
+          }
+        } else if (currentSegment && currentSegment.state === 'testing') {
+          // Segment is testing but no real-time channel data yet
+          // Show expected traffic in metrics so table/plot update during testing
+          const segmentIndex = currentSegment.index;
+          const segmentData = data.segments?.[segmentIndex];
+          const segChannelConfigs = segmentData?.channel_configs || [];
+
+          if (segChannelConfigs.length > 0) {
+            // Create metrics showing "testing" status with expected traffic type
+            const testingMetrics = CHANNELS.map((ch) => {
+              const channelConfig = segChannelConfigs.find(
+                (cc: { channel: string; trafficType: string }) => cc.channel === ch
+              );
+              const isActive = channelConfig && channelConfig.trafficType !== 'off';
+
+              // Estimate expected throughput based on traffic type
+              let expectedThroughput = 0;
+              if (isActive) {
+                const trafficType = channelConfig.trafficType;
+                // Estimate based on typical profiles
+                if (trafficType.includes('video-4k60')) expectedThroughput = 100;
+                else if (trafficType.includes('video-4k')) expectedThroughput = 50;
+                else if (trafficType.includes('video')) expectedThroughput = 25;
+                else if (trafficType.includes('lidar')) expectedThroughput = 25;
+                else if (trafficType.includes('bulk')) expectedThroughput = 940;
+                else expectedThroughput = 100; // Default estimate
+              }
+
+              return {
+                channel: ch,
+                throughputMbps: isActive ? expectedThroughput : 0,
+                status: (isActive ? 'testing' : 'idle') as 'testing' | 'idle',
+              };
+            });
+            setChannelMetrics(testingMetrics);
+          }
+
+          // Log waiting status periodically
+          if (pollCountRef.current % 3 === 0) {
+            addLogEntry(`⏳ Segment "${currentSegment.event_name}" running...`, 'info');
+          }
+        }
+        return;
+      }
+
+      // Handle continuous test method (original logic)
       if (data.channels) {
         const updatedMetrics = CHANNELS.map((ch) => {
           const apiChannel = data.channels.find(
@@ -132,20 +680,22 @@ export function useTestEngine({
         });
         setChannelMetrics(updatedMetrics);
 
-        // Log aggregate throughput every 10 seconds (20 polls at 500ms interval)
-        pollCountRef.current += 1;
-        if (pollCountRef.current % 20 === 0) {
-          const totalMbps = updatedMetrics.reduce((sum, m) => sum + m.throughputMbps, 0);
-          if (totalMbps > 0) {
-            const formatted = totalMbps >= 1000
-              ? `${(totalMbps / 1000).toFixed(2)} Gbps`
-              : `${totalMbps.toFixed(0)} Mbps`;
-            addLogEntry(`Aggregate throughput: ${formatted}`, 'info');
+        // Log throughput every 2 seconds (every 2 polls)
+        if (pollCountRef.current % 2 === 0) {
+          const activeChannels = updatedMetrics.filter(m => m.throughputMbps > 0);
+          if (activeChannels.length > 0) {
+            activeChannels.forEach(m => {
+              const formatted = m.throughputMbps >= 1000
+                ? `${(m.throughputMbps / 1000).toFixed(2)} Gbps`
+                : `${m.throughputMbps.toFixed(0)} Mbps`;
+              addLogEntry(`📊 ${m.channel}: ${formatted}`, 'info');
+            });
           }
         }
       }
     } catch (err) {
       console.error('Failed to poll metrics:', err);
+      addLogEntry('⚠ Failed to poll metrics', 'warning');
     }
   }, [addLogEntry]);
 
@@ -157,13 +707,14 @@ export function useTestEngine({
       addLogEntry(`${channel}: Testing throughput...`, 'info');
 
       try {
+        // SOW-049: Fixed API contract - backend expects ports array and snake_case fields
         const response = await api.post('/production-test/start', {
-          port: toApiChannelName(channel),
-          duration: PRODUCTION_TEST_DURATION,
-          trafficType: 'bulk-tcp',
+          ports: [toBackendPort(channel)],
+          test_duration_seconds: PRODUCTION_TEST_DURATION,
+          throughput_threshold_mbps: threshold,
         });
 
-        const testId = response.data.testId;
+        const sessionId = response.data.session_id;
         let completed = false;
         const startTime = Date.now();
 
@@ -176,12 +727,18 @@ export function useTestEngine({
           }
 
           try {
-            const statusRes = await api.get(`/production-test/status/${testId}`);
+            // SOW-049: Fixed endpoint path - backend uses /{session_id}/status
+            const statusRes = await api.get(`/production-test/${sessionId}/status`);
             const status = statusRes.data;
 
-            if (status.completed) {
+            // SOW-049: Fixed response field handling - check status field, use current_metrics
+            if (status.status === 'completed' || status.status === 'failed') {
               completed = true;
-              const throughputMbps = status.throughputMbps || 0;
+              // Get throughput from ports_completed array or current_metrics
+              const portResult = status.ports_completed?.find(
+                (p: { port: string }) => p.port === toBackendPort(channel)
+              );
+              const throughputMbps = portResult?.throughput_mbps || status.current_metrics?.throughput_mbps || 0;
               const passed = throughputMbps >= threshold;
 
               updateChannelResult(channel, {
@@ -227,16 +784,34 @@ export function useTestEngine({
     setChannelMetrics(createInitialMetrics());
     stopRequestedRef.current = false;
     pollCountRef.current = 0; // Reset poll counter for aggregate logging
+    loggedSkippedChannelsRef.current.clear(); // Reset skipped channels log
+    loggedCompletedSegmentsRef.current.clear(); // Reset completed segments log
+    backendDiedRef.current = false;
     addLogEntry('Load test started', 'info');
 
+    // Start backend health monitoring
+    startHealthMonitoring();
+
     try {
-      // Filter to active channels only (exclude 'off')
+      // Collect ALL ports used in ANY event (not just currently active)
+      // This ensures segments later in the test have access to channels that start as 'off'
+      const portsUsedInEvents = new Set<string>();
+      plan.events.forEach(event => {
+        event.channelConfigs.forEach(cc => {
+          if (cc.trafficType !== 'off') {
+            portsUsedInEvents.add(toBackendPort(cc.channel));
+          }
+        });
+      });
+
+      // Also include currently active channels (for tests without events)
       const activeChannels = channelConfigs
         .slice(0, channelCount)
         .filter((c) => c.trafficType !== 'off');
+      activeChannels.forEach(c => portsUsedInEvents.add(toBackendPort(c.channel)));
 
-      // Convert to backend port names (eth1, eth2, etc.)
-      const ports = activeChannels.map((c) => toBackendPort(c.channel));
+      // Convert to array
+      const ports = Array.from(portsUsedInEvents);
 
       // Determine primary traffic type (use first non-off channel's type)
       const primaryTrafficType = activeChannels[0]?.trafficType || 'bulk-tcp';
@@ -249,10 +824,14 @@ export function useTestEngine({
         traffic_type: trafficType,
         traffic_pattern: 'constant',
         parallel_streams: 4,
-        test_method: 'continuous',  // SOW-034: Default to continuous for now
+        test_method: 'event-chunked',  // Use event-chunked to process timeline events
         events: plan.events.map(e => ({
           time: e.time,
           name: e.name,
+          channelConfigs: e.channelConfigs.map(cc => ({
+            channel: cc.channel,
+            trafficType: cc.trafficType,
+          })),
         })),
         channel_configs: channelConfigs.slice(0, channelCount).map(c => ({
           channel: toBackendPort(c.channel),
@@ -270,6 +849,9 @@ export function useTestEngine({
     const sortedEvents = [...plan.events].sort((a, b) => a.time - b.time);
     let eventIndex = 0;
 
+    // Track current channel configs for detecting changes at events
+    let currentConfigs = [...channelConfigs.slice(0, channelCount)];
+
     // Track elapsed in a local variable for event checking (state updates are async)
     let currentElapsed = 0;
 
@@ -281,30 +863,75 @@ export function useTestEngine({
       setElapsed((prev) => {
         const newElapsed = prev + 1;
 
+        // Only stop the elapsed timer at duration, but keep polling for results
         if (newElapsed >= plan.duration) {
           if (timerRef.current) clearInterval(timerRef.current);
-          if (pollRef.current) clearInterval(pollRef.current);
-          addLogEntry('Load test completed', 'success');
-          setTestState('completed');
-          return newElapsed;
+          timerRef.current = null;
+          // Don't stop polling yet - wait for backend to report completion
+          // The pollMetrics function will handle completion when backend reports it
         }
 
         return newElapsed;
       });
 
-      // Check for events to trigger using local elapsed tracker
-      // Note: /traffic/update endpoint not yet implemented - events are visual only for now
+      // SOW-035: Enhanced event logging with rich details
       while (eventIndex < sortedEvents.length && sortedEvents[eventIndex].time <= currentElapsed) {
-        addLogEntry(`Event: ${sortedEvents[eventIndex].name}`, 'info');
+        const event = sortedEvents[eventIndex];
+
+        // Build config changes array by comparing current vs event configs
+        const configChanges: Array<{ channel: string; from: string; to: string }> = [];
+        const eventConfigs = event.channelConfigs || [];
+
+        eventConfigs.forEach((eventConfig) => {
+          const current = currentConfigs.find((c) => c.channel === eventConfig.channel);
+          const currentType = current?.trafficType || 'off';
+          const newType = eventConfig.trafficType || 'off';
+
+          if (currentType !== newType) {
+            configChanges.push({
+              channel: eventConfig.channel,
+              from: currentType.toUpperCase(),
+              to: newType.toUpperCase(),
+            });
+          }
+        });
+
+        // Log the event with rich details
+        const details: LogDetails = {
+          eventName: event.name,
+          configChanges: configChanges.length > 0 ? configChanges : undefined,
+        };
+
+        // Main event log entry
+        addLogEntry(`▶ EVENT: ${event.name}`, 'event', details);
+
+        // Log individual channel changes for clarity
+        if (configChanges.length > 0) {
+          configChanges.forEach((change) => {
+            addLogEntry(`  ${change.channel}: ${change.from} → ${change.to}`, 'info');
+          });
+        } else {
+          addLogEntry('  No traffic changes', 'info');
+        }
+
+        // Update current configs to reflect the event changes
+        currentConfigs = eventConfigs.length > 0 ? [...eventConfigs] : currentConfigs;
+
         eventIndex++;
       }
     }, 1000);
 
+    // Poll metrics every 1000ms (rate limit is 100/minute)
     pollRef.current = window.setInterval(() => {
       if (stopRequestedRef.current) return;
       pollMetrics();
-    }, 500);
-  }, [plan, channelConfigs, channelCount, addLogEntry, pollMetrics]);
+    }, 1000);
+  }, [plan, channelConfigs, channelCount, addLogEntry, pollMetrics, startHealthMonitoring]);
+
+  // Update ref for auto-restart
+  useEffect(() => {
+    startLoadTestRef.current = startLoadTest;
+  }, [startLoadTest]);
 
   // Start production test
   const startProductionTest = useCallback(async () => {
@@ -313,7 +940,11 @@ export function useTestEngine({
     setChannelResults(createInitialResults(selectedChannels));
     setCurrentChannel(null);
     stopRequestedRef.current = false;
+    backendDiedRef.current = false;
     addLogEntry('Production test started', 'info');
+
+    // Start backend health monitoring
+    startHealthMonitoring();
 
     for (const channel of selectedChannels) {
       if (stopRequestedRef.current) break;
@@ -323,27 +954,49 @@ export function useTestEngine({
     setTestState('completed');
     setCurrentChannel(null);
 
+    // Stop health monitoring
+    stopHealthMonitoring();
+
     if (stopRequestedRef.current) {
       addLogEntry('Test stopped by user', 'warning');
     } else {
       addLogEntry('Production test completed', 'success');
     }
-  }, [channelCount, runChannelTest, addLogEntry]);
+  }, [channelCount, runChannelTest, addLogEntry, startHealthMonitoring, stopHealthMonitoring]);
+
+  // Update ref for auto-restart
+  useEffect(() => {
+    startProductionTestRef.current = startProductionTest;
+  }, [startProductionTest]);
 
   // Start test (dispatch to correct mode)
   const startTest = useCallback(async () => {
+    // Run pre-test preflight checks
+    addLogEntry('Running pre-test checks...', 'info');
+    const preflightPassed = await runPreflightChecks();
+
+    if (!preflightPassed) {
+      addLogEntry('Pre-test checks failed - test aborted', 'error');
+      return;
+    }
+
+    addLogEntry('Pre-test checks passed - starting test', 'success');
+
     if (mode === 'load') {
       await startLoadTest();
     } else {
       await startProductionTest();
     }
-  }, [mode, startLoadTest, startProductionTest]);
+  }, [mode, startLoadTest, startProductionTest, runPreflightChecks, addLogEntry]);
 
   // Stop test
   const stopTest = useCallback(async () => {
     stopRequestedRef.current = true;
     if (timerRef.current) clearInterval(timerRef.current);
     if (pollRef.current) clearInterval(pollRef.current);
+
+    // Stop health monitoring
+    stopHealthMonitoring();
 
     addLogEntry('Stopping test...', 'warning');
 
@@ -354,7 +1007,7 @@ export function useTestEngine({
     }
 
     setTestState('completed');
-  }, [addLogEntry]);
+  }, [addLogEntry, stopHealthMonitoring]);
 
   // Reset test
   const resetTest = useCallback(() => {
@@ -365,7 +1018,86 @@ export function useTestEngine({
     setCurrentChannel(null);
     setLogEntries([]);
     sessionIdRef.current = null;
+    // Clear auto-restart state
+    setAutoRestartCountdown(null);
+    if (autoRestartTimerRef.current) clearTimeout(autoRestartTimerRef.current);
+    if (autoRestartCountdownRef.current) clearInterval(autoRestartCountdownRef.current);
   }, [channelCount]);
+
+  // Cancel auto-restart
+  const cancelAutoRestart = useCallback(() => {
+    if (autoRestartTimerRef.current) {
+      clearTimeout(autoRestartTimerRef.current);
+      autoRestartTimerRef.current = null;
+    }
+    if (autoRestartCountdownRef.current) {
+      clearInterval(autoRestartCountdownRef.current);
+      autoRestartCountdownRef.current = null;
+    }
+    setAutoRestartCountdown(null);
+    addLogEntry('Auto-restart cancelled', 'warning');
+  }, [addLogEntry]);
+
+  // Handle system reset with auto-restart
+  const handleSystemReset = useCallback(async () => {
+    setIsResetting(true);
+    setResetResult(null);
+    addLogEntry('─── SYSTEM RESET ───', 'warning');
+    addLogEntry('Resetting system...', 'info');
+
+    try {
+      const result = await resetSystem();
+
+      if (result.ready_to_test) {
+        setResetResult('success');
+        addLogEntry('✓ System reset successful', 'success');
+
+        if (result.details) {
+          if (result.details.local_processes_killed) {
+            addLogEntry('  • Local iperf3 processes cleared', 'info');
+          }
+          if (result.details.agent_reset) {
+            addLogEntry('  • Agent reset complete', 'info');
+          }
+          if (result.details.sessions_cleared) {
+            addLogEntry('  • Stuck sessions cleared', 'info');
+          }
+        }
+
+        // Re-run preflight checks to update systemReady state
+        addLogEntry('Re-checking system...', 'info');
+        const checksPass = await runPreflightChecks();
+
+        if (checksPass) {
+          addLogEntry('System ready - you can start the test', 'success');
+        } else {
+          addLogEntry('System checks still failing - please investigate', 'warning');
+        }
+
+        // Clear result indicator after 3 seconds
+        setTimeout(() => setResetResult(null), 3000);
+
+      } else {
+        setResetResult('error');
+        addLogEntry('✗ System reset failed', 'error');
+        if (result.details?.errors) {
+          result.details.errors.forEach((err: string) => {
+            addLogEntry(`  • ${err}`, 'error');
+          });
+        }
+        // Clear result indicator after 3 seconds
+        setTimeout(() => setResetResult(null), 3000);
+      }
+
+    } catch (err) {
+      console.error('System reset failed:', err);
+      setResetResult('error');
+      addLogEntry('✗ System reset failed: Network error', 'error');
+      setTimeout(() => setResetResult(null), 3000);
+    } finally {
+      setIsResetting(false);
+    }
+  }, [addLogEntry, channelCount, mode, runPreflightChecks]);
 
   return {
     testState,
@@ -374,9 +1106,22 @@ export function useTestEngine({
     channelResults,
     currentChannel,
     logEntries,
+    // System checks
+    systemChecks,
+    systemReady,
+    isCheckingSystem,
+    runPreflightChecks,
+    // Actions
     startTest,
     stopTest,
     resetTest,
+    // System reset (for error recovery)
+    isResetting,
+    resetResult,
+    handleSystemReset,
+    autoRestartCountdown,
+    cancelAutoRestart,
+    // Helpers
     addLogEntry,
   };
 }
