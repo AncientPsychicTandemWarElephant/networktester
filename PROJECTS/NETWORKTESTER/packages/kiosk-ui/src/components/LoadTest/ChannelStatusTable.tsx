@@ -102,13 +102,16 @@ export function ChannelStatusTable({ channelConfigs, channelMetrics, channelCoun
               const targetBw = option?.bandwidth || '-';
               const throughput = isEnabled ? (metrics?.throughputMbps ?? 0) : 0;
               const isTesting = metrics?.status === 'testing';
+              const isDisconnected = metrics?.status === 'disconnected';
               const statusColor = metrics?.status === 'error'
                 ? 'text-red-400'
-                : metrics?.status === 'active'
-                  ? 'text-green-400'
-                  : metrics?.status === 'testing'
-                    ? 'text-blue-400'
-                    : 'text-gray-400';
+                : metrics?.status === 'disconnected'
+                  ? 'text-orange-400'
+                  : metrics?.status === 'active'
+                    ? 'text-green-400'
+                    : metrics?.status === 'testing'
+                      ? 'text-blue-400'
+                      : 'text-gray-400';
 
               return (
                 <tr
@@ -116,11 +119,13 @@ export function ChannelStatusTable({ channelConfigs, channelMetrics, channelCoun
                   className={`border-t border-gray-700 ${
                     !isEnabled
                       ? 'opacity-40 bg-gray-900/50'
-                      : metrics?.status === 'active'
-                        ? 'bg-blue-500/10'
-                        : metrics?.status === 'testing'
-                          ? 'bg-yellow-500/10 animate-pulse'
-                          : ''
+                      : isDisconnected
+                        ? 'bg-orange-500/10'
+                        : metrics?.status === 'active'
+                          ? 'bg-blue-500/10'
+                          : metrics?.status === 'testing'
+                            ? 'bg-yellow-500/10 animate-pulse'
+                            : ''
                   }`}
                   aria-label={`${config.channel}: ${isEnabled ? modeLabel : 'disabled'}`}
                   data-testid={`channel-status-row-${idx + 1}`}
@@ -144,23 +149,25 @@ export function ChannelStatusTable({ channelConfigs, channelMetrics, channelCoun
                     {isEnabled && isActive ? (
                       <div className="flex items-center gap-2">
                         <span className={`font-mono ${statusColor}`}>
-                          {isTesting ? (
-                            <span className="animate-pulse">testing...</span>
+                          {isDisconnected ? (
+                            <span className="text-orange-400">N/C</span>
                           ) : throughput > 0 ? (
-                            `${throughput} Mbps`
+                            `${throughput.toFixed(0)} Mbps`
+                          ) : isTesting ? (
+                            <span className="animate-pulse">...</span>
                           ) : (
                             '-'
                           )}
                         </span>
-                        {throughput > 0 && !isTesting && (
+                        {throughput > 0 && (
                           <div className="flex-1 h-2 bg-gray-700 rounded overflow-hidden min-w-[40px]">
                             <div
-                              className="h-full bg-green-500 transition-all duration-300"
+                              className={`h-full transition-all duration-300 ${isTesting ? 'bg-yellow-500' : 'bg-green-500'}`}
                               style={{ width: `${getProgressWidth(throughput)}%` }}
                             />
                           </div>
                         )}
-                        {isTesting && (
+                        {isTesting && throughput === 0 && (
                           <div className="flex-1 h-2 bg-gray-700 rounded overflow-hidden min-w-[40px]">
                             <div
                               className="h-full bg-yellow-500/50 animate-pulse"

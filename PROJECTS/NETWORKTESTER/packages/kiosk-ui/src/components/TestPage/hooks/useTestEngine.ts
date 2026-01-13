@@ -1,6 +1,7 @@
 // SOW-029: Test Page Unification - Shared Test Engine Hook
 // SOW-035: Enhanced with rich event logging
 // SOW-036: System preflight checks and pre-test validation
+// SOW-052: Added video per-second metrics extraction
 
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { api, resetSystem } from '../../../api/kiosk-backend';
@@ -14,7 +15,17 @@ import type {
   ChannelConfig,
 } from '../types';
 import type { LogDetails } from '../../../types/shared';
+import type { VideoPerSecondMetric } from '../../../types/plotMetrics';
 import { formatTimestamp, toApiChannelName, toBackendPort } from '../types';
+
+// SOW-052: Video segment result with per-second metrics
+export interface VideoSegmentResult {
+  channel: string;
+  segmentIndex: number;
+  segmentName: string;
+  segmentStartTime: number;  // Timestamp when segment started
+  perSecondMetrics: VideoPerSecondMetric[];
+}
 
 // Constants
 const CHANNELS = ['CH 1', 'CH 2', 'CH 3', 'CH 4', 'CH 5'] as const;
@@ -56,6 +67,8 @@ export interface UseTestEngineReturn {
   logEntries: LogEntry[];
   // SOW-050: Current event's channel configs for per-event plot mode
   currentEventConfigs: ChannelConfig[] | null;
+  // SOW-052: Video segment results with per-second metrics for plotting
+  videoSegmentResults: VideoSegmentResult[];
   // System checks
   systemChecks: SystemChecks;
   systemReady: boolean;
@@ -122,6 +135,8 @@ export function useTestEngine({
   const [logEntries, setLogEntries] = useState<LogEntry[]>([]);
   // SOW-050: Track current event's channel configs for per-event plot mode switching
   const [currentEventConfigs, setCurrentEventConfigs] = useState<ChannelConfig[] | null>(null);
+  // SOW-052: Track completed video segments with per-second metrics
+  const [videoSegmentResults, setVideoSegmentResults] = useState<VideoSegmentResult[]>([]);
 
   // System checks state
   const [systemChecks, setSystemChecks] = useState<SystemChecks>(createInitialSystemChecks);
@@ -144,6 +159,8 @@ export function useTestEngine({
   const healthCheckRef = useRef<number | null>(null);
   const healthFailCountRef = useRef(0);
   const backendDiedRef = useRef(false);
+  // SOW-052: Track segment start times for video per-second metrics timestamping
+  const segmentStartTimesRef = useRef<Record<number, number>>({});
 
   // Compute systemReady from checks
   const systemReady =
@@ -562,6 +579,11 @@ export function useTestEngine({
             }
           }
 
+          // SOW-052: Track segment start time when it begins testing
+          if (segment.state === 'testing' && !segmentStartTimesRef.current[segment.index]) {
+            segmentStartTimesRef.current[segment.index] = Date.now();
+          }
+
           // Log segment completion results once
           if (segment.state === 'populated' && !loggedCompletedSegmentsRef.current.has(segment.index)) {
             loggedCompletedSegmentsRef.current.add(segment.index);
@@ -596,6 +618,28 @@ export function useTestEngine({
                 const statusIcon = ch.status === 'healthy' ? '✓' : ch.status === 'degraded' ? '⚠' : '✗';
                 addLogEntry(`  ${statusIcon} ${channelName}: ${chFormatted}`, ch.status === 'healthy' ? 'success' : ch.status === 'degraded' ? 'warning' : 'error');
               });
+
+              // SOW-052: Extract video per-second metrics for plotting
+              if (segment.channels && segment.channels.length > 0) {
+                const segmentStartTime = segmentStartTimesRef.current[segment.index] || Date.now();
+                segment.channels.forEach((ch: { port: string; videoMetrics?: { perSecondMetrics?: VideoPerSecondMetric[] } }) => {
+                  const perSecondMetrics = ch.videoMetrics?.perSecondMetrics;
+                  if (perSecondMetrics && perSecondMetrics.length > 0) {
+                    const portNum = ch.port.replace('port', '');
+                    const channelName = `CH ${portNum}`;
+                    setVideoSegmentResults(prev => [
+                      ...prev,
+                      {
+                        channel: channelName,
+                        segmentIndex: segment.index,
+                        segmentName: segment.event_name,
+                        segmentStartTime,
+                        perSecondMetrics,
+                      },
+                    ]);
+                  }
+                });
+              }
             }
           }
         }
@@ -609,19 +653,16 @@ export function useTestEngine({
                 return `CH ${portNum}` === ch || c.port === toApiChannelName(ch);
               }
             );
-            // Use interval data if available for variance visibility
-            // Pick a random interval reading to show natural throughput fluctuation
-            let throughput = apiChannel?.throughputMbps || 0;
-            const intervals = apiChannel?.intervals;
-            if (intervals && intervals.length > 0) {
-              // Use a random interval reading to show variance
-              const randomIdx = Math.floor(Math.random() * intervals.length);
-              throughput = intervals[randomIdx].throughput_mbps || throughput;
-            }
+            // Use the throughput value from the API
+            const throughput = apiChannel?.throughputMbps || 0;
             return {
               channel: ch,
               throughputMbps: throughput,
               status: apiChannel?.status || 'idle',
+              // Pass through video/lidar metrics for logging
+              jitterMs: apiChannel?.jitterMs,
+              lossPercent: apiChannel?.lossPercent,
+              trafficType: apiChannel?.trafficType,
             };
           });
           setChannelMetrics(updatedMetrics);
@@ -630,12 +671,22 @@ export function useTestEngine({
           if (pollCountRef.current % 2 === 0) {
             const activeChannels = updatedMetrics.filter(m => m.throughputMbps > 0);
             if (activeChannels.length > 0) {
-              // Log individual channel throughput
-              activeChannels.forEach(m => {
-                const formatted = m.throughputMbps >= 1000
+              // Log individual channel throughput with additional metrics
+              activeChannels.forEach((m: { channel: string; throughputMbps: number; jitterMs?: number; lossPercent?: number; trafficType?: string }) => {
+                const throughputFormatted = m.throughputMbps >= 1000
                   ? `${(m.throughputMbps / 1000).toFixed(2)} Gbps`
-                  : `${m.throughputMbps.toFixed(0)} Mbps`;
-                addLogEntry(`📊 ${m.channel}: ${formatted}`, 'info');
+                  : `${m.throughputMbps.toFixed(1)} Mbps`;
+
+                // Build metrics string with available data
+                let metricsStr = throughputFormatted;
+                if (m.jitterMs !== undefined && m.jitterMs !== null) {
+                  metricsStr += ` | jitter: ${m.jitterMs.toFixed(2)}ms`;
+                }
+                if (m.lossPercent !== undefined && m.lossPercent !== null) {
+                  metricsStr += ` | loss: ${m.lossPercent.toFixed(2)}%`;
+                }
+
+                addLogEntry(`📊 ${m.channel}: ${metricsStr}`, 'info');
               });
 
               // Log aggregate if multiple channels
@@ -643,20 +694,63 @@ export function useTestEngine({
                 const totalMbps = activeChannels.reduce((sum, m) => sum + m.throughputMbps, 0);
                 const formatted = totalMbps >= 1000
                   ? `${(totalMbps / 1000).toFixed(2)} Gbps`
-                  : `${totalMbps.toFixed(0)} Mbps`;
+                  : `${totalMbps.toFixed(1)} Mbps`;
                 addLogEntry(`📈 Total: ${formatted}`, 'info');
               }
             }
           }
         } else if (currentSegment && currentSegment.state === 'testing') {
-          // Segment is testing but no real-time channel data yet
-          // Show expected traffic in metrics so table/plot update during testing
+          // Segment is testing - check for live metrics from backend (SOW-051)
+          const liveMetrics = data.live_metrics;
           const segmentIndex = currentSegment.index;
           const segmentData = data.segments?.[segmentIndex];
           const segChannelConfigs = segmentData?.channel_configs || [];
 
-          if (segChannelConfigs.length > 0) {
-            // Create metrics showing "testing" status with expected traffic type
+          if (liveMetrics && liveMetrics.length > 0) {
+            // SOW-051: Use REAL live metrics from iperf3 streaming
+            const liveMetricsMap = new Map(
+              liveMetrics.map((m: { port: string; throughputMbps: number; status: string; jitterMs?: number; lossPercent?: number }) => [m.port, m])
+            );
+
+            const testingMetrics = CHANNELS.map((ch) => {
+              const portName = `port${ch.replace('CH ', '')}`;
+              const liveData = liveMetricsMap.get(portName) as { throughputMbps: number; status: string; jitterMs?: number; lossPercent?: number } | undefined;
+              const channelConfig = segChannelConfigs.find(
+                (cc: { channel: string; trafficType: string }) => cc.channel === ch
+              );
+
+              return {
+                channel: ch,
+                throughputMbps: liveData?.throughputMbps || 0,
+                status: (liveData?.status || 'idle') as 'testing' | 'idle' | 'active' | 'error' | 'disconnected',
+                trafficType: channelConfig?.trafficType,
+                jitterMs: liveData?.jitterMs,
+                lossPercent: liveData?.lossPercent,
+              };
+            });
+            setChannelMetrics(testingMetrics);
+
+            // Log live throughput every 2 polls
+            if (pollCountRef.current % 2 === 0) {
+              const activeChannels = testingMetrics.filter(m => m.throughputMbps > 0);
+              if (activeChannels.length > 0) {
+                activeChannels.forEach((m) => {
+                  const throughputFormatted = m.throughputMbps >= 1000
+                    ? `${(m.throughputMbps / 1000).toFixed(2)} Gbps`
+                    : `${m.throughputMbps.toFixed(1)} Mbps`;
+                  let metricsStr = throughputFormatted;
+                  if (m.jitterMs !== undefined && m.jitterMs !== null) {
+                    metricsStr += ` | jitter: ${m.jitterMs.toFixed(2)}ms`;
+                  }
+                  if (m.lossPercent !== undefined && m.lossPercent !== null) {
+                    metricsStr += ` | loss: ${m.lossPercent.toFixed(2)}%`;
+                  }
+                  addLogEntry(`📊 ${m.channel}: ${metricsStr}`, 'info');
+                });
+              }
+            }
+          } else if (segChannelConfigs.length > 0) {
+            // Fallback: No live metrics yet, show expected traffic type
             const testingMetrics = CHANNELS.map((ch) => {
               const channelConfig = segChannelConfigs.find(
                 (cc: { channel: string; trafficType: string }) => cc.channel === ch
@@ -680,14 +774,26 @@ export function useTestEngine({
                 channel: ch,
                 throughputMbps: isActive ? expectedThroughput : 0,
                 status: (isActive ? 'testing' : 'idle') as 'testing' | 'idle',
+                trafficType: channelConfig?.trafficType,
               };
             });
             setChannelMetrics(testingMetrics);
-          }
 
-          // Log waiting status periodically
-          if (pollCountRef.current % 3 === 0) {
-            addLogEntry(`⏳ Segment "${currentSegment.event_name}" running...`, 'info');
+            // Log running status with traffic types
+            if (pollCountRef.current % 3 === 0) {
+              const activeConfigs = segChannelConfigs.filter(
+                (cc: { trafficType: string }) => cc.trafficType !== 'off'
+              );
+              const trafficTypes = activeConfigs.map(
+                (cc: { channel: string; trafficType: string }) => `${cc.channel}: ${cc.trafficType}`
+              ).join(', ');
+              addLogEntry(`⏳ "${currentSegment.event_name}" testing: ${trafficTypes}`, 'info');
+            }
+          } else {
+            // No channel configs, just log segment name
+            if (pollCountRef.current % 3 === 0) {
+              addLogEntry(`⏳ Segment "${currentSegment.event_name}" running...`, 'info');
+            }
           }
         }
         return;
@@ -813,6 +919,9 @@ export function useTestEngine({
     pollCountRef.current = 0; // Reset poll counter for aggregate logging
     loggedSkippedChannelsRef.current.clear(); // Reset skipped channels log
     loggedCompletedSegmentsRef.current.clear(); // Reset completed segments log
+    // SOW-052: Reset video segment tracking for new test
+    setVideoSegmentResults([]);
+    segmentStartTimesRef.current = {};
     backendDiedRef.current = false;
     addLogEntry('Load test started', 'info');
 
@@ -1042,6 +1151,8 @@ export function useTestEngine({
     setChannelMetrics(prev => prev.map(m => ({ ...m, status: 'idle' as const })));
     // SOW-050: Reset current event configs on stop
     setCurrentEventConfigs(null);
+
+    addLogEntry('Test stopped', 'info');
   }, [addLogEntry, stopHealthMonitoring]);
 
   // Reset test - FULL STOP that breaks out of all loops
@@ -1085,6 +1196,9 @@ export function useTestEngine({
     setLogEntries([]);
     // SOW-050: Reset current event configs on reset
     setCurrentEventConfigs(null);
+    // SOW-052: Clear video segment results and segment start times
+    setVideoSegmentResults([]);
+    segmentStartTimesRef.current = {};
     sessionIdRef.current = null;
     setAutoRestartCountdown(null);
     setIsResetting(false);
@@ -1182,6 +1296,8 @@ export function useTestEngine({
     logEntries,
     // SOW-050: Current event's channel configs for per-event plot mode
     currentEventConfigs,
+    // SOW-052: Video segment results with per-second metrics for plotting
+    videoSegmentResults,
     // System checks
     systemChecks,
     systemReady,

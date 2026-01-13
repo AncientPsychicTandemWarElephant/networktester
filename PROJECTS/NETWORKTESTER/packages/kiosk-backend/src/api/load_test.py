@@ -327,6 +327,12 @@ async def run_load_test(session_id: str) -> None:
                 if not port_config:
                     return {"port": port, "throughput_mbps": 0, "status": "failed"}
 
+                # Validate interface is UP before running test
+                if not interface_manager.is_port_up(port):
+                    interface_name = port_config.get("interface", port)
+                    logger.warning(f"Skipping test on {port} - interface {interface_name} is DOWN")
+                    return {"port": port, "throughput_mbps": 0, "status": "disconnected"}
+
                 iperf3_port = 5201 + port_index
 
                 try:
@@ -669,6 +675,8 @@ async def run_video_test(
                 "gopSize": video_results.get("gop_size", 30),
                 "avgBitrateKbps": int(throughput_mbps * 1000),
                 "profile": traffic_type,
+                # SOW-052: Per-second time-series data for plotting
+                "perSecondMetrics": video_results.get("per_second_metrics", []),
             },
         }
 
@@ -1064,6 +1072,20 @@ async def run_segment_tests(
         traffic_type = port_info["traffic_type"]
         port_config = port_info["port_config"]
 
+        # Validate interface is UP before running any traffic tests
+        # This prevents showing fake throughput for disconnected interfaces
+        interface_manager = get_interface_manager()
+        if not interface_manager.is_port_up(port):
+            interface_name = port_config.get("interface", port) if port_config else port
+            logger.warning(f"Skipping test on {port} - interface {interface_name} is DOWN")
+            return {
+                "port": port,
+                "channel": port.replace("port", "CH "),
+                "throughput_mbps": 0,
+                "status": "disconnected",
+                "error": f"Interface {interface_name} is not connected",
+            }
+
         # SOW-040: Route video profiles to true video validation
         if traffic_type in VIDEO_PROFILES and video_available and agent_client:
             return await run_video_test(
@@ -1105,9 +1127,11 @@ async def run_segment_tests(
         # SOW-051: Define callback for live metrics updates
         def on_interval(interval: dict) -> None:
             """Called for each iperf3 interval - updates session live metrics."""
+            throughput = interval.get("throughput_mbps", 0)
+            logger.info(f"[LIVE] {port}: {throughput:.1f} Mbps interval received")
             if session:
                 session.update_live_metrics_sync(port, {
-                    "throughputMbps": interval.get("throughput_mbps", 0),
+                    "throughputMbps": throughput,
                     "jitterMs": interval.get("jitter_ms"),
                     "lossPercent": (
                         interval.get("lost_packets", 0) / max(interval.get("packets", 1), 1) * 100
@@ -1247,6 +1271,10 @@ async def run_event_chunked_test(session_id: str) -> None:
     channel_configs = config.get("channel_configs", [])
     ports = config.get("ports", [])
 
+    # SOW-053: Debug logging for channel_configs (SOURCE OF TRUTH)
+    logger.info(f"SOW-053 DEBUG: channel_configs from request = {channel_configs}")
+    logger.info(f"SOW-053 DEBUG: events = {events}")
+
     # Build segments from events
     segments = build_segments(events, total_duration, channel_configs)
 
@@ -1327,14 +1355,46 @@ async def run_event_chunked_test(session_id: str) -> None:
                 ]
 
             # Start iperf3 servers on Agent
+            # IMPORTANT: Only run channels that are ALL THREE:
+            # 1. Enabled in the channel table (channel_configs from request) - SOURCE OF TRUTH
+            # 2. Configured in the event with trafficType != "off"
+            # 3. Have their interface physically UP
             active_ports = []
             skipped_ports = []
-            for j, port in enumerate(ports):
+
+            # SOW-053: Build set of ALLOWED ports from original channel_configs
+            # Channel table is the SOURCE OF TRUTH - events cannot override "off" channels
+            allowed_ports = set()
+            for cc in channel_configs:
+                port = channel_to_port(cc.get("channel", ""))
+                traffic_type = cc.get("trafficType", "off")
+                if port and traffic_type and traffic_type != "off":
+                    allowed_ports.add(port)
+
+            logger.info(f"Channel table allows ports: {allowed_ports}")
+
+            # Build a map of what channels the EVENT wants to run
+            event_channel_map = {}
+            for cc in seg_channels:
+                port = channel_to_port(cc.get("channel", ""))
+                traffic_type = cc.get("trafficType", "off")
+                if traffic_type and traffic_type != "off":
+                    # SOW-053: Only include if port is allowed by channel table
+                    if port in allowed_ports:
+                        event_channel_map[port] = traffic_type
+                    else:
+                        logger.info(f"Filtering out {port}: disabled in channel table (source of truth)")
+
+            logger.info(f"Event wants to run (after filtering): {event_channel_map}")
+
+            # Now check which of those channels have interfaces UP
+            for port, traffic_type in event_channel_map.items():
                 port_config = interface_manager.get_port_config(port)
                 if not port_config:
+                    logger.warning(f"Skipping {port}: no port config found")
                     continue
 
-                # Check if port's interface is actually up before trying to use it
+                # Check if port's interface is actually up
                 if not interface_manager.is_port_up(port):
                     logger.warning(f"Skipping {port}: interface {port_config.get('interface')} is DOWN")
                     skipped_ports.append({
@@ -1343,22 +1403,16 @@ async def run_event_chunked_test(session_id: str) -> None:
                     })
                     continue
 
-                # Find traffic type for this channel
-                traffic_type = "bulk-tcp"  # default
-                for cc in seg_channels:
-                    if channel_to_port(cc.get("channel", "")) == port:
-                        traffic_type = cc.get("trafficType", "bulk-tcp")
-                        break
+                # Get port index for iperf3 port assignment
+                port_num = int(port.replace("port", "")) - 1
+                iperf3_port = 5201 + port_num
 
-                if traffic_type == "off":
-                    continue
-
-                iperf3_port = 5201 + j
+                logger.info(f"Running {port} with traffic_type={traffic_type}, iperf3_port={iperf3_port}")
                 try:
                     await agent_client.start_iperf3_server(iperf3_port)
                     active_ports.append({
                         "port": port,
-                        "port_index": j,  # SOW-040: For video port allocation
+                        "port_index": port_num,
                         "iperf3_port": iperf3_port,
                         "traffic_type": traffic_type,
                         "port_config": port_config,

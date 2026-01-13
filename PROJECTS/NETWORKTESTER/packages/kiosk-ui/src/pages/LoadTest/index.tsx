@@ -3,6 +3,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAgentStatus, useProfiles } from '../../hooks';
+import { api } from '../../api/kiosk-backend';
 import {
   TestPageLayout,
   LOAD_TEST_CONFIG,
@@ -12,6 +13,13 @@ import {
   type ChannelConfig,
   type TestPresetConfig,
 } from '../../components/TestPage';
+import type {
+  TestResultsState,
+  ChannelActivityData,
+  ActivitySegment,
+  ResultEvent,
+  TestSummary,
+} from '../../components/TestResults/types';
 import {
   TimelineEditorPopup,
   ProfileSettingsPanel,
@@ -57,6 +65,7 @@ export default function LoadTest() {
   const [channelCount, setChannelCount] = useState(4); // Max 4 channels
   const [isTimelineEditorOpen, setIsTimelineEditorOpen] = useState(false);
   const [isProfileSettingsOpen, setIsProfileSettingsOpen] = useState(false);
+  const [isAutoDetecting, setIsAutoDetecting] = useState(false);
 
   const isAgentConnected = agentStatus?.status === 'connected';
 
@@ -220,17 +229,141 @@ export default function LoadTest() {
     }
   }, [currentProfile, deleteProfile, testEngine]);
 
-  // Navigation
+  // Auto-detect connected channels
+  // Calls the preflight API to detect which interfaces are up
+  // Updates channelConfigs to activate only detected channels
+  // SOW-043: Updated interface mapping (matches CLAUDE.md USB-ETH Interface Mapping)
+  //   CH 1 = eth2 (TP-Link USB-ETH) @ 10.42.0.50 - Tether to Agent
+  //   CH 2 = eth3 (TP-Link USB-ETH) @ 10.42.0.52
+  //   CH 3 = eth1 (TP-Link USB-ETH) @ 10.42.0.53
+  //   CH 4 = eth4 (Additional adapter) @ 10.42.0.54 (if present)
+  // Note: eth0 (Pi onboard ethernet) is no longer used
+  const handleAutoDetect = useCallback(async () => {
+    setIsAutoDetecting(true);
+    testEngine.addLogEntry('Auto-detecting connected channels...', 'info');
+
+    try {
+      const response = await api.get('/preflight');
+      const data = response.data;
+
+      // Get interfaces that are up from the preflight response
+      const interfacesUp: string[] = data.checks?.network_interfaces?.details?.up || [];
+
+      // Map interfaces to channel numbers
+      // MUST MATCH backend interface_manager.py PORT_INTERFACE_MAP:
+      //   port1 (CH 1) = eth3
+      //   port2 (CH 2) = eth1
+      //   port3 (CH 3) = eth2
+      //   port4 (CH 4) = eth4
+      const interfaceToChannel: Record<string, number> = {
+        'eth3': 1,  // port1 → CH 1 (tether to Agent @ 10.42.0.50)
+        'eth1': 2,  // port2 → CH 2 (@ 10.42.0.52)
+        'eth2': 3,  // port3 → CH 3 (@ 10.42.0.53)
+        'eth4': 4,  // port4 → CH 4 (@ 10.42.0.54)
+      };
+      const detectedChannels = interfacesUp
+        .map((iface: string) => {
+          const channelNum = interfaceToChannel[iface];
+          if (channelNum) {
+            return `CH ${channelNum}`;
+          }
+          return null;
+        })
+        .filter((ch): ch is string => ch !== null);
+
+      if (detectedChannels.length === 0) {
+        testEngine.addLogEntry('No connected interfaces detected', 'warning');
+        setIsAutoDetecting(false);
+        return;
+      }
+
+      // Update channel configs - activate detected channels, deactivate others
+      const newConfigs = CHANNELS.map((ch) => ({
+        channel: ch,
+        trafficType: detectedChannels.includes(ch) ? 'bulk-tcp' as const : 'off' as const,
+      }));
+
+      setChannelConfigs(newConfigs);
+
+      // Update channel count to match the highest detected channel
+      // e.g., if channels 3 and 4 are detected, set count to 4
+      const maxDetectedChannel = Math.max(
+        ...detectedChannels.map((ch) => parseInt(ch.replace('CH ', ''), 10))
+      );
+      setChannelCount(Math.min(maxDetectedChannel, 4));
+
+      testEngine.addLogEntry(
+        `Detected ${detectedChannels.length} channel(s): ${detectedChannels.join(', ')}`,
+        'success'
+      );
+    } catch (error) {
+      testEngine.addLogEntry('Failed to auto-detect channels', 'error');
+    }
+
+    setIsAutoDetecting(false);
+  }, [testEngine]);
+
+  // Navigation - construct proper TestResultsState
   const handleViewResults = useCallback(() => {
-    navigate('/results', {
-      state: {
-        testType: 'load',
-        channelConfigs,
-        plan,
-        elapsed: testEngine.elapsed,
-      },
-    });
-  }, [navigate, channelConfigs, plan, testEngine.elapsed]);
+    const duration = testEngine.elapsed;
+
+    // Build channelActivity from channelConfigs and final metrics
+    const channelActivity: ChannelActivityData[] = channelConfigs
+      .slice(0, channelCount)
+      .filter((c) => c.trafficType !== 'off')
+      .map((config) => {
+        const metrics = testEngine.channelMetrics.find((m) => m.channel === config.channel);
+        const throughput = metrics?.throughputMbps || 0;
+
+        // Create a single segment spanning the test duration
+        const segment: ActivitySegment = {
+          startTime: 0,
+          endTime: duration,
+          level: throughput,
+          mode: config.trafficType.toUpperCase(),
+        };
+
+        return {
+          channel: config.channel,
+          segments: [segment],
+          summaryValue: throughput > 0 ? `Max: ${Math.round(throughput)} Mbps` : 'Inactive',
+        };
+      });
+
+    // Convert plan events to ResultEvent format
+    const events: ResultEvent[] = plan.events.map((e) => ({
+      time: e.time,
+      type: 'plan_event' as const,
+      icon: '▶',
+      label: e.name,
+      severity: 'info' as const,
+    }));
+
+    // Build summary
+    const activeChannels = channelConfigs.slice(0, channelCount).filter((c) => c.trafficType !== 'off').length;
+    const throughputs = testEngine.channelMetrics
+      .filter((m) => m.throughputMbps > 0)
+      .map((m) => m.throughputMbps);
+    const totalThroughput = throughputs.reduce((sum, t) => sum + t, 0);
+
+    const summary: TestSummary = {
+      duration,
+      activeChannels,
+      planName: currentProfile?.name,
+      avgThroughput: throughputs.length > 0 ? Math.round(totalThroughput / throughputs.length) : 0,
+      peakThroughput: throughputs.length > 0 ? Math.round(Math.max(...throughputs)) : 0,
+    };
+
+    const resultsState: TestResultsState = {
+      testType: 'load',
+      duration,
+      channelActivity,
+      events,
+      summary,
+    };
+
+    navigate('/results', { state: resultsState });
+  }, [navigate, channelConfigs, channelCount, plan, testEngine.elapsed, testEngine.channelMetrics, currentProfile]);
 
   const handleNewTest = useCallback(() => {
     testEngine.resetTest();
@@ -313,6 +446,16 @@ export default function LoadTest() {
         onSetProductionProfile={handleSetProductionProfile}
         isAgentConnected={isAgentConnected}
         onSelectPreset={handleSelectPreset}
+        onAutoDetect={handleAutoDetect}
+        isAutoDetecting={isAutoDetecting}
+        systemReady={testEngine.systemReady}
+        isCheckingSystem={testEngine.isCheckingSystem}
+        onSystemReset={testEngine.handleSystemReset}
+        isResetting={testEngine.isResetting}
+        resetResult={testEngine.resetResult}
+        autoRestartCountdown={testEngine.autoRestartCountdown}
+        currentEventConfigs={testEngine.currentEventConfigs}
+        videoSegmentResults={testEngine.videoSegmentResults}
       />
 
       {/* Timeline Editor Popup */}
