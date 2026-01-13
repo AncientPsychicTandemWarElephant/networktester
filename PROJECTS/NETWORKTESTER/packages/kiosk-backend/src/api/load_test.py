@@ -1025,6 +1025,7 @@ async def run_segment_tests(
     video_stream_service=None,
     rs485_command_service=None,
     lidar_simulator_service=None,
+    session=None,  # SOW-051: Pass session for live metrics
 ) -> list:
     """Run tests for all ports in a segment.
 
@@ -1101,25 +1102,63 @@ async def run_segment_tests(
 
         profile = TRAFFIC_PROFILES.get(traffic_type, TRAFFIC_PROFILES["bulk-tcp"])
 
+        # SOW-051: Define callback for live metrics updates
+        def on_interval(interval: dict) -> None:
+            """Called for each iperf3 interval - updates session live metrics."""
+            if session:
+                session.update_live_metrics_sync(port, {
+                    "throughputMbps": interval.get("throughput_mbps", 0),
+                    "jitterMs": interval.get("jitter_ms"),
+                    "lossPercent": (
+                        interval.get("lost_packets", 0) / max(interval.get("packets", 1), 1) * 100
+                        if interval.get("packets") else None
+                    ),
+                    "status": "testing",
+                })
+
         try:
             if profile["protocol"] == "udp":
-                result = await iperf3_runner.run_udp_test(
-                    server_ip=agent_ip,
-                    port=iperf3_port,
-                    duration=duration,
-                    bandwidth=profile.get("bandwidth", "1G"),
-                    namespace=port_config.get("namespace"),
-                    bind_ip=port_config.get("ip"),
-                )
+                # SOW-051: Use streaming for UDP tests when session available
+                if session:
+                    result = await iperf3_runner.run_udp_test_streaming(
+                        server_ip=agent_ip,
+                        port=iperf3_port,
+                        duration=duration,
+                        bandwidth=profile.get("bandwidth", "1G"),
+                        namespace=port_config.get("namespace"),
+                        bind_ip=port_config.get("ip"),
+                        on_interval=on_interval,
+                    )
+                else:
+                    result = await iperf3_runner.run_udp_test(
+                        server_ip=agent_ip,
+                        port=iperf3_port,
+                        duration=duration,
+                        bandwidth=profile.get("bandwidth", "1G"),
+                        namespace=port_config.get("namespace"),
+                        bind_ip=port_config.get("ip"),
+                    )
             else:
-                result = await iperf3_runner.run_tcp_test(
-                    server_ip=agent_ip,
-                    port=iperf3_port,
-                    duration=duration,
-                    parallel=profile.get("streams", 4),
-                    namespace=port_config.get("namespace"),
-                    bind_ip=port_config.get("ip"),
-                )
+                # SOW-051: Use streaming for TCP tests when session available
+                if session:
+                    result = await iperf3_runner.run_tcp_test_streaming(
+                        server_ip=agent_ip,
+                        port=iperf3_port,
+                        duration=duration,
+                        parallel=profile.get("streams", 4),
+                        namespace=port_config.get("namespace"),
+                        bind_ip=port_config.get("ip"),
+                        on_interval=on_interval,
+                    )
+                else:
+                    result = await iperf3_runner.run_tcp_test(
+                        server_ip=agent_ip,
+                        port=iperf3_port,
+                        duration=duration,
+                        parallel=profile.get("streams", 4),
+                        namespace=port_config.get("namespace"),
+                        bind_ip=port_config.get("ip"),
+                    )
 
             throughput = result.get("throughput_mbps", 0)
             status = "healthy" if throughput > 800 else "degraded" if throughput > 400 else "failed"
@@ -1343,6 +1382,7 @@ async def run_event_chunked_test(session_id: str) -> None:
             lidar_simulator_service = get_lidar_simulator_service()
 
             # Run tests for all active ports
+            # SOW-051: Pass session for live metrics streaming
             port_results = await run_segment_tests(
                 active_ports,
                 segment_duration,
@@ -1352,7 +1392,11 @@ async def run_event_chunked_test(session_id: str) -> None:
                 video_stream_service=video_stream_service,
                 rs485_command_service=rs485_command_service,
                 lidar_simulator_service=lidar_simulator_service,
+                session=session,
             )
+
+            # SOW-051: Clear live metrics after segment completes
+            session.clear_live_metrics()
 
             # Stop servers
             await agent_client.stop_all_iperf3_servers()
@@ -1513,14 +1557,46 @@ async def get_load_test_metrics(
 
     # SOW-036: Handle event-chunked response format
     if test_method == "event-chunked":
+        segments = results.get("segments", [])
+
+        # SOW-051: Include live metrics when testing
+        live_metrics = session.get_live_metrics()
+        current_segment = results.get("current_segment")
+
+        # Merge live metrics into response if we're testing and have live data
+        if current_segment and live_metrics:
+            # Build enhanced response with live data
+            live_channels = [
+                {
+                    "port": m.get("port", ""),
+                    "throughputMbps": m.get("throughputMbps", 0),
+                    "jitterMs": m.get("jitterMs"),
+                    "lossPercent": m.get("lossPercent"),
+                    "status": "testing",
+                }
+                for m in live_metrics
+            ]
+
+            return {
+                "session_id": session.session_id,
+                "status": session.status,
+                "test_method": "event-chunked",
+                "elapsed_seconds": round(session.elapsed_seconds, 2),
+                "total_seconds": session.config.get("duration_seconds", 120),
+                "current_segment": current_segment,
+                "segments": segments,
+                "live_metrics": live_channels,  # SOW-051: Real-time data
+                "live": True,  # Flag indicating live data is present
+            }
+
         return {
             "session_id": session.session_id,
             "status": session.status,
             "test_method": "event-chunked",
             "elapsed_seconds": round(session.elapsed_seconds, 2),
             "total_seconds": session.config.get("duration_seconds", 120),
-            "current_segment": results.get("current_segment"),
-            "segments": results.get("segments", []),
+            "current_segment": current_segment,
+            "segments": segments,
         }
 
     # Continuous method - existing format

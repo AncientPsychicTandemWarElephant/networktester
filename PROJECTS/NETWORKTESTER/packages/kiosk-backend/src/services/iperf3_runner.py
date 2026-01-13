@@ -3,11 +3,149 @@
 import asyncio
 import json
 import logging
+import re
 import shutil
 import subprocess
-from typing import Optional, Any
+import time
+from typing import Optional, Any, Callable, Awaitable, Union
 
 logger = logging.getLogger(__name__)
+
+
+# =============================================================================
+# SOW-051: Real-time Streaming Support
+# =============================================================================
+
+# Type alias for interval callback - supports both sync and async
+IntervalCallback = Callable[[dict[str, Any]], Union[Awaitable[None], None]]
+
+# TCP text format: "[  5]   0.00-1.00   sec   112 MBytes   941 Mbits/sec    0   3.01 MBytes"
+TCP_INTERVAL_PATTERN = re.compile(
+    r'\[\s*\d+\]\s+'                          # Stream ID: [  5]
+    r'(\d+\.?\d*)-(\d+\.?\d*)\s+sec\s+'       # Interval: 0.00-1.00 sec
+    r'[\d.]+\s+[KMG]?Bytes\s+'                # Transfer: 112 MBytes
+    r'([\d.]+)\s+([KMG]?)bits/sec'            # Bitrate: 941 Mbits/sec
+)
+
+# UDP text format: "[  5]   0.00-1.00   sec   112 MBytes   941 Mbits/sec  0.023 ms  0/1000 (0%)"
+UDP_INTERVAL_PATTERN = re.compile(
+    r'\[\s*\d+\]\s+'                          # Stream ID: [  5]
+    r'(\d+\.?\d*)-(\d+\.?\d*)\s+sec\s+'       # Interval: 0.00-1.00 sec
+    r'[\d.]+\s+[KMG]?Bytes\s+'                # Transfer: 112 MBytes
+    r'([\d.]+)\s+([KMG]?)bits/sec\s+'         # Bitrate: 941 Mbits/sec
+    r'([\d.]+)\s+ms\s+'                       # Jitter: 0.023 ms
+    r'(\d+)/(\d+)'                            # Lost/Total packets: 0/1000
+)
+
+
+def parse_json_stream_line(line: str) -> Optional[dict[str, Any]]:
+    """Parse a single line from iperf3 --json-stream output.
+
+    The --json-stream output emits one JSON object per line:
+    - Start object: {"start": {...}}
+    - Interval objects: {"intervals": [{"sum": {"bits_per_second": ...}}]}
+    - End object: {"end": {...}}
+
+    Args:
+        line: A single line from iperf3 stdout
+
+    Returns:
+        Parsed interval data or None if not an interval line
+    """
+    line = line.strip()
+    if not line:
+        return None
+
+    try:
+        data = json.loads(line)
+    except json.JSONDecodeError:
+        logger.debug(f"Non-JSON line from iperf3: {line[:100]}")
+        return None
+
+    # Extract interval data if present
+    if "intervals" in data:
+        intervals = data["intervals"]
+        if intervals and len(intervals) > 0:
+            interval = intervals[0]
+            sum_data = interval.get("sum", {})
+
+            result = {
+                "start": sum_data.get("start", 0),
+                "end": sum_data.get("end", 0),
+                "throughput_mbps": round(sum_data.get("bits_per_second", 0) / 1_000_000, 2),
+                "bytes": sum_data.get("bytes", 0),
+                "retransmits": sum_data.get("retransmits"),  # TCP only
+                "jitter_ms": sum_data.get("jitter_ms"),      # UDP only
+                "lost_packets": sum_data.get("lost_packets"),  # UDP only
+                "packets": sum_data.get("packets"),          # UDP only
+            }
+            return result
+
+    return None
+
+
+def parse_text_interval_line(line: str, is_udp: bool = False) -> Optional[dict[str, Any]]:
+    """Parse a single iperf3 text interval output line.
+
+    Args:
+        line: A single line from iperf3 stdout
+        is_udp: True if UDP test (different output format)
+
+    Returns:
+        Parsed interval data or None if not an interval line
+    """
+    multipliers = {'': 1e-6, 'K': 1e-3, 'M': 1, 'G': 1000}
+
+    if is_udp:
+        match = UDP_INTERVAL_PATTERN.search(line)
+        if match:
+            value = float(match.group(3))
+            unit = match.group(4)
+            throughput_mbps = value * multipliers.get(unit, 1)
+
+            return {
+                "start": float(match.group(1)),
+                "end": float(match.group(2)),
+                "throughput_mbps": round(throughput_mbps, 2),
+                "jitter_ms": float(match.group(5)),
+                "lost_packets": int(match.group(6)),
+                "packets": int(match.group(7)),
+            }
+    else:
+        match = TCP_INTERVAL_PATTERN.search(line)
+        if match:
+            value = float(match.group(3))
+            unit = match.group(4)
+            throughput_mbps = value * multipliers.get(unit, 1)
+
+            return {
+                "start": float(match.group(1)),
+                "end": float(match.group(2)),
+                "throughput_mbps": round(throughput_mbps, 2),
+            }
+
+    return None
+
+
+async def check_json_stream_support(iperf3_path: str) -> bool:
+    """Check if iperf3 supports --json-stream option.
+
+    Args:
+        iperf3_path: Path to iperf3 binary
+
+    Returns:
+        True if --json-stream is supported
+    """
+    try:
+        process = await asyncio.create_subprocess_exec(
+            iperf3_path, "--help",
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        stdout, _ = await process.communicate()
+        return b"--json-stream" in stdout
+    except Exception:
+        return False
 
 
 class Iperf3RunnerError(Exception):
@@ -209,6 +347,250 @@ class Iperf3Runner:
             raise Iperf3RunnerError(f"Failed to parse iperf3 output: {e}")
         except Exception as e:
             raise Iperf3RunnerError(f"iperf3 execution failed: {e}")
+
+    # =========================================================================
+    # SOW-051: Streaming Test Methods
+    # =========================================================================
+
+    async def run_tcp_test_streaming(
+        self,
+        server_ip: str,
+        port: int = 5201,
+        duration: int = 10,
+        parallel: int = 1,
+        namespace: Optional[str] = None,
+        bind_ip: Optional[str] = None,
+        on_interval: Optional[IntervalCallback] = None,
+    ) -> dict[str, Any]:
+        """Run TCP throughput test with real-time interval streaming.
+
+        Attempts --json-stream first, falls back to text parsing if unavailable.
+
+        Args:
+            server_ip: iperf3 server IP
+            port: iperf3 server port
+            duration: Test duration in seconds
+            parallel: Number of parallel streams
+            namespace: Network namespace (optional)
+            bind_ip: Bind address (optional)
+            on_interval: Callback for each interval (called with throughput data)
+
+        Returns:
+            dict with throughput_mbps, intervals, min_mbps, max_mbps
+        """
+        iperf3_path = self.get_iperf3_path()
+
+        # Try --json-stream first
+        use_json_stream = await check_json_stream_support(iperf3_path)
+
+        if use_json_stream:
+            cmd = [iperf3_path, "-c", server_ip, "-p", str(port),
+                   "-t", str(duration), "-P", str(parallel),
+                   "-i", "1", "--json-stream"]
+            parser = parse_json_stream_line
+        else:
+            # Fallback to text parsing
+            cmd = [iperf3_path, "-c", server_ip, "-p", str(port),
+                   "-t", str(duration), "-P", str(parallel), "-i", "1"]
+            parser = lambda line: parse_text_interval_line(line, is_udp=False)
+
+        if bind_ip:
+            cmd.extend(["-B", bind_ip])
+
+        if namespace:
+            cmd = ["sudo", "ip", "netns", "exec", namespace] + cmd
+
+        logger.info(f"Running TCP streaming test: {' '.join(cmd)}")
+
+        intervals = []
+
+        try:
+            process = await asyncio.create_subprocess_exec(
+                *cmd,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+
+            async for line in process.stdout:
+                line_str = line.decode('utf-8', errors='ignore')
+                interval = parser(line_str)
+
+                if interval:
+                    intervals.append(interval)
+                    if on_interval:
+                        # Support both sync and async callbacks
+                        result = on_interval(interval)
+                        if asyncio.iscoroutine(result):
+                            await result
+
+            await process.wait()
+
+            if process.returncode != 0:
+                stderr = await process.stderr.read()
+                raise Iperf3RunnerError(f"iperf3 failed: {stderr.decode()}")
+
+        except Iperf3RunnerError:
+            raise
+        except Exception as e:
+            logger.error(f"Streaming test failed: {e}")
+            raise Iperf3RunnerError(f"Streaming test failed: {e}")
+
+        # Calculate final results
+        if intervals:
+            throughputs = [i['throughput_mbps'] for i in intervals]
+            return {
+                'throughput_mbps': round(sum(throughputs) / len(throughputs), 2),
+                'intervals': intervals,
+                'min_mbps': round(min(throughputs), 2),
+                'max_mbps': round(max(throughputs), 2),
+            }
+
+        return {'throughput_mbps': 0, 'intervals': [], 'error': 'No intervals captured'}
+
+    async def run_udp_test_streaming(
+        self,
+        server_ip: str,
+        port: int = 5201,
+        duration: int = 10,
+        bandwidth: str = "1G",
+        namespace: Optional[str] = None,
+        bind_ip: Optional[str] = None,
+        on_interval: Optional[IntervalCallback] = None,
+    ) -> dict[str, Any]:
+        """Run UDP test with real-time interval streaming.
+
+        Similar to TCP but includes jitter and packet loss metrics.
+
+        Args:
+            server_ip: iperf3 server IP
+            port: iperf3 server port
+            duration: Test duration in seconds
+            bandwidth: Target bandwidth (e.g., "1G", "500M")
+            namespace: Network namespace (optional)
+            bind_ip: Bind address (optional)
+            on_interval: Callback for each interval
+
+        Returns:
+            dict with throughput_mbps, jitter_ms, loss_percent, intervals
+        """
+        iperf3_path = self.get_iperf3_path()
+
+        use_json_stream = await check_json_stream_support(iperf3_path)
+
+        if use_json_stream:
+            cmd = [iperf3_path, "-c", server_ip, "-p", str(port),
+                   "-u", "-t", str(duration), "-b", bandwidth,
+                   "-i", "1", "--json-stream"]
+            parser = parse_json_stream_line
+        else:
+            cmd = [iperf3_path, "-c", server_ip, "-p", str(port),
+                   "-u", "-t", str(duration), "-b", bandwidth, "-i", "1"]
+            parser = lambda line: parse_text_interval_line(line, is_udp=True)
+
+        if bind_ip:
+            cmd.extend(["-B", bind_ip])
+
+        if namespace:
+            cmd = ["sudo", "ip", "netns", "exec", namespace] + cmd
+
+        logger.info(f"Running UDP streaming test: {' '.join(cmd)}")
+
+        intervals = []
+
+        try:
+            process = await asyncio.create_subprocess_exec(
+                *cmd,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+
+            async for line in process.stdout:
+                line_str = line.decode('utf-8', errors='ignore')
+                interval = parser(line_str)
+
+                if interval:
+                    intervals.append(interval)
+                    if on_interval:
+                        result = on_interval(interval)
+                        if asyncio.iscoroutine(result):
+                            await result
+
+            await process.wait()
+
+            if process.returncode != 0:
+                stderr = await process.stderr.read()
+                raise Iperf3RunnerError(f"iperf3 failed: {stderr.decode()}")
+
+        except Iperf3RunnerError:
+            raise
+        except Exception as e:
+            logger.error(f"Streaming UDP test failed: {e}")
+            raise Iperf3RunnerError(f"Streaming UDP test failed: {e}")
+
+        # Calculate final results including UDP-specific metrics
+        if intervals:
+            throughputs = [i['throughput_mbps'] for i in intervals]
+            jitters = [i.get('jitter_ms', 0) for i in intervals if i.get('jitter_ms') is not None]
+            total_lost = sum(i.get('lost_packets', 0) for i in intervals)
+            total_packets = sum(i.get('packets', 0) for i in intervals)
+
+            return {
+                'throughput_mbps': round(sum(throughputs) / len(throughputs), 2),
+                'min_mbps': round(min(throughputs), 2),
+                'max_mbps': round(max(throughputs), 2),
+                'jitter_ms': round(sum(jitters) / len(jitters), 3) if jitters else 0,
+                'loss_percent': round(total_lost / total_packets * 100, 2) if total_packets > 0 else 0,
+                'lost_packets': total_lost,
+                'total_packets': total_packets,
+                'intervals': intervals,
+            }
+
+        return {'throughput_mbps': 0, 'intervals': [], 'error': 'No intervals captured'}
+
+    async def run_tcp_test_with_fallback(
+        self,
+        server_ip: str,
+        port: int = 5201,
+        duration: int = 10,
+        parallel: int = 1,
+        namespace: Optional[str] = None,
+        bind_ip: Optional[str] = None,
+        on_interval: Optional[IntervalCallback] = None,
+    ) -> dict[str, Any]:
+        """Run TCP test with streaming, falling back to blocking mode on failure.
+
+        Args:
+            Same as run_tcp_test_streaming
+
+        Returns:
+            Test results dict
+        """
+        try:
+            return await self.run_tcp_test_streaming(
+                server_ip=server_ip,
+                port=port,
+                duration=duration,
+                parallel=parallel,
+                namespace=namespace,
+                bind_ip=bind_ip,
+                on_interval=on_interval,
+            )
+        except Iperf3RunnerError as e:
+            logger.warning(f"Streaming test failed, falling back to blocking mode: {e}")
+
+            # Fall back to existing blocking JSON method
+            return await self.run_tcp_test(
+                server_ip=server_ip,
+                port=port,
+                duration=duration,
+                parallel=parallel,
+                namespace=namespace,
+                bind_ip=bind_ip,
+            )
+
+    # =========================================================================
+    # Continuous streaming (for interference testing)
+    # =========================================================================
 
     def start_continuous_udp(
         self,
