@@ -23,6 +23,7 @@ import {
   type PortResult,
   type PortFailure,
 } from '../../components/TestResults';
+import { PrintHeader } from '../../components/TestResults/PrintHeader';
 import {
   VideoMetrics,
   LidarMetrics,
@@ -255,8 +256,29 @@ export default function TestResults() {
     navigate('/');
   };
 
+  // SOW-063: Export PDF via browser print
+  const handleExportPdf = () => {
+    const originalTitle = document.title;
+    const assetIdForFile = testData?.asset_id || 'Report';
+    const dateStr = new Date().toISOString().split('T')[0];
+    const filename = `NetworkTester_${assetIdForFile}_${dateStr}`;
+    document.title = filename;
+    window.print();
+    // Restore title after print dialog closes
+    setTimeout(() => {
+      document.title = originalTitle;
+    }, 100);
+  };
+
   return (
     <PageLayout title="Test Results - Network Tester">
+      {/* SOW-063: Print Header (only visible when printing) */}
+      <PrintHeader
+        assetId={testData?.asset_id}
+        deviceType={testData?.device_type}
+        testType={testType}
+      />
+
       {/* SOW-062: Scrollable content area */}
       <main className="flex-1 min-h-0 overflow-auto">
         {/* SOW-062 REQ-1: Pass/Fail Banner */}
@@ -403,8 +425,8 @@ export default function TestResults() {
         </div>
       </main>
 
-      {/* Footer */}
-      <footer className="h-[80px] border-t border-card-border px-6 flex items-center justify-end gap-4">
+      {/* Footer - hidden during print */}
+      <footer className="h-[80px] border-t border-card-border px-6 flex items-center justify-end gap-4" data-print-hide>
         <button
           type="button"
           onClick={handleBack}
@@ -412,6 +434,16 @@ export default function TestResults() {
           data-testid="back-button"
         >
           BACK
+        </button>
+        {/* SOW-063: Export PDF button */}
+        <button
+          type="button"
+          onClick={handleExportPdf}
+          className="w-[160px] h-[60px] rounded-xl font-bold text-lg bg-gray-600 hover:bg-gray-500 btn-press flex items-center justify-center gap-2"
+          data-testid="export-pdf-button"
+        >
+          <span>🖨</span>
+          <span>EXPORT PDF</span>
         </button>
         <button
           type="button"

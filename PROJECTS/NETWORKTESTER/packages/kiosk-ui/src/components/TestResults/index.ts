@@ -19,3 +19,5 @@ export { PacketLossPlot, type PacketLossPlotProps } from './PacketLossPlot';
 export { LatencyPlot, type LatencyPlotProps } from './LatencyPlot';
 export { LatencyHistogram, type LatencyHistogramProps } from './LatencyHistogram';
 export { FailureAnalysisPanel, type FailureAnalysisPanelProps, type PortFailure } from './FailureAnalysisPanel';
+// SOW-063: Print Header
+export { PrintHeader, type PrintHeaderProps } from './PrintHeader';
