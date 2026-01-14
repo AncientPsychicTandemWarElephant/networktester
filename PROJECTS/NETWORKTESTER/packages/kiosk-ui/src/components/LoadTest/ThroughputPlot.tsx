@@ -1,10 +1,29 @@
 // SOW-031: Throughput Plot for Load Test
 // SOW-035: Added adaptive plot mode (throughput, quality, latency)
 // SOW-035 Fix: Added full rendering for quality/latency modes and segment visualization
+// SOW-054: Added event markers with vertical dashed lines and rotated labels
+// SOW-055: Added RX data overlay with dashed lines for TX/RX comparison
 
 import { memo, useMemo, useRef, useEffect, useState, useCallback } from 'react';
-import type { ChannelMetrics } from './types';
+import type { ChannelMetrics, TimelineEvent } from './types';
 import type { PlotMode, MetricsDataPoint, SegmentBoundary } from '../../types/plotMetrics';
+
+// SOW-055: RX metrics interval type
+export interface RxInterval {
+  start: number;
+  end: number;
+  throughput_mbps: number;
+  bytes?: number;
+}
+
+// SOW-055: RX metrics per channel
+export interface RxChannelMetrics {
+  throughputMbps: number;
+  totalBytes: number;
+  durationSeconds: number;
+  intervals: RxInterval[];
+  mismatchPercent: number;
+}
 import {
   CHANNEL_COLORS,
   THROUGHPUT_WINDOW_SIZE,
@@ -39,6 +58,10 @@ export interface ThroughputPlotProps {
   history: ThroughputDataPoint[];         // Historical data for plotting (throughput only)
   metricsHistory?: MetricsDataPoint[];    // SOW-035: Full metrics history for quality/latency modes
   segmentBoundaries?: SegmentBoundary[];  // SOW-035: Segment boundaries for visualization
+  events?: TimelineEvent[];               // SOW-054: Events for marker rendering
+  elapsed?: number;                       // SOW-054: Elapsed test time in seconds (for event marker positioning)
+  rxMetrics?: Record<string, RxChannelMetrics>;  // SOW-055: RX metrics per channel for overlay
+  showRxOverlay?: boolean;                // SOW-055: Whether to show RX overlay (during cooldown)
   windowSize?: number;                    // seconds, default 60
   channelCount?: number;                  // How many channels are enabled (filters plot)
   mode?: PlotMode;                        // SOW-035: Plot mode (throughput, quality, latency)
@@ -83,6 +106,10 @@ export const ThroughputPlot = memo(function ThroughputPlot({
   history,
   metricsHistory = [],
   segmentBoundaries = [],
+  events = [],  // SOW-054: Event markers
+  elapsed = 0,  // SOW-054: Elapsed test time for event positioning
+  rxMetrics,    // SOW-055: RX metrics for overlay
+  showRxOverlay = false,  // SOW-055: Whether to show RX overlay
   channelCount = 4,
   mode = 'throughput',
 }: ThroughputPlotProps) {
@@ -238,13 +265,14 @@ export const ThroughputPlot = memo(function ThroughputPlot({
 
     // SOW-035: Quality mode uses split layout (two mini-plots)
     if (mode === 'quality') {
-      drawQualityMode(ctx, width, height, now, windowMs, metricsHistory, channels, isLidar, segmentBoundaries);
+      drawQualityMode(ctx, width, height, now, windowMs, metricsHistory, channels, isLidar, segmentBoundaries, events, elapsed);
     } else if (mode === 'latency') {
-      drawLatencyMode(ctx, width, height, now, windowMs, metricsHistory, channels, segmentBoundaries);
+      drawLatencyMode(ctx, width, height, now, windowMs, metricsHistory, channels, segmentBoundaries, events, elapsed);
     } else {
-      drawThroughputMode(ctx, width, height, now, windowMs, history, channels, yMin, yMax, ySteps, yUnit, segmentBoundaries);
+      // SOW-055: Pass rxMetrics and showRxOverlay to throughput mode
+      drawThroughputMode(ctx, width, height, now, windowMs, history, channels, yMin, yMax, ySteps, yUnit, segmentBoundaries, events, elapsed, rxMetrics, showRxOverlay);
     }
-  }, [history, metricsHistory, channels, yMin, yMax, ySteps, yUnit, windowSize, dimensions, mode, segmentBoundaries, isLidar]);
+  }, [history, metricsHistory, channels, yMin, yMax, ySteps, yUnit, windowSize, dimensions, mode, segmentBoundaries, isLidar, events, elapsed, rxMetrics, showRxOverlay]);
 
   // Format window size for display
   const formatWindowSize = (seconds: number): string => {
@@ -350,7 +378,11 @@ function drawThroughputMode(
   yMax: number,
   ySteps: number,
   yUnit: string,
-  segmentBoundaries: SegmentBoundary[]
+  segmentBoundaries: SegmentBoundary[],
+  events: TimelineEvent[],
+  elapsed: number,
+  rxMetrics?: Record<string, RxChannelMetrics>,  // SOW-055
+  showRxOverlay?: boolean  // SOW-055
 ) {
   const plotWidth = width - THROUGHPUT_PLOT_PADDING.left - THROUGHPUT_PLOT_PADDING.right;
   const plotHeight = height - THROUGHPUT_PLOT_PADDING.top - THROUGHPUT_PLOT_PADDING.bottom;
@@ -408,6 +440,97 @@ function drawThroughputMode(
 
     drawLineWithRange(ctx, validPoints, channel, color, now, windowMs, plotWidth, plotHeight, yMin, yMax, (p) => p.values[channel]);
   });
+
+  // SOW-055: Draw RX overlay if available
+  if (showRxOverlay && rxMetrics) {
+    drawRxOverlay(ctx, rxMetrics, channels, plotWidth, plotHeight, yMin, yMax, elapsed, windowMs / 1000);
+  }
+
+  // SOW-054: Draw event markers (SOW-066: now uses wall-clock time)
+  drawEventMarkers(ctx, events, plotWidth, plotHeight, windowMs, elapsed, now);
+}
+
+// SOW-055: Draw RX overlay with dashed lines
+// Shows received throughput per channel during cooldown phase
+function drawRxOverlay(
+  ctx: CanvasRenderingContext2D,
+  rxMetrics: Record<string, RxChannelMetrics>,
+  channels: string[],
+  plotWidth: number,
+  plotHeight: number,
+  yMin: number,
+  yMax: number,
+  _elapsed: number,  // Reserved for future RX interval time alignment
+  windowSeconds: number
+) {
+  const yRange = yMax - yMin;
+  if (yRange <= 0) return;
+
+  channels.forEach((channel) => {
+    // Map channel name to port name format used in rxMetrics
+    // "CH 1" -> "port1"
+    const portName = `port${channel.replace(/\D/g, '')}`;
+    const metrics = rxMetrics[portName];
+
+    if (!metrics || !metrics.intervals || metrics.intervals.length === 0) return;
+
+    const color = CHANNEL_COLORS[channel] || '#888888';
+
+    // Draw dashed line for RX data
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 3]);  // SOW-055: Dashed pattern per spec
+    ctx.beginPath();
+
+    let firstPoint = true;
+
+    metrics.intervals.forEach((interval) => {
+      // Calculate position in window
+      // RX interval times are relative to segment start, need to offset
+      // For now, draw from segment start position
+      const intervalMidpoint = (interval.start + interval.end) / 2;
+
+      // Check if interval is within visible window
+      // Note: RX intervals are relative to segment start, which we approximate
+      // as being within the current window since cooldown happens right after traffic
+      if (intervalMidpoint > windowSeconds) return;
+
+      // Position from right edge of plot (most recent = right)
+      const positionInWindow = windowSeconds - intervalMidpoint;
+      const x = THROUGHPUT_PLOT_PADDING.left + plotWidth - (positionInWindow / windowSeconds) * plotWidth;
+
+      // Scale throughput to Y axis
+      const throughput = interval.throughput_mbps;
+      const normalizedValue = (throughput - yMin) / yRange;
+      // Offset by -2px vertically per spec to avoid exact overlap with TX line
+      const y = THROUGHPUT_PLOT_PADDING.top + plotHeight - normalizedValue * plotHeight - 2;
+      const clampedY = Math.max(THROUGHPUT_PLOT_PADDING.top, Math.min(y, THROUGHPUT_PLOT_PADDING.top + plotHeight));
+
+      if (firstPoint) {
+        ctx.moveTo(x, clampedY);
+        firstPoint = false;
+      } else {
+        ctx.lineTo(x, clampedY);
+      }
+    });
+
+    ctx.stroke();
+    ctx.setLineDash([]);  // Reset dash pattern
+
+    // Draw RX average indicator if significant mismatch
+    if (metrics.mismatchPercent > 1.0) {
+      // Draw a small warning indicator
+      const avgY = THROUGHPUT_PLOT_PADDING.top + plotHeight - ((metrics.throughputMbps - yMin) / yRange) * plotHeight;
+      const clampedAvgY = Math.max(THROUGHPUT_PLOT_PADDING.top + 10, Math.min(avgY, THROUGHPUT_PLOT_PADDING.top + plotHeight - 10));
+
+      // Red highlight for mismatch > 1%
+      ctx.fillStyle = '#ef4444';
+      ctx.font = '10px monospace';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`RX: ${metrics.throughputMbps.toFixed(0)} (-${metrics.mismatchPercent.toFixed(1)}%)`, THROUGHPUT_PLOT_PADDING.left + plotWidth - 5, clampedAvgY);
+    }
+  });
 }
 
 function drawQualityMode(
@@ -419,7 +542,9 @@ function drawQualityMode(
   metricsHistory: MetricsDataPoint[],
   channels: string[],
   isLidar: boolean,
-  segmentBoundaries: SegmentBoundary[]
+  segmentBoundaries: SegmentBoundary[],
+  events: TimelineEvent[],
+  elapsed: number
 ) {
   const plotWidth = width - THROUGHPUT_PLOT_PADDING.left - THROUGHPUT_PLOT_PADDING.right;
   const fullPlotHeight = height - THROUGHPUT_PLOT_PADDING.top - THROUGHPUT_PLOT_PADDING.bottom;
@@ -491,6 +616,9 @@ function drawQualityMode(
 
   // X-axis time labels at bottom
   drawXAxisLabels(ctx, plotWidth, fullPlotHeight, windowMs / 1000);
+
+  // SOW-054: Draw event markers (SOW-066: now uses wall-clock time)
+  drawEventMarkers(ctx, events, plotWidth, fullPlotHeight, windowMs, elapsed, now);
 }
 
 function drawLatencyMode(
@@ -501,7 +629,9 @@ function drawLatencyMode(
   windowMs: number,
   metricsHistory: MetricsDataPoint[],
   channels: string[],
-  segmentBoundaries: SegmentBoundary[]
+  segmentBoundaries: SegmentBoundary[],
+  events: TimelineEvent[],
+  elapsed: number
 ) {
   const plotWidth = width - THROUGHPUT_PLOT_PADDING.left - THROUGHPUT_PLOT_PADDING.right;
   const mainPlotHeight = height - THROUGHPUT_PLOT_PADDING.top - THROUGHPUT_PLOT_PADDING.bottom - 25; // Reserve space for success rate bar
@@ -655,6 +785,9 @@ function drawLatencyMode(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(`Success: ${avgSuccessRate.toFixed(1)}%`, THROUGHPUT_PLOT_PADDING.left + plotWidth / 2, successBarTop + successBarHeight / 2);
+
+  // SOW-054: Draw event markers (SOW-066: now uses wall-clock time)
+  drawEventMarkers(ctx, events, plotWidth, mainPlotHeight, windowMs, elapsed, now);
 }
 
 // ============================================================================
@@ -712,6 +845,101 @@ function drawSegmentBoundariesInRegion(
       // Gray background for pending
       ctx.fillStyle = '#37415120';
       ctx.fillRect(x, plotTop, plotWidth - (x - THROUGHPUT_PLOT_PADDING.left), plotHeight);
+    }
+  });
+}
+
+// SOW-054: Draw event markers on the plot
+// Vertical dashed lines with -90° rotated labels
+// SOW-066: Fixed to use wall-clock timestamps for consistent alignment with data points
+function drawEventMarkers(
+  ctx: CanvasRenderingContext2D,
+  events: TimelineEvent[],
+  plotWidth: number,
+  plotHeight: number,
+  windowMs: number,
+  elapsed: number,
+  now: number
+) {
+  if (events.length === 0 || elapsed <= 0) return;
+
+  // SOW-066: Calculate test start time from wall clock and elapsed seconds
+  // This allows us to convert event.time (elapsed seconds) to wall-clock timestamps
+  const testStartTime = now - elapsed * 1000;
+  const windowStartTime = now - windowMs;
+
+  // Calculate elapsed time bounds for filtering
+  const windowSeconds = windowMs / 1000;
+  const windowStartElapsed = Math.max(0, elapsed - windowSeconds);
+  const windowEndElapsed = elapsed;
+
+  // Filter events to those within visible window and skip t=0 (test start)
+  const visibleEvents = events.filter(e =>
+    e.time > 0 &&
+    e.time >= windowStartElapsed &&
+    e.time <= windowEndElapsed
+  );
+  if (visibleEvents.length === 0) return;
+
+  // Determine if we should show labels (hide if > 8 events visible)
+  const showLabels = visibleEvents.length <= 8;
+
+  // Calculate positions and check for overlapping (events < 5s apart in visible window)
+  const eventPositions: { event: TimelineEvent; x: number; offsetLabel: boolean }[] = [];
+
+  visibleEvents.forEach((event, idx) => {
+    // SOW-066: Convert event time to wall-clock timestamp and use same formula as data points
+    // eventTimestamp = testStartTime + event.time * 1000
+    // x = ((eventTimestamp - windowStartTime) / windowMs) * plotWidth
+    const eventTimestamp = testStartTime + event.time * 1000;
+    const x = THROUGHPUT_PLOT_PADDING.left + ((eventTimestamp - windowStartTime) / windowMs) * plotWidth;
+
+    // Check if this event is close to the previous one (< 5% of window)
+    const closeToPrevious = idx > 0 &&
+      (event.time - visibleEvents[idx - 1].time) < (windowSeconds * 0.05);
+
+    eventPositions.push({
+      event,
+      x,
+      offsetLabel: closeToPrevious && (idx % 2 === 1) // Offset alternating close events
+    });
+  });
+
+  // Draw each event marker
+  eventPositions.forEach(({ event, x, offsetLabel }) => {
+    // Skip if outside plot bounds
+    if (x < THROUGHPUT_PLOT_PADDING.left || x > THROUGHPUT_PLOT_PADDING.left + plotWidth) return;
+
+    // Vertical dashed line
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(x, THROUGHPUT_PLOT_PADDING.top);
+    ctx.lineTo(x, THROUGHPUT_PLOT_PADDING.top + plotHeight);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Event label - rotated -90° (reads bottom-to-top along the line)
+    if (showLabels) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+      ctx.font = '10px monospace';
+
+      // Position label along the marker line, near bottom
+      const labelX = x + 3 + (offsetLabel ? 15 : 0); // Offset alternating labels
+      const labelY = THROUGHPUT_PLOT_PADDING.top + plotHeight - 10;
+
+      // Translate to label position, rotate -90°
+      ctx.translate(labelX, labelY);
+      ctx.rotate(-Math.PI / 2);
+
+      // Draw text (origin is now at labelX, labelY, rotated)
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(event.name, 0, 0);
+
+      ctx.restore();
     }
   });
 }

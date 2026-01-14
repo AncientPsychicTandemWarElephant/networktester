@@ -154,28 +154,111 @@ Note: The kiosk-backend requires a symlink for Python imports:
 cd ~/networktester/packages && ln -sf kiosk-backend kiosk_backend
 ```
 
-### USB-ETH Loopback Testing
-eth1, eth2, eth3 are in isolated network namespaces for real cable throughput testing:
+### USB-ETH Interface Mapping
+Channel mapping for USB-ETH adapters (as of 2026-01-14):
 ```bash
-# Namespaces and IPs:
-#   ns-eth1: 10.42.0.54
-#   ns-eth2: 10.42.0.52
-#   ns-eth3: 10.42.0.53
+# Channel mapping stored in: ~/networktester/config/interface_mapping.json
+#
+#   DIAG = eth0 (2c:cf:67:36:1a:8a) @ 10.42.0.40 - Onboard Pi ethernet (diagnostics only)
+#   CH 1 = eth4 (c8:a3:62:e3:1b:31) @ 10.42.0.50 - Tether to Agent
+#   CH 2 = eth1 (00:e0:4c:68:02:ec) @ 10.42.0.52 - USB-ETH adapter
+#   CH 3 = eth2 (c8:a3:62:e2:2f:ef) @ 10.42.0.53 - USB-ETH adapter
+#   CH 4 = eth3 (9c:69:d3:1f:f4:01) @ 10.42.0.54 - USB-ETH adapter
+#
+# Note: DIAG (eth0) is the onboard Pi ethernet, not used for testing
+# Note: CH1-CH4 are USB-ETH adapters (TP-Link via USB-A hub)
+# Note: All interfaces in default namespace (namespace isolation disabled)
+# Note: Use "RESCAN" button in Settings to re-apply IPs after USB replug
+# Note: Use "RE-LEARN" button only if hardware MAC addresses change
 
-# Ping test (eth2 -> eth3)
-sudo ip netns exec ns-eth2 ping 10.42.0.53
+# Quick connectivity test
+ping 10.42.0.51  # Ping Agent from Controller
 
-# iperf3 test (run server in one namespace, client in other)
-sudo ip netns exec ns-eth3 iperf3 -s &
-sudo ip netns exec ns-eth2 iperf3 -c 10.42.0.53
+# iperf3 test to Agent
+iperf3 -c 10.42.0.51 -t 5
 
-# Check namespace status
-ip netns list
-sudo ip netns exec ns-eth1 ip addr
-sudo ip netns exec ns-eth2 ip addr
-sudo ip netns exec ns-eth3 ip addr
+# Check interface status
+ip -br link
+curl http://localhost:3001/api/v1/system/interfaces
 ```
-Namespaces are configured automatically on boot via `netns-setup.service`.
+
+---
+
+## Lidar Traffic Simulation
+
+### Supported Lidar Profiles
+
+| Profile | Sensor | Data Rate | Packets/Rotation | Rotation Hz |
+|---------|--------|-----------|------------------|-------------|
+| lidar-vlp16 | Velodyne VLP-16 | 6.4 Mbps | 40 | 20 Hz |
+| lidar-vlp32 | Velodyne VLP-32 | 12.8 Mbps | 80 | 20 Hz |
+| lidar-os1-64 | Ouster OS1-64 | 38 Mbps | 200 | 20 Hz |
+| **lidar-mid360** | **Livox MID-360** | **25 Mbps** | **200** | **10 Hz** |
+
+### Livox MID-360 (Primary Lidar)
+The Livox MID-360 is the primary Lidar used in production. Key specs:
+- **Data Rate**: 25 Mbps (~200,000 points/sec)
+- **Frame Rate**: 10 Hz (100ms per frame)
+- **Packet Size**: 1400 bytes (UDP)
+- **Packets per Frame**: 200
+- **Scan Pattern**: Non-repetitive (solid-state, not traditional spinning)
+- **FOV**: 360° horizontal
+
+### Port Assignments
+| Port Range | Protocol | Usage |
+|------------|----------|-------|
+| 5201-5210 | TCP | iperf3 servers |
+| 5220-5229 | TCP | RS485 command/response |
+| 5230-5239 | UDP | Lidar traffic validation |
+
+### CRITICAL: UDP Buffer Requirements
+
+High-throughput Lidar profiles (OS1-64, MID-360) require increased kernel UDP receive buffers.
+
+**Problem**: Default Linux UDP buffer (208KB) causes packet loss at 25+ Mbps.
+
+**Required Settings on Agent Pi (10.0.0.41)**:
+```bash
+# Check current settings
+cat /proc/sys/net/core/rmem_max
+cat /proc/sys/net/core/rmem_default
+
+# Set increased buffers (required for MID-360)
+sudo sysctl -w net.core.rmem_max=8388608
+sudo sysctl -w net.core.rmem_default=4194304
+
+# Make persistent (already configured in /etc/sysctl.d/99-lidar-buffers.conf)
+echo 'net.core.rmem_max=8388608
+net.core.rmem_default=4194304' | sudo tee /etc/sysctl.d/99-lidar-buffers.conf
+sudo sysctl -p /etc/sysctl.d/99-lidar-buffers.conf
+```
+
+**Impact of small buffers**:
+| Buffer Size | MID-360 Result |
+|-------------|----------------|
+| 208KB (default) | ❌ 0.5-1% packet loss, 4-5% scan loss, intermittent failures |
+| 8MB (required) | ✅ 0% packet loss, 0% scan loss, all tests pass |
+
+### Lidar Test Validation
+```bash
+# Run full Lidar test suite (12 tests)
+cd /home/ntrevean/networktester
+bash scripts/test-lidar-validation.sh
+
+# Quick MID-360 test via API
+curl -X POST 'http://127.0.0.1:3001/api/v1/load-test/start' \
+  -H 'Content-Type: application/json' \
+  -d '{"ports":["port1"],"duration_seconds":10,"test_method":"event-chunked","events":[{"time":0,"name":"MID360","channelConfigs":[{"channel":"CH 1","trafficType":"lidar-mid360"}]}]}'
+```
+
+### Lidar Status Thresholds
+| Status | Packet Loss | Scan Loss | Out-of-Order |
+|--------|-------------|-----------|--------------|
+| healthy | ≤ max_loss% | ≤ 1% | ≤ 0.1% |
+| degraded | ≤ 1.5× max_loss% | ≤ 5% | ≤ 0.5% |
+| failed | > 1.5× max_loss% | > 5% | > 0.5% |
+
+Where `max_loss%` varies by profile (VLP-16: 0.5%, MID-360: 1.5%, OS1-64: 2.0%)
 
 ---
 
@@ -224,11 +307,11 @@ These are the standard IP addresses and ports used across the robotics fleet. Th
 
 | Device | IP | Ports |
 |--------|-----|-------|
-| Network Tester Controller (eth0) | 10.42.0.50 | - |
+| Network Tester Controller CH1 (eth3, tether) | 10.42.0.50 | - |
 | Network Tester Agent | 10.42.0.51 | 5201: iperf3 |
-| Controller USB-ETH #1 (eth1, ns-eth1) | 10.42.0.54 | loopback test |
-| Controller USB-ETH #2 (eth2, ns-eth2) | 10.42.0.52 | loopback test |
-| Controller USB-ETH #3 (eth3, ns-eth3) | 10.42.0.53 | loopback test |
+| Controller USB-ETH CH2 (eth2, ns-eth2) | 10.42.0.52 | loopback test |
+| Controller USB-ETH CH3 (eth1, ns-eth1) | 10.42.0.53 | loopback test |
+| Controller USB-ETH CH4 (eth4, ns-eth4) | 10.42.0.54 | loopback test |
 
 ### Magneto Range: 10.42.0.100
 
@@ -266,6 +349,21 @@ These are the standard IP addresses and ports used across the robotics fleet. Th
 ---
 
 ## Changelog
+
+### v1.8.0 (2026-01-14)
+- SOW-066: Added RESCAN button to Adapter Status (re-applies IPs after USB replug)
+- SOW-066: Fixed event line positioning on ThroughputPlot (wall-clock time sync)
+- SOW-066: Moved warning banner from top to footer on MainMenu
+- Added DIAG channel for onboard Pi ethernet (eth0 @ 10.42.0.40)
+- Updated interface mapping with MAC addresses for all channels
+- Config file location: ~/networktester/config/interface_mapping.json
+
+### v1.7.0 (2026-01-12)
+- Added Livox MID-360 Lidar profile (25 Mbps, 10 Hz, solid-state)
+- Fixed intermittent MID-360 test failures by increasing UDP receive buffer
+- Added `/etc/sysctl.d/99-lidar-buffers.conf` for persistent buffer settings
+- All 12 Lidar tests now pass with 0% packet loss
+- Added comprehensive Lidar documentation to CLAUDE.md
 
 ### v1.6.0 (2026-01-08)
 - Load Test redesigned to mirror Production Test layout:

@@ -3,14 +3,16 @@
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
 from .api import create_api_router
-from .middleware import limiter, rate_limit_exceeded_handler, global_exception_handler
+from .middleware import limiter, rate_limit_exceeded_handler, global_exception_handler, BodySizeLimitMiddleware
 from .services import get_agent_client, get_iperf3_runner
+from .services.metrics_stream import get_metrics_manager
+from .services.interface_manager import InterfaceManager, MAPPING_FILE
 
 # Configure logging
 logging.basicConfig(
@@ -27,6 +29,32 @@ async def lifespan(app: FastAPI):
     Handles startup and shutdown events.
     """
     logger.info("Starting Kiosk Backend API Service")
+
+    # Startup: Auto-configure interfaces if enabled (SOW-066)
+    try:
+        import json
+        import os
+        if os.path.exists(MAPPING_FILE):
+            with open(MAPPING_FILE, 'r') as f:
+                mapping = json.load(f)
+            if mapping.get('auto_configure_on_boot', False):
+                logger.info("Auto-configuring USB-ETH interfaces from saved mapping...")
+                interface_manager = InterfaceManager()
+                results = interface_manager.apply_mapping(mapping)
+                for result in results:
+                    if result.status == 'configured':
+                        logger.info(f"  {result.channel}: {result.interface} -> {result.ip}")
+                    elif result.status == 'not_found':
+                        logger.warning(f"  {result.channel}: Interface not found (MAC not detected)")
+                    else:
+                        logger.error(f"  {result.channel}: {result.error}")
+                logger.info("Interface auto-configuration complete")
+            else:
+                logger.info("Auto-configure on boot disabled, skipping interface setup")
+        else:
+            logger.info("No interface mapping file found, skipping auto-configuration")
+    except Exception as e:
+        logger.error(f"Failed to auto-configure interfaces: {e}")
 
     # Startup: Initialize services
     yield
@@ -62,11 +90,14 @@ app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)
 # Add global exception handler
 app.add_exception_handler(Exception, global_exception_handler)
 
-# Add CORS middleware
+# SOW-038 § 1.1: Add body size limit middleware (64KB)
+app.add_middleware(BodySizeLimitMiddleware)
+
+# Add CORS middleware - allow all origins for kiosk use
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://10.42.0.50:3000"],
-    allow_credentials=True,
+    allow_origins=["*"],
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -89,11 +120,34 @@ async def root():
     }
 
 
+@app.websocket("/ws/metrics/{session_id}")
+async def websocket_metrics(websocket: WebSocket, session_id: str):
+    """WebSocket endpoint for real-time metrics streaming per SOW-015.
+
+    Provides live test metrics with automatic reconnection support
+    and message buffering during disconnection.
+
+    Args:
+        websocket: WebSocket connection
+        session_id: Test session ID to stream metrics for
+    """
+    metrics_manager = get_metrics_manager()
+    await metrics_manager.connect(websocket, session_id)
+    try:
+        while True:
+            # Keep connection alive, handle client messages
+            data = await websocket.receive_text()
+            if data == "ping":
+                await websocket.send_text("pong")
+    except WebSocketDisconnect:
+        metrics_manager.disconnect(websocket, session_id)
+
+
 if __name__ == "__main__":
     import uvicorn
 
     uvicorn.run(
-        "packages.kiosk_backend.src.main:app",
+        "kiosk_backend.src.main:app",
         host="0.0.0.0",
         port=3001,
         reload=True,

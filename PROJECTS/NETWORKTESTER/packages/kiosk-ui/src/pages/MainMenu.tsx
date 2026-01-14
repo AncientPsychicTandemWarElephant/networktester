@@ -1,11 +1,11 @@
 // SOW-043: Updated to use centralized network configuration
+// SOW-066: Moved warning banner from top to footer
 import { useAgentStatus } from '../hooks/useAgentStatus';
 import { useConfig } from '../hooks/useConfig';
 import { StatusBar } from '../components/common/StatusBar';
 import { Footer } from '../components/common/Footer';
 import { TestButton } from '../components/common/TestButton';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
-import { WarningBanner } from '../components/common/WarningBanner';
 import { PageLayout } from '../components/layout/PageLayout';
 import { NETWORK_CONFIG } from '../constants';
 
@@ -56,6 +56,11 @@ export default function MainMenu() {
 
   const isAgentConnected = agentStatus.status === 'connected';
 
+  // SOW-066: Warning message shown in footer instead of above buttons
+  const warningMessage = !isAgentConnected
+    ? 'Agent not connected. Some tests unavailable.'
+    : undefined;
+
   return (
     <PageLayout title="Main Menu - Network Tester">
       <StatusBar
@@ -63,11 +68,6 @@ export default function MainMenu() {
         ip={agentStatus.ip}
         pingMs={agentStatus.pingMs}
         errorMessage={agentStatus.errorMessage}
-      />
-
-      <WarningBanner
-        message="Agent not connected. Some tests unavailable."
-        visible={!isAgentConnected}
       />
 
       <main className="flex-1 min-h-0 flex items-center justify-center p-6">
@@ -91,7 +91,12 @@ export default function MainMenu() {
         </div>
       </main>
 
-      <Footer kioskIp={config.kioskIp} version={config.version} />
+      {/* SOW-066: Warning now shown inside footer */}
+      <Footer
+        kioskIp={config.kioskIp}
+        version={config.version}
+        warningMessage={warningMessage}
+      />
     </PageLayout>
   );
 }
