@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..services.results_storage import get_results_storage
 from ..models.errors import create_error_response
@@ -22,6 +22,15 @@ class TestHistoryQuery(BaseModel):
     result: Optional[str] = None
     limit: int = 50
     offset: int = 0
+
+
+# SOW-062: Asset update request model
+class AssetUpdateRequest(BaseModel):
+    """Request body for updating asset info."""
+
+    asset_id: Optional[str] = Field(None, max_length=64, description="Asset identifier")
+    device_type: Optional[str] = Field(None, description="Device type (must be valid enum)")
+    notes: Optional[str] = Field(None, max_length=2000, description="User notes")
 
 
 @router.get("/history")
@@ -139,6 +148,56 @@ async def get_test_detail(request: Request, test_id: int):
         )
 
     return result.to_dict()
+
+
+# SOW-062: PATCH endpoint to update asset identification
+@router.patch("/history/{test_id}")
+@limiter.limit("60/minute")
+async def update_test_asset_info(request: Request, test_id: int, body: AssetUpdateRequest):
+    """Update asset identification info for a test result.
+
+    SOW-062: Allows updating asset_id, device_type, and notes fields.
+
+    Args:
+        request: HTTP request
+        test_id: Test ID (integer primary key)
+        body: Asset update fields (all optional)
+
+    Returns:
+        dict: {"updated": true}
+
+    Raises:
+        HTTPException: 400 if validation fails, 404 if test not found
+    """
+    storage = get_results_storage()
+
+    try:
+        updated = storage.update_asset_info(
+            test_id=test_id,
+            asset_id=body.asset_id,
+            device_type=body.device_type,
+            notes=body.notes,
+        )
+    except ValueError as e:
+        raise HTTPException(
+            status_code=400,
+            detail=create_error_response(
+                code="VALIDATION_ERROR",
+                message=str(e),
+            ),
+        )
+
+    if not updated:
+        raise HTTPException(
+            status_code=404,
+            detail=create_error_response(
+                code="TEST_NOT_FOUND",
+                message=f"Test {test_id} not found",
+                details={"test_id": test_id},
+            ),
+        )
+
+    return {"updated": True}
 
 
 @router.post("/history/purge")

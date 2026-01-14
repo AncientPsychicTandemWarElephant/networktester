@@ -1,27 +1,16 @@
-import { useNavigate } from 'react-router-dom';
+// SOW-062: Updated footer with Settings button
+import { Link } from 'react-router-dom';
 
 // App version - bump on each UI change
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.10.0';
 
 export interface FooterProps {
   kioskIp?: string;
   version?: string;
+  showSettings?: boolean; // SOW-062: Show settings button (default true on main menu)
 }
 
-export function Footer({ }: FooterProps) {
-  const navigate = useNavigate();
-
-  const handleSettings = () => {
-    navigate('/settings');
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      handleSettings();
-    }
-  };
-
+export function Footer({ showSettings = true }: FooterProps) {
   return (
     <footer className="h-[60px] border-t border-card-border px-6 flex items-center justify-between">
       {/* Version on left */}
@@ -29,27 +18,19 @@ export function Footer({ }: FooterProps) {
         v{APP_VERSION}
       </span>
 
-      {/* Spacer */}
-      <div className="flex-1" />
-
-      {/* Settings icon on right */}
-      <button
-        type="button"
-        onClick={handleSettings}
-        onKeyDown={handleKeyDown}
-        tabIndex={0}
-        aria-label="Open settings"
-        className="
-          w-[70px] h-[60px]
-          rounded-lg
-          flex items-center justify-center gap-1
-          text-gray-400 hover:text-white hover:bg-white/10
-          focus-ring btn-press transition-all duration-100
-        "
-        data-testid="settings-button"
-      >
-        <span aria-hidden="true" className="text-2xl">⚙</span>
-      </button>
+      {/* SOW-062 REQ-14: Settings button in footer */}
+      {showSettings && (
+        <Link
+          to="/settings"
+          className="w-[50px] h-[50px] flex items-center justify-center
+                     bg-gray-700 hover:bg-gray-600 rounded-lg text-2xl
+                     transition-colors"
+          aria-label="Settings"
+          data-testid="settings-button"
+        >
+          ⚙
+        </Link>
+      )}
     </footer>
   );
 }

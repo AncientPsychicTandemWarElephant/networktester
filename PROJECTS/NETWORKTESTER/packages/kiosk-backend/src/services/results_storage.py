@@ -73,10 +73,17 @@ class TestResult:
     overall_result: str
     config: TestConfig
     port_results: list[PortResult]
+    # SOW-062: Asset identification fields
+    asset_id: Optional[str] = None
+    device_type: Optional[str] = None
+    notes: Optional[str] = None
+    # SOW-062: Time-series and event data
+    metrics_history: Optional[list[dict[str, Any]]] = None
+    events: Optional[list[dict[str, Any]]] = None
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary."""
-        return {
+        result = {
             "id": self.id,
             "test_type": self.test_type,
             "started_at": self.started_at.isoformat() + "Z",
@@ -85,7 +92,17 @@ class TestResult:
             "overall_result": self.overall_result,
             "config": self.config.to_dict(),
             "port_results": [pr.to_dict() for pr in self.port_results],
+            # SOW-062: Asset identification
+            "asset_id": self.asset_id,
+            "device_type": self.device_type,
+            "notes": self.notes,
         }
+        # SOW-062: Include metrics_history and events if available
+        if self.metrics_history is not None:
+            result["metrics_history"] = self.metrics_history
+        if self.events is not None:
+            result["events"] = self.events
+        return result
 
 
 class ResultsStorage:
@@ -126,9 +143,30 @@ class ResultsStorage:
                     status TEXT NOT NULL,
                     overall_result TEXT,
                     config_json TEXT,
-                    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+                    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                    -- SOW-062: Asset identification fields
+                    asset_id TEXT,
+                    device_type TEXT,
+                    notes TEXT,
+                    -- SOW-062: Time-series and event data
+                    metrics_history_json TEXT,
+                    events_json TEXT
                 )
             """)
+
+            # SOW-062: Add columns to existing tables (safe ALTER - SQLite ignores if exists)
+            for column, col_type in [
+                ("asset_id", "TEXT"),
+                ("device_type", "TEXT"),
+                ("notes", "TEXT"),
+                ("metrics_history_json", "TEXT"),
+                ("events_json", "TEXT"),
+            ]:
+                try:
+                    conn.execute(f"ALTER TABLE test_runs ADD COLUMN {column} {col_type}")
+                except sqlite3.OperationalError:
+                    # Column already exists
+                    pass
 
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS port_results (
@@ -162,6 +200,12 @@ class ResultsStorage:
         overall_result: str,
         config: dict[str, Any],
         port_results: list[dict[str, Any]],
+        # SOW-062: New fields
+        asset_id: Optional[str] = None,
+        device_type: Optional[str] = None,
+        notes: Optional[str] = None,
+        metrics_history: Optional[list[dict[str, Any]]] = None,
+        events: Optional[list[dict[str, Any]]] = None,
     ) -> int:
         """Save a test result to storage.
 
@@ -173,6 +217,11 @@ class ResultsStorage:
             overall_result: Overall result (pass, fail)
             config: Test configuration
             port_results: Results for each port
+            asset_id: Asset identifier (SOW-062)
+            device_type: Device type enum (SOW-062)
+            notes: User notes (SOW-062)
+            metrics_history: Time-series metrics data (SOW-062)
+            events: Event log entries (SOW-062)
 
         Returns:
             int: Test ID
@@ -180,8 +229,11 @@ class ResultsStorage:
         with sqlite3.connect(self.db_path) as conn:
             cursor = conn.execute(
                 """
-                INSERT INTO test_runs (test_type, started_at, completed_at, status, overall_result, config_json)
-                VALUES (?, ?, ?, ?, ?, ?)
+                INSERT INTO test_runs (
+                    test_type, started_at, completed_at, status, overall_result, config_json,
+                    asset_id, device_type, notes, metrics_history_json, events_json
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     test_type,
@@ -190,6 +242,11 @@ class ResultsStorage:
                     status,
                     overall_result,
                     json.dumps(config),
+                    asset_id,
+                    device_type,
+                    notes,
+                    json.dumps(metrics_history) if metrics_history else None,
+                    json.dumps(events) if events else None,
                 ),
             )
             test_id = cursor.lastrowid
@@ -409,6 +466,75 @@ class ResultsStorage:
             logger.info(f"Purged {deleted} tests older than {days} days")
             return deleted
 
+    # SOW-062: Valid device types enum
+    VALID_DEVICE_TYPES = [
+        "BRIX Module (4-port)",
+        "BRIX Module (8-port)",
+        "Fiber Tether",
+        "Network Switch",
+        "Custom",
+    ]
+
+    def update_asset_info(
+        self,
+        test_id: int,
+        asset_id: Optional[str] = None,
+        device_type: Optional[str] = None,
+        notes: Optional[str] = None,
+    ) -> bool:
+        """Update asset identification info for a test result.
+
+        SOW-062: PATCH endpoint support
+
+        Args:
+            test_id: Test ID to update
+            asset_id: New asset ID (max 64 chars)
+            device_type: Device type (must be valid enum)
+            notes: User notes (max 2000 chars)
+
+        Returns:
+            bool: True if updated, False if test not found
+
+        Raises:
+            ValueError: If validation fails
+        """
+        # Validate inputs
+        if asset_id is not None and len(asset_id) > 64:
+            raise ValueError("asset_id must be 64 characters or less")
+        if device_type is not None and device_type not in self.VALID_DEVICE_TYPES:
+            raise ValueError(f"device_type must be one of: {', '.join(self.VALID_DEVICE_TYPES)}")
+        if notes is not None and len(notes) > 2000:
+            raise ValueError("notes must be 2000 characters or less")
+
+        with sqlite3.connect(self.db_path) as conn:
+            # Check if test exists
+            row = conn.execute("SELECT id FROM test_runs WHERE id = ?", (test_id,)).fetchone()
+            if not row:
+                return False
+
+            # Build update query
+            updates = []
+            params = []
+            if asset_id is not None:
+                updates.append("asset_id = ?")
+                params.append(asset_id)
+            if device_type is not None:
+                updates.append("device_type = ?")
+                params.append(device_type)
+            if notes is not None:
+                updates.append("notes = ?")
+                params.append(notes)
+
+            if updates:
+                params.append(test_id)
+                conn.execute(
+                    f"UPDATE test_runs SET {', '.join(updates)} WHERE id = ?",
+                    params,
+                )
+                logger.info(f"Updated asset info for test {test_id}")
+
+            return True
+
     def _row_to_test_result(self, row, port_rows) -> TestResult:
         """Convert database row to TestResult object."""
         config_dict = json.loads(row["config_json"]) if row["config_json"] else {}
@@ -432,6 +558,18 @@ class ResultsStorage:
                 packet_loss_percent=pr["packet_loss_percent"],
             ))
 
+        # SOW-062: Parse new JSON fields (handle missing columns in older databases)
+        metrics_history = None
+        events = None
+        try:
+            if row["metrics_history_json"]:
+                metrics_history = json.loads(row["metrics_history_json"])
+            if row["events_json"]:
+                events = json.loads(row["events_json"])
+        except (KeyError, TypeError):
+            # Column doesn't exist in older databases
+            pass
+
         return TestResult(
             id=row["id"],
             test_type=row["test_type"],
@@ -441,6 +579,12 @@ class ResultsStorage:
             overall_result=row["overall_result"] or "unknown",
             config=config,
             port_results=port_results,
+            # SOW-062: Asset identification fields
+            asset_id=row.get("asset_id"),
+            device_type=row.get("device_type"),
+            notes=row.get("notes"),
+            metrics_history=metrics_history,
+            events=events,
         )
 
     def _get_next_cleanup_time(self) -> datetime:

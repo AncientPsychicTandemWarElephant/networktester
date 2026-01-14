@@ -13,6 +13,9 @@ export function SummaryPanel({ testType, summary }: SummaryPanelProps) {
     <div
       className="bg-card border border-card-border rounded-lg p-6"
       data-testid="summary-panel"
+      role="region"
+      aria-label="Test summary"
+      aria-live="polite"
     >
       <h3 className="font-bold mb-4">SUMMARY</h3>
 

@@ -1,9 +1,13 @@
-import { Suspense, lazy, useEffect } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import MainMenu from './pages/MainMenu';
 import { TestStateProvider, useTestState } from './contexts/TestStateContext';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { EmergencyStop } from './components/EmergencyStop';
+
+// Target kiosk resolution
+const KIOSK_WIDTH = 1920;
+const KIOSK_HEIGHT = 1080;
 
 // Apply saved brightness on app startup
 function applyInitialBrightness() {
@@ -21,6 +25,20 @@ function applyInitialBrightness() {
   }
 }
 
+// Check if fixed viewport mode is enabled (default: true for dev testing)
+function isFixedViewportEnabled(): boolean {
+  try {
+    const stored = localStorage.getItem('networktester_fixed_viewport');
+    if (stored !== null) {
+      return stored === 'true';
+    }
+    // Default to true so dev testing matches Pi resolution
+    return true;
+  } catch {
+    return true;
+  }
+}
+
 // Lazy load non-critical routes for faster initial load
 const ProductionTest = lazy(() => import('./pages/ProductionTest'));
 const NetworkScan = lazy(() => import('./pages/NetworkScan'));
@@ -29,6 +47,8 @@ const InterferenceTest = lazy(() => import('./pages/InterferenceTest'));
 const Settings = lazy(() => import('./pages/Settings'));
 const TestResults = lazy(() => import('./pages/TestResults'));
 const ProductionTestResults = lazy(() => import('./pages/ProductionTestResults'));
+// SOW-062: Results Index page
+const ResultsIndex = lazy(() => import('./pages/ResultsIndex'));
 
 function PageLoader() {
   return (
@@ -40,28 +60,80 @@ function PageLoader() {
 
 function AppContent() {
   const { isTestRunning, triggerEmergencyStop } = useTestState();
+  const [fixedViewport, setFixedViewport] = useState(isFixedViewportEnabled);
 
   // Apply brightness on mount
   useEffect(() => {
     applyInitialBrightness();
   }, []);
 
+  // Listen for keyboard shortcut to toggle fixed viewport (Ctrl+Shift+V)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.shiftKey && e.key === 'V') {
+        e.preventDefault();
+        setFixedViewport((prev) => {
+          const next = !prev;
+          localStorage.setItem('networktester_fixed_viewport', String(next));
+          return next;
+        });
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  // Render the app routes
+  const renderRoutes = () => (
+    <Suspense fallback={<PageLoader />}>
+      <Routes>
+        <Route path="/" element={<MainMenu />} />
+        <Route path="/production-test" element={<ProductionTest />} />
+        <Route path="/network-scan" element={<NetworkScan />} />
+        <Route path="/load-test" element={<LoadTest />} />
+        <Route path="/interference-test" element={<InterferenceTest />} />
+        <Route path="/settings" element={<Settings />} />
+        {/* SOW-062: Results Index at /results, Test Results at /test-results */}
+        <Route path="/results" element={<ResultsIndex />} />
+        <Route path="/test-results" element={<TestResults />} />
+        <Route path="/production-results" element={<ProductionTestResults />} />
+      </Routes>
+    </Suspense>
+  );
+
+  // If fixed viewport is enabled, wrap in a constrained container with explicit height
+  if (fixedViewport) {
+    return (
+      <div
+        className="min-h-screen bg-black flex items-center justify-center"
+        style={{ minWidth: '100vw', minHeight: '100vh' }}
+      >
+        <div
+          style={{
+            width: KIOSK_WIDTH,
+            height: KIOSK_HEIGHT,
+            overflow: 'hidden',
+            position: 'relative',
+            boxShadow: '0 0 40px rgba(0,0,0,0.8)',
+          }}
+        >
+          {/* Use h-full here so children respect the 1080px container, not 100vh */}
+          <div className="h-full w-full bg-background" style={{ color: 'var(--color-text)' }}>
+            {renderRoutes()}
+            <EmergencyStop
+              isTestRunning={isTestRunning}
+              onStop={triggerEmergencyStop}
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Normal mode - use min-h-screen for full viewport
   return (
     <div className="min-h-screen bg-background" style={{ color: 'var(--color-text)' }}>
-      <Suspense fallback={<PageLoader />}>
-        <Routes>
-          <Route path="/" element={<MainMenu />} />
-          <Route path="/production-test" element={<ProductionTest />} />
-          <Route path="/network-scan" element={<NetworkScan />} />
-          <Route path="/load-test" element={<LoadTest />} />
-          <Route path="/interference-test" element={<InterferenceTest />} />
-          <Route path="/settings" element={<Settings />} />
-          <Route path="/results" element={<TestResults />} />
-          <Route path="/production-results" element={<ProductionTestResults />} />
-        </Routes>
-      </Suspense>
-
-      {/* Global Emergency Stop Button - visible during all active tests */}
+      {renderRoutes()}
       <EmergencyStop
         isTestRunning={isTestRunning}
         onStop={triggerEmergencyStop}

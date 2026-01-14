@@ -34,6 +34,11 @@ export interface TestSummary {
     warning: number;
     critical: number;
   };
+  // SOW-027 § 3.9: Headroom analysis for interference tests
+  maxLevelReached?: number;       // Highest interference level tested (0-100)
+  firstWarningLevel?: number | null;  // % when first warning received
+  firstCriticalLevel?: number | null; // % when first critical received
+  headroomPercent?: number;       // Level before first issue (safe margin)
   // Load-specific
   planName?: string;
   avgThroughput?: number;
@@ -60,6 +65,19 @@ export interface ChannelComparison {
   };
 }
 
+// SOW-023: Import and re-export specialized metrics types from Results components
+import type {
+  VideoMetricsData as VideoMetrics,
+  LidarMetricsData as LidarMetrics,
+  Rs485MetricsData as Rs485Metrics,
+} from '../Results';
+import type { DiagnosticVerdict as DiagVerdict } from '../../types/profiles';
+
+export type VideoMetricsData = VideoMetrics;
+export type LidarMetricsData = LidarMetrics;
+export type Rs485MetricsData = Rs485Metrics;
+export type DiagnosticVerdict = DiagVerdict;
+
 // Test results data passed via navigation state
 export interface TestResultsState {
   testType: 'interference' | 'load';
@@ -68,6 +86,11 @@ export interface TestResultsState {
   events: ResultEvent[];
   summary: TestSummary;
   bidirectionalData?: ChannelComparison[];  // Optional - from SOW-023 agent collection
+  // SOW-023: Specialized metrics
+  videoMetrics?: VideoMetricsData[];
+  lidarMetrics?: LidarMetricsData[];
+  rs485Metrics?: Rs485MetricsData[];
+  diagnosticVerdicts?: DiagnosticVerdict[];
 }
 
 // Time axis tick interval based on duration

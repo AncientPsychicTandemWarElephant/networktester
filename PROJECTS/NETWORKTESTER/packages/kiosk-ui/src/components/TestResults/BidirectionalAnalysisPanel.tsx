@@ -27,7 +27,7 @@ export function BidirectionalAnalysisPanel({ channelComparisons }: Bidirectional
 
       {/* Comparison table */}
       <div className="overflow-hidden rounded-lg border border-gray-700 mb-4">
-        <table className="w-full text-sm">
+        <table className="w-full text-sm" aria-label="Bidirectional packet analysis">
           <thead className="bg-gray-800">
             <tr>
               <th className="px-3 py-2 text-left w-[100px]">Channel</th>

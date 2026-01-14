@@ -68,12 +68,13 @@ export function ChannelActivityChart({
             key={channel.channel}
             className="flex items-center gap-2"
             data-testid={`channel-row-${idx + 1}`}
+            aria-label={`${channel.channel} activity: ${channel.summaryValue}`}
           >
             {/* Channel label */}
             <span className="w-[60px] text-sm font-medium shrink-0">{channel.channel}</span>
 
             {/* Activity bar container */}
-            <div className="flex-1 h-8 bg-gray-800 rounded relative overflow-hidden">
+            <div className="flex-1 h-10 bg-gray-800 rounded relative overflow-hidden">
               {/* Render segments */}
               {channel.segments.map((segment, segIdx) => (
                 <div
