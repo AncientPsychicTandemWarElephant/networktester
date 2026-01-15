@@ -32,6 +32,7 @@ export interface LogEntry {
 
 /**
  * SOW-035: Rich log details for structured display
+ * SOW-042: Extended with deferred analysis metadata
  */
 export interface LogDetails {
   // For interval/segment results
@@ -42,6 +43,11 @@ export interface LogDetails {
   configChanges?: Array<{ channel: string; from: string; to: string }>;
   // For warnings
   threshold?: { metric: string; value: number; limit: number };
+  // SOW-042: Deferred analysis metadata
+  deferredAnalysis?: {
+    type: 'storage' | 'analysis' | 'buffering';
+    values?: Record<string, number | string>;
+  };
 }
 
 /**
@@ -179,6 +185,20 @@ export const DEFAULT_BULK_TCP_CONFIG: BulkTcpConfigExtended = {
  * SOW-027: Traffic pattern for load test
  */
 export type TrafficPattern = 'constant' | 'ramp' | 'burst';
+
+/**
+ * SOW-073 REQ-8: Log type constants for segment transition logging
+ */
+export const LOG_TYPES = {
+  SEGMENT_ENDING: 'segment_ending',
+  SEGMENT_COMPLETE: 'segment_complete',
+  SEGMENT_STARTED: 'segment_started',
+  METRICS: 'metrics',
+  WARNING: 'warning',
+  ERROR: 'error',
+} as const;
+
+export type LogType = typeof LOG_TYPES[keyof typeof LOG_TYPES];
 
 /**
  * SOW-027: Production test port result with link info

@@ -43,11 +43,15 @@ router = APIRouter()
 # SOW-038: Validation Constants
 # =============================================================================
 
-MAX_EVENTS = 20
+MAX_EVENTS = 100  # Increased for comprehensive stress test profiles
 MIN_SEGMENT_DURATION = 2  # seconds
-MAX_TOTAL_DURATION = 3600  # 1 hour
+MAX_TOTAL_DURATION = 7200  # 2 hours (increased for SOW-067 stress test profiles)
 MIN_TOTAL_DURATION = 5  # seconds
 MAX_EVENT_NAME_LENGTH = 50
+
+# SOW-067: Bandwidth override limits
+MIN_BANDWIDTH_MBPS = 1
+MAX_BANDWIDTH_MBPS = 10000
 
 VALID_TRAFFIC_TYPES = [
     # Bulk traffic
@@ -66,6 +70,9 @@ VALID_TRAFFIC_TYPES = [
     # Control
     "off"
 ]
+
+# SOW-068 BUG-003 FIX: Valid channel names for validation
+VALID_CHANNELS = ["CH 1", "CH 2", "CH 3", "CH 4"]
 
 
 class ErrorCode(str, Enum):
@@ -206,6 +213,17 @@ def validate_load_test_request(body: LoadTestStartRequest) -> tuple[bool, dict]:
             channel_configs = event.get("channelConfigs", [])
             if channel_configs:
                 for j, cc in enumerate(channel_configs):
+                    # SOW-068 BUG-003 FIX: Validate channel name
+                    channel = cc.get("channel", "")
+                    if channel and channel not in VALID_CHANNELS:
+                        return False, create_validation_error(
+                            f"Invalid channel: '{channel}'. Valid channels: {', '.join(VALID_CHANNELS)}",
+                            field=f"events[{i}].channelConfigs[{j}].channel",
+                            constraint="valid_channel",
+                            value=channel,
+                            limit=VALID_CHANNELS,
+                        )
+
                     traffic_type = cc.get("trafficType", "")
                     if traffic_type and traffic_type not in VALID_TRAFFIC_TYPES:
                         return False, create_validation_error(
@@ -215,6 +233,43 @@ def validate_load_test_request(body: LoadTestStartRequest) -> tuple[bool, dict]:
                             value=traffic_type,
                             limit=VALID_TRAFFIC_TYPES,
                         )
+
+                    # SOW-067: Validate bandwidthMbps if provided
+                    bandwidth_mbps = cc.get("bandwidthMbps")
+                    if bandwidth_mbps is not None:
+                        if not isinstance(bandwidth_mbps, (int, float)):
+                            return False, create_validation_error(
+                                f"bandwidthMbps must be a number, got {type(bandwidth_mbps).__name__}",
+                                field=f"events[{i}].channelConfigs[{j}].bandwidthMbps",
+                                constraint="type",
+                                value=bandwidth_mbps,
+                                limit="number",
+                            )
+                        if bandwidth_mbps < 0:
+                            return False, create_validation_error(
+                                f"bandwidthMbps cannot be negative",
+                                field=f"events[{i}].channelConfigs[{j}].bandwidthMbps",
+                                constraint="min_value",
+                                value=bandwidth_mbps,
+                                limit=0,
+                            )
+                        # Only validate range if > 0 (0 means use profile default)
+                        if bandwidth_mbps > 0 and bandwidth_mbps < MIN_BANDWIDTH_MBPS:
+                            return False, create_validation_error(
+                                f"bandwidthMbps must be at least {MIN_BANDWIDTH_MBPS} Mbps (or 0 for profile default)",
+                                field=f"events[{i}].channelConfigs[{j}].bandwidthMbps",
+                                constraint="min_value",
+                                value=bandwidth_mbps,
+                                limit=MIN_BANDWIDTH_MBPS,
+                            )
+                        if bandwidth_mbps > MAX_BANDWIDTH_MBPS:
+                            return False, create_validation_error(
+                                f"bandwidthMbps cannot exceed {MAX_BANDWIDTH_MBPS} Mbps",
+                                field=f"events[{i}].channelConfigs[{j}].bandwidthMbps",
+                                constraint="max_value",
+                                value=bandwidth_mbps,
+                                limit=MAX_BANDWIDTH_MBPS,
+                            )
 
         # SOW-038 F004: Check for duplicate event times
         sorted_events = sorted(events, key=lambda e: e.get("time", 0))
@@ -567,6 +622,20 @@ LIDAR_PROFILES_SET = {"lidar-vlp16", "lidar-vlp32", "lidar-os1-64", "lidar-os1",
 # Lidar port offset (Lidar uses 5230+)
 LIDAR_PORT_OFFSET = 5230
 
+# =============================================================================
+# SOW-055: RX Data Overlay Configuration
+# =============================================================================
+
+# Cooldown duration between segments (seconds)
+COOLDOWN_SECONDS = 5
+
+# Traffic types that use iperf3 (eligible for RX metrics capture)
+IPERF3_TRAFFIC_TYPES = {"bulk-tcp", "bulk-udp", "bulk-tcp-bidir", "bulk-udp-bidir"}
+
+# Threshold for TX/RX mismatch warning (%)
+RX_MISMATCH_THRESHOLD_TCP = 1.0
+RX_MISMATCH_THRESHOLD_UDP = 5.0
+
 
 async def run_video_test(
     port_info: dict,
@@ -918,13 +987,16 @@ async def run_lidar_test(
         await asyncio.sleep(0.5)
 
         # Step 3: Start Lidar simulation from Kiosk to Agent
-        logger.info(f"Starting Lidar simulation to {agent_ip}:{lidar_port}")
+        # Pass bind_ip to ensure traffic uses correct interface
+        bind_ip = port_config.get("ip")
+        logger.info(f"Starting Lidar simulation to {agent_ip}:{lidar_port} (bind_ip={bind_ip})")
         session_id = await lidar_simulator_service.start_session(
             target_ip=agent_ip,
             port=lidar_port,
             profile=traffic_type,
             duration=duration,
             namespace=port_config.get("namespace"),
+            bind_ip=bind_ip,
         )
 
         # Step 4: Wait for completion
@@ -1071,6 +1143,7 @@ async def run_segment_tests(
         iperf3_port = port_info["iperf3_port"]
         traffic_type = port_info["traffic_type"]
         port_config = port_info["port_config"]
+        bandwidth_override = port_info.get("bandwidth_mbps")  # SOW-067: Optional bandwidth override
 
         # Validate interface is UP before running any traffic tests
         # This prevents showing fake throughput for disconnected interfaces
@@ -1124,18 +1197,31 @@ async def run_segment_tests(
 
         profile = TRAFFIC_PROFILES.get(traffic_type, TRAFFIC_PROFILES["bulk-tcp"])
 
+        # SOW-067: Determine bandwidth to use (override or profile default)
+        if bandwidth_override and bandwidth_override > 0:
+            # Use override - convert to iperf3 format (e.g., 50 -> "50M")
+            bandwidth = f"{int(bandwidth_override)}M"
+            logger.info(f"[{port}] SOW-067: Using bandwidth override: {bandwidth}")
+        else:
+            # Use profile default
+            bandwidth = profile.get("bandwidth", "0")
+            logger.info(f"[{port}] Using profile default bandwidth: {bandwidth}")
+
         # SOW-051: Define callback for live metrics updates
         def on_interval(interval: dict) -> None:
             """Called for each iperf3 interval - updates session live metrics."""
             throughput = interval.get("throughput_mbps", 0)
             logger.info(f"[LIVE] {port}: {throughput:.1f} Mbps interval received")
             if session:
+                # Fix: Use 'or 0' pattern to handle None values from iperf3 JSON
+                lost_packets = interval.get("lost_packets") or 0
+                packets = interval.get("packets") or 0
                 session.update_live_metrics_sync(port, {
                     "throughputMbps": throughput,
                     "jitterMs": interval.get("jitter_ms"),
                     "lossPercent": (
-                        interval.get("lost_packets", 0) / max(interval.get("packets", 1), 1) * 100
-                        if interval.get("packets") else None
+                        lost_packets / max(packets, 1) * 100
+                        if packets > 0 else None
                     ),
                     "status": "testing",
                 })
@@ -1143,12 +1229,13 @@ async def run_segment_tests(
         try:
             if profile["protocol"] == "udp":
                 # SOW-051: Use streaming for UDP tests when session available
+                # SOW-067: Use determined bandwidth (override or profile default)
                 if session:
                     result = await iperf3_runner.run_udp_test_streaming(
                         server_ip=agent_ip,
                         port=iperf3_port,
                         duration=duration,
-                        bandwidth=profile.get("bandwidth", "1G"),
+                        bandwidth=bandwidth,  # SOW-067: Use override or profile default
                         namespace=port_config.get("namespace"),
                         bind_ip=port_config.get("ip"),
                         on_interval=on_interval,
@@ -1158,18 +1245,20 @@ async def run_segment_tests(
                         server_ip=agent_ip,
                         port=iperf3_port,
                         duration=duration,
-                        bandwidth=profile.get("bandwidth", "1G"),
+                        bandwidth=bandwidth,  # SOW-067: Use override or profile default
                         namespace=port_config.get("namespace"),
                         bind_ip=port_config.get("ip"),
                     )
             else:
                 # SOW-051: Use streaming for TCP tests when session available
+                # SOW-067: Use determined bandwidth for TCP as well
                 if session:
                     result = await iperf3_runner.run_tcp_test_streaming(
                         server_ip=agent_ip,
                         port=iperf3_port,
                         duration=duration,
                         parallel=profile.get("streams", 4),
+                        bandwidth=bandwidth,  # SOW-067: Use override or profile default
                         namespace=port_config.get("namespace"),
                         bind_ip=port_config.get("ip"),
                         on_interval=on_interval,
@@ -1180,19 +1269,34 @@ async def run_segment_tests(
                         port=iperf3_port,
                         duration=duration,
                         parallel=profile.get("streams", 4),
+                        bandwidth=bandwidth,  # SOW-067: Use override or profile default
                         namespace=port_config.get("namespace"),
                         bind_ip=port_config.get("ip"),
                     )
 
             throughput = result.get("throughput_mbps", 0)
-            status = "healthy" if throughput > 800 else "degraded" if throughput > 400 else "failed"
+            # SOW-067: Use relative thresholds based on target bandwidth
+            # If bandwidth override specified, use relative thresholds (80%/40% of target)
+            # Otherwise fall back to absolute thresholds for unlimited tests
+            if bandwidth_override and bandwidth_override > 0:
+                # Relative thresholds: healthy >= 80%, degraded >= 40%, failed < 40%
+                healthy_threshold = bandwidth_override * 0.8
+                degraded_threshold = bandwidth_override * 0.4
+                status = "healthy" if throughput >= healthy_threshold else "degraded" if throughput >= degraded_threshold else "failed"
+            else:
+                # Absolute thresholds for unlimited/gigabit tests
+                status = "healthy" if throughput > 800 else "degraded" if throughput > 400 else "failed"
 
             # SOW-039: Include jitter and packet loss metrics for video testing validation
+            # SOW-067: Include bandwidth requested and actual for reporting
             return {
                 "port": port,
                 "trafficType": traffic_type,
                 "throughputMbps": round(throughput, 2),
                 "status": status,
+                # SOW-067: Bandwidth override tracking
+                "bandwidthRequested": bandwidth_override,  # None if not specified, else Mbps int
+                "bandwidthActual": bandwidth,  # iperf3 format string (e.g., "50M", "0")
                 # UDP-specific metrics (available for video profiles)
                 "jitterMs": result.get("jitter_ms"),
                 "lossPercent": result.get("loss_percent"),
@@ -1267,9 +1371,9 @@ async def run_event_chunked_test(session_id: str) -> None:
 
     config = session.config
     total_duration = config.get("duration_seconds", 120)
-    events = config.get("events", [])
-    channel_configs = config.get("channel_configs", [])
-    ports = config.get("ports", [])
+    events = config.get("events") or []
+    channel_configs = config.get("channel_configs") or []
+    ports = config.get("ports") or []
 
     # SOW-053: Debug logging for channel_configs (SOURCE OF TRUTH)
     logger.info(f"SOW-053 DEBUG: channel_configs from request = {channel_configs}")
@@ -1331,6 +1435,8 @@ async def run_event_chunked_test(session_id: str) -> None:
                 continue
 
             # Update current segment
+            # SOW-073: Record actual start time when segment begins testing
+            actual_start = session.elapsed_seconds if session else 0
             session.results["current_segment"] = {
                 "index": i,
                 "event_name": segment["event_name"],
@@ -1338,8 +1444,10 @@ async def run_event_chunked_test(session_id: str) -> None:
                 "end_time": segment["end_time"],
                 "state": "testing",
                 "progress_percent": 0,
+                "actual_start_time": round(actual_start, 2),  # SOW-073: When traffic actually begins
             }
             session.results["segments"][i]["state"] = "testing"
+            session.results["segments"][i]["actual_start_time"] = round(actual_start, 2)
 
             # Get channel configs for this segment
             seg_channels = segment.get("channel_configs", channel_configs)
@@ -1364,31 +1472,43 @@ async def run_event_chunked_test(session_id: str) -> None:
 
             # SOW-053: Build set of ALLOWED ports from original channel_configs
             # Channel table is the SOURCE OF TRUTH - events cannot override "off" channels
+            # If channel_configs is empty, allow all ports (backwards compatibility)
             allowed_ports = set()
+            use_channel_table_filter = bool(channel_configs)
+
             for cc in channel_configs:
                 port = channel_to_port(cc.get("channel", ""))
                 traffic_type = cc.get("trafficType", "off")
                 if port and traffic_type and traffic_type != "off":
                     allowed_ports.add(port)
 
-            logger.info(f"Channel table allows ports: {allowed_ports}")
+            logger.info(f"Channel table allows ports: {allowed_ports} (filtering enabled: {use_channel_table_filter})")
 
             # Build a map of what channels the EVENT wants to run
+            # SOW-067: Store both traffic_type and optional bandwidthMbps
             event_channel_map = {}
             for cc in seg_channels:
                 port = channel_to_port(cc.get("channel", ""))
                 traffic_type = cc.get("trafficType", "off")
+                bandwidth_mbps = cc.get("bandwidthMbps")  # SOW-067: Optional bandwidth override
                 if traffic_type and traffic_type != "off":
-                    # SOW-053: Only include if port is allowed by channel table
-                    if port in allowed_ports:
-                        event_channel_map[port] = traffic_type
+                    # SOW-053: Only include if port is allowed by channel table (or if no table provided)
+                    if not use_channel_table_filter or port in allowed_ports:
+                        event_channel_map[port] = {
+                            "traffic_type": traffic_type,
+                            "bandwidth_mbps": bandwidth_mbps,  # SOW-067: May be None (use profile default)
+                        }
                     else:
                         logger.info(f"Filtering out {port}: disabled in channel table (source of truth)")
 
             logger.info(f"Event wants to run (after filtering): {event_channel_map}")
 
             # Now check which of those channels have interfaces UP
-            for port, traffic_type in event_channel_map.items():
+            # SOW-067: event_channel_map now stores {port: {traffic_type, bandwidth_mbps}}
+            for port, channel_info in event_channel_map.items():
+                traffic_type = channel_info["traffic_type"]
+                bandwidth_mbps = channel_info.get("bandwidth_mbps")  # SOW-067: May be None
+
                 port_config = interface_manager.get_port_config(port)
                 if not port_config:
                     logger.warning(f"Skipping {port}: no port config found")
@@ -1407,15 +1527,22 @@ async def run_event_chunked_test(session_id: str) -> None:
                 port_num = int(port.replace("port", "")) - 1
                 iperf3_port = 5201 + port_num
 
-                logger.info(f"Running {port} with traffic_type={traffic_type}, iperf3_port={iperf3_port}")
+                # SOW-067: Log bandwidth override if specified
+                bw_log = f", bandwidthMbps={bandwidth_mbps}" if bandwidth_mbps else ""
+                logger.info(f"Running {port} with traffic_type={traffic_type}, iperf3_port={iperf3_port}{bw_log}")
                 try:
-                    await agent_client.start_iperf3_server(iperf3_port)
+                    # SOW-055 FIX: Only start daemon server for non-iperf3 traffic types
+                    # iperf3-based traffic (bulk-tcp, bulk-udp, etc.) will use one-shot servers
+                    # which are started below. Starting both causes port conflicts.
+                    if traffic_type not in IPERF3_TRAFFIC_TYPES:
+                        await agent_client.start_iperf3_server(iperf3_port)
                     active_ports.append({
                         "port": port,
                         "port_index": port_num,
                         "iperf3_port": iperf3_port,
                         "traffic_type": traffic_type,
                         "port_config": port_config,
+                        "bandwidth_mbps": bandwidth_mbps,  # SOW-067: Pass through to run_segment_tests
                     })
                 except AgentClientError as e:
                     logger.error(f"Failed to start server for {port}: {e}")
@@ -1423,6 +1550,30 @@ async def run_event_chunked_test(session_id: str) -> None:
             # Log skipped ports for visibility
             if skipped_ports:
                 logger.info(f"Skipped {len(skipped_ports)} ports due to interface status: {skipped_ports}")
+
+            # =================================================================
+            # SOW-055: Start one-shot servers for iperf3-based traffic
+            # =================================================================
+            oneshot_server_ids = {}
+            iperf3_ports_in_use = []
+
+            for port_info in active_ports:
+                traffic_type = port_info["traffic_type"]
+                if traffic_type in IPERF3_TRAFFIC_TYPES:
+                    iperf3_port = port_info["iperf3_port"]
+                    port_name = port_info["port"]
+                    try:
+                        # Start one-shot server for RX metrics capture
+                        logger.info(f"SOW-055: Starting one-shot server on port {iperf3_port} for {port_name}")
+                        resp = await agent_client.start_oneshot_server(
+                            port=iperf3_port,
+                            duration=segment_duration + 10,  # Buffer for completion
+                        )
+                        oneshot_server_ids[port_name] = resp.get("server_id")
+                        iperf3_ports_in_use.append(iperf3_port)
+                        logger.info(f"SOW-055: One-shot server started on port {iperf3_port} (id={resp.get('server_id', 'unknown')[:8]}...)")
+                    except AgentClientError as e:
+                        logger.warning(f"SOW-055: Failed to start one-shot server for {port_name}: {e}")
 
             await asyncio.sleep(0.3)  # Server startup delay
 
@@ -1452,8 +1603,80 @@ async def run_event_chunked_test(session_id: str) -> None:
             # SOW-051: Clear live metrics after segment completes
             session.clear_live_metrics()
 
-            # Stop servers
+            # Stop daemon servers (one-shot servers self-terminate)
             await agent_client.stop_all_iperf3_servers()
+
+            # =================================================================
+            # SOW-055: Cooldown Phase - Fetch RX Metrics
+            # =================================================================
+            rx_metrics = {}
+            if oneshot_server_ids:
+                logger.info(f"SOW-055: Entering cooldown phase for segment {i} ({COOLDOWN_SECONDS}s)")
+
+                # Update session state to cooldown
+                session.results["current_segment"]["state"] = "cooldown"
+                session.results["current_segment"]["cooldown_remaining"] = COOLDOWN_SECONDS
+
+                # Fetch RX metrics from one-shot servers
+                for port_name, server_id in oneshot_server_ids.items():
+                    if not server_id:
+                        continue
+                    try:
+                        logger.info(f"SOW-055: Fetching RX metrics for {port_name} (server_id={server_id[:8]}...)")
+                        rx_result = await agent_client.get_oneshot_results(
+                            server_id=server_id,
+                            timeout=segment_duration + 15,
+                        )
+                        rx_metrics[port_name] = rx_result
+                        # SOW-055 F005: Log format per spec
+                        logger.info(f"SOW-055: RX data received: {port_name} avg {rx_result.get('avg_throughput_mbps', 0):.2f} Mbps")
+                    except AgentClientError as e:
+                        logger.warning(f"SOW-055: Failed to get RX metrics for {port_name}: {e}")
+                    except Exception as e:
+                        logger.warning(f"SOW-055: Error fetching RX metrics for {port_name}: {e}")
+
+                # Calculate TX/RX comparison and merge into port_results
+                for port_result in port_results:
+                    port_name = port_result.get("port")
+                    if port_name in rx_metrics:
+                        rx = rx_metrics[port_name]
+                        tx_mbps = port_result.get("throughputMbps", 0)
+                        rx_mbps = rx.get("avg_throughput_mbps", 0)
+
+                        # Calculate mismatch percentage
+                        if tx_mbps > 0:
+                            mismatch_pct = abs(tx_mbps - rx_mbps) / tx_mbps * 100
+                        else:
+                            mismatch_pct = 0 if rx_mbps == 0 else 100
+
+                        # Determine threshold based on traffic type
+                        traffic_type = port_result.get("trafficType", "bulk-tcp")
+                        threshold = RX_MISMATCH_THRESHOLD_UDP if "udp" in traffic_type else RX_MISMATCH_THRESHOLD_TCP
+
+                        # SOW-055 F004: Use "loss" instead of "diff" per spec
+                        if mismatch_pct > threshold:
+                            logger.warning(f"SOW-055: TX/RX mismatch for {port_name}: TX={tx_mbps:.2f} Mbps, RX={rx_mbps:.2f} Mbps ({mismatch_pct:.1f}% loss)")
+                        else:
+                            logger.info(f"SOW-055: TX/RX match for {port_name}: TX={tx_mbps:.2f} Mbps, RX={rx_mbps:.2f} Mbps ({mismatch_pct:.1f}% loss)")
+
+                        # Add RX metrics to port result
+                        port_result["rxMetrics"] = {
+                            "throughputMbps": round(rx_mbps, 2),
+                            "totalBytes": rx.get("total_bytes", 0),
+                            "durationSeconds": rx.get("duration_seconds", 0),
+                            "intervals": rx.get("intervals", []),
+                            "mismatchPercent": round(mismatch_pct, 2),
+                        }
+
+                # SOW-055 F003: Log cooldown display start per spec
+                logger.info(f"SOW-055: Cooldown: displaying comparison for {COOLDOWN_SECONDS}s")
+
+                # Wait for cooldown duration (countdown)
+                for remaining in range(COOLDOWN_SECONDS, 0, -1):
+                    session.results["current_segment"]["cooldown_remaining"] = remaining
+                    await asyncio.sleep(1.0)
+
+                logger.info(f"SOW-055: Cooldown complete for segment {i}")
 
             # Calculate aggregate
             total_throughput = sum(r.get("throughputMbps", 0) for r in port_results)
@@ -1475,7 +1698,7 @@ async def run_event_chunked_test(session_id: str) -> None:
                 consecutive_failures = 0
                 segment_state = "populated"
 
-            # Store segment results
+            # Store segment results (with RX metrics if available)
             session.results["segments"][i] = {
                 "index": i,
                 "event_name": segment["event_name"],
@@ -1489,6 +1712,8 @@ async def run_event_chunked_test(session_id: str) -> None:
                     "theoretical_max_mbps": theoretical_max,
                     "efficiency_percent": round(efficiency, 2),
                 },
+                # SOW-055: Include raw RX metrics for debugging
+                "rx_metrics_raw": rx_metrics if rx_metrics else None,
             }
 
             if any_failed and not all_failed:
@@ -1499,6 +1724,47 @@ async def run_event_chunked_test(session_id: str) -> None:
         # Mark session complete
         final_results = calculate_final_results(session.results["segments"])
         session_manager.complete_session(final_results)
+
+        # Persist results to storage (same as run_load_test)
+        try:
+            storage = get_results_storage()
+
+            # Build port_results from segments
+            port_results_for_storage = []
+            for segment in session.results.get("segments", []):
+                # Handle None channels (skipped/pending segments)
+                channels = segment.get("channels") or []
+                for ch in channels:
+                    port_results_for_storage.append({
+                        "port_name": ch.get("port", "unknown"),
+                        "link_status": "up",
+                        "speed_gbps": ch.get("throughputMbps", 0) / 1000,
+                        "throughput_mbps": ch.get("throughputMbps", 0),
+                        "result": "pass" if ch.get("status") == "healthy" else "fail",
+                        "tested_at": datetime.utcnow().isoformat(),
+                    })
+
+            # Calculate overall result from final_results
+            overall_efficiency = final_results.get("overall_efficiency_percent", 0)
+            overall_result = "pass" if overall_efficiency >= 80 else "fail"
+
+            # SOW-067: Include metrics_history (segments) and events for plot reconstruction
+            storage.save_test_result(
+                test_type="load",
+                started_at=session.started_at or datetime.utcnow(),
+                completed_at=datetime.utcnow(),
+                status="completed",
+                overall_result=overall_result,
+                config=session.config,
+                port_results=port_results_for_storage,
+                # Include segment data for plot reconstruction on results page
+                metrics_history=session.results.get("segments", []),
+                # Include event definitions for event markers on plot
+                events=session.config.get("events", []),
+            )
+            logger.info(f"Saved event-chunked test results for session {session_id}")
+        except Exception as e:
+            logger.error(f"Failed to save event-chunked test results: {e}")
 
     except Exception as e:
         logger.exception(f"Event-chunked test failed: {e}")
@@ -1643,7 +1909,7 @@ async def get_load_test_metrics(
                 "live": True,  # Flag indicating live data is present
             }
 
-        return {
+        response = {
             "session_id": session.session_id,
             "status": session.status,
             "test_method": "event-chunked",
@@ -1652,6 +1918,10 @@ async def get_load_test_metrics(
             "current_segment": current_segment,
             "segments": segments,
         }
+        # Include error if present (for debugging)
+        if results.get("error"):
+            response["error"] = results.get("error")
+        return response
 
     # Continuous method - existing format
     # Build channels array for frontend compatibility (ch1, ch2, etc.)

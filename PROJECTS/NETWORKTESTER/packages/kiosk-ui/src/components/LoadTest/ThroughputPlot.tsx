@@ -852,6 +852,7 @@ function drawSegmentBoundariesInRegion(
 // SOW-054: Draw event markers on the plot
 // Vertical dashed lines with -90° rotated labels
 // SOW-066: Fixed to use wall-clock timestamps for consistent alignment with data points
+// SOW-073: Two markers per event - scheduled (gray) and actual start (blue) if different
 function drawEventMarkers(
   ctx: CanvasRenderingContext2D,
   events: TimelineEvent[],
@@ -884,29 +885,51 @@ function drawEventMarkers(
   // Determine if we should show labels (hide if > 8 events visible)
   const showLabels = visibleEvents.length <= 8;
 
-  // Calculate positions and check for overlapping (events < 5s apart in visible window)
-  const eventPositions: { event: TimelineEvent; x: number; offsetLabel: boolean }[] = [];
+  // SOW-073: Build list of all markers to draw (scheduled + actual)
+  interface MarkerInfo {
+    event: TimelineEvent;
+    x: number;
+    type: 'scheduled' | 'actual';
+    offsetLabel: boolean;
+  }
+
+  const markers: MarkerInfo[] = [];
 
   visibleEvents.forEach((event, idx) => {
-    // SOW-066: Convert event time to wall-clock timestamp and use same formula as data points
-    // eventTimestamp = testStartTime + event.time * 1000
-    // x = ((eventTimestamp - windowStartTime) / windowMs) * plotWidth
-    const eventTimestamp = testStartTime + event.time * 1000;
-    const x = THROUGHPUT_PLOT_PADDING.left + ((eventTimestamp - windowStartTime) / windowMs) * plotWidth;
+    // SOW-066: Convert event time to wall-clock timestamp
+    const scheduledTimestamp = testStartTime + event.time * 1000;
+    const scheduledX = THROUGHPUT_PLOT_PADDING.left + ((scheduledTimestamp - windowStartTime) / windowMs) * plotWidth;
 
     // Check if this event is close to the previous one (< 5% of window)
     const closeToPrevious = idx > 0 &&
       (event.time - visibleEvents[idx - 1].time) < (windowSeconds * 0.05);
 
-    eventPositions.push({
+    // Add scheduled marker (gray dashed)
+    markers.push({
       event,
-      x,
-      offsetLabel: closeToPrevious && (idx % 2 === 1) // Offset alternating close events
+      x: scheduledX,
+      type: 'scheduled',
+      offsetLabel: closeToPrevious && (idx % 2 === 1),
     });
+
+    // SOW-073: Add actual start marker if different from scheduled
+    const actualStartTime = event.actualStartTime;
+    if (actualStartTime !== undefined && Math.abs(actualStartTime - event.time) > 0.5) {
+      // Only show if within visible window
+      if (actualStartTime >= windowStartElapsed && actualStartTime <= windowEndElapsed) {
+        const actualTimestamp = testStartTime + actualStartTime * 1000;
+        const actualX = THROUGHPUT_PLOT_PADDING.left + ((actualTimestamp - windowStartTime) / windowMs) * plotWidth;
+        markers.push({
+          event,
+          x: actualX,
+          type: 'actual',
+          offsetLabel: true, // Always offset to avoid overlap with scheduled
+        });
+      }
+    }
   });
 
   // SOW-069: Calculate currentSegmentStart to determine event status
-  // This is the start time of the currently active segment
   const sortedEventTimes = events.map(e => e.time).sort((a, b) => a - b);
   const currentSegmentStart = sortedEventTimes.filter(t => t <= elapsed).pop() ?? 0;
 
@@ -917,58 +940,64 @@ function drawEventMarkers(
     return 'pending';
   }
 
-  // SOW-069: Status-based colors for event markers on plot
-  const STATUS_LINE_STYLES = {
-    completed: { color: '#22c55e', width: 1, dashed: true },   // Green
-    active: { color: '#3b82f6', width: 2, dashed: false },     // Blue (solid)
-    pending: { color: 'rgba(107, 114, 128, 0.5)', width: 1, dashed: true }, // Gray 50%
+  // SOW-073: Marker styles - scheduled vs actual
+  const MARKER_STYLES = {
+    scheduled: {
+      pending: { color: 'rgba(107, 114, 128, 0.5)', width: 1 },   // Gray 50%
+      active: { color: '#6b7280', width: 1.5 },                   // Gray (scheduled time passed)
+      completed: { color: '#6b7280', width: 1 },                  // Gray
+    },
+    actual: {
+      pending: { color: 'rgba(59, 130, 246, 0.5)', width: 1 },    // Blue 50%
+      active: { color: '#3b82f6', width: 2 },                     // Blue (traffic running)
+      completed: { color: '#22c55e', width: 2 },                  // Green (segment done)
+    },
   } as const;
 
-  // Draw each event marker
-  eventPositions.forEach(({ event, x, offsetLabel }) => {
+  // Draw each marker
+  markers.forEach(({ event, x, type, offsetLabel }) => {
     // Skip if outside plot bounds
     if (x < THROUGHPUT_PLOT_PADDING.left || x > THROUGHPUT_PLOT_PADDING.left + plotWidth) return;
 
-    // SOW-069: Determine event status and get line style
     const status = getEventStatus(event.time);
-    const lineStyle = STATUS_LINE_STYLES[status];
+    const style = MARKER_STYLES[type][status];
 
-    // Vertical line (dashed for completed/pending, solid for active)
-    ctx.strokeStyle = lineStyle.color;
-    ctx.lineWidth = lineStyle.width;
-    if (lineStyle.dashed) {
-      ctx.setLineDash([4, 4]);
-    } else {
-      ctx.setLineDash([]);
-    }
+    // Vertical dashed line
+    ctx.strokeStyle = style.color;
+    ctx.lineWidth = style.width;
+    ctx.setLineDash([4, 4]);
     ctx.beginPath();
     ctx.moveTo(x, THROUGHPUT_PLOT_PADDING.top);
     ctx.lineTo(x, THROUGHPUT_PLOT_PADDING.top + plotHeight);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Event label - rotated -90° (reads bottom-to-top along the line)
-    // SOW-067: Labels at TOP of plot with larger font for better visibility
-    // SOW-069: Label color matches line color
-    if (showLabels) {
+    // Event label - only on scheduled marker to avoid clutter
+    if (showLabels && type === 'scheduled') {
       ctx.save();
       ctx.fillStyle = status === 'pending' ? 'rgba(255, 255, 255, 0.5)' : 'rgba(255, 255, 255, 0.9)';
-      ctx.font = 'bold 14px monospace';  // Larger, bolder font
+      ctx.font = 'bold 14px monospace';
 
-      // Position label along the marker line, at TOP of plot
-      const labelX = x + 4 + (offsetLabel ? 18 : 0); // Offset alternating labels
-      const labelY = THROUGHPUT_PLOT_PADDING.top + 8;  // At top edge of plot
+      const labelX = x + 4 + (offsetLabel ? 18 : 0);
+      const labelY = THROUGHPUT_PLOT_PADDING.top + 8;
 
-      // Translate to label position, rotate -90°
       ctx.translate(labelX, labelY);
       ctx.rotate(-Math.PI / 2);
 
-      // Draw text - use 'right' align so text extends DOWN into plot (not up out of it)
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
       ctx.fillText(event.name, 0, 0);
 
       ctx.restore();
+    }
+
+    // SOW-073 REQ-13: For actual markers, show small "▶" indicator
+    if (type === 'actual' && status !== 'pending') {
+      ctx.fillStyle = style.color;
+      ctx.font = '10px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText('▶', x, THROUGHPUT_PLOT_PADDING.top - 2);
     }
   });
 }

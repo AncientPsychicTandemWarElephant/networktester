@@ -13,6 +13,7 @@ import type {
   ChannelResult,
   StressTestPlan,
   ChannelConfig,
+  TimelineEvent,
 } from '../types';
 import type { LogDetails } from '../../../types/shared';
 import type { VideoPerSecondMetric } from '../../../types/plotMetrics';
@@ -69,6 +70,8 @@ export interface UseTestEngineReturn {
   currentEventConfigs: ChannelConfig[] | null;
   // SOW-052: Video segment results with per-second metrics for plotting
   videoSegmentResults: VideoSegmentResult[];
+  // SOW-073: Events enriched with actualStartTime from backend
+  enrichedEvents: TimelineEvent[];
   // System checks
   systemChecks: SystemChecks;
   systemReady: boolean;
@@ -137,6 +140,8 @@ export function useTestEngine({
   const [currentEventConfigs, setCurrentEventConfigs] = useState<ChannelConfig[] | null>(null);
   // SOW-052: Track completed video segments with per-second metrics
   const [videoSegmentResults, setVideoSegmentResults] = useState<VideoSegmentResult[]>([]);
+  // SOW-073: Events with actualStartTime populated from backend
+  const [enrichedEvents, setEnrichedEvents] = useState<TimelineEvent[]>(() => plan.events);
 
   // System checks state
   const [systemChecks, setSystemChecks] = useState<SystemChecks>(createInitialSystemChecks);
@@ -475,6 +480,10 @@ export function useTestEngine({
   const loggedSkippedChannelsRef = useRef<Set<string>>(new Set());
   // Track completed segments to log results once
   const loggedCompletedSegmentsRef = useRef<Set<number>>(new Set());
+  // SOW-073: Track segments we've logged "SEGMENT STARTED" for
+  const loggedSegmentStartedRef = useRef<Set<number>>(new Set());
+  // SOW-073: Track segments we've logged "SEGMENT ENDING" for
+  const loggedSegmentEndingRef = useRef<Set<number>>(new Set());
 
   // Poll metrics (load test)
   const pollMetrics = useCallback(async () => {
@@ -550,17 +559,38 @@ export function useTestEngine({
           return;
         }
 
-        // Find the current testing segment
+        // Find the current testing or cooldown segment
         const currentSegment = data.segments.find(
-          (s: { state: string }) => s.state === 'testing'
+          (s: { state: string }) => s.state === 'testing' || s.state === 'cooldown'
         ) || data.segments.find(
           (s: { state: string }) => s.state === 'populated'
         );
 
+        // SOW-055: Handle cooldown state
+        if (data.current_segment?.state === 'cooldown') {
+          setTestState('cooldown');
+          const remaining = data.current_segment.cooldown_remaining || 0;
+          if (pollCountRef.current % 2 === 0) {
+            addLogEntry(`⏳ Cooldown: ${remaining}s remaining (fetching RX metrics)`, 'info');
+          }
+        } else if (testState === 'cooldown') {
+          // Transition back to running when cooldown ends
+          setTestState('running');
+        }
+
         // SOW-050: Update currentEventConfigs for per-event plot mode switching
-        if (currentSegment && currentSegment.channel_configs) {
-          // channel_configs format: { channel: 'CH 1', trafficType: 'video-1080p60' }
-          setCurrentEventConfigs(currentSegment.channel_configs);
+        // SOW-066: Added debug logging and improved config extraction
+        if (currentSegment) {
+          // Debug logging to trace what's available in the segment
+          if (process.env.NODE_ENV === 'development') {
+            console.log('[TestEngine] currentSegment:', currentSegment);
+            console.log('[TestEngine] channel_configs:', currentSegment.channel_configs);
+          }
+
+          if (currentSegment.channel_configs && currentSegment.channel_configs.length > 0) {
+            // channel_configs format: { channel: 'CH 1', trafficType: 'video-1080p60' }
+            setCurrentEventConfigs(currentSegment.channel_configs);
+          }
         }
 
         // Check for skipped channels in segments
@@ -582,6 +612,25 @@ export function useTestEngine({
           // SOW-052: Track segment start time when it begins testing
           if (segment.state === 'testing' && !segmentStartTimesRef.current[segment.index]) {
             segmentStartTimesRef.current[segment.index] = Date.now();
+          }
+
+          // SOW-073: Log SEGMENT STARTED when we first detect a segment is testing
+          if (segment.state === 'testing' && !loggedSegmentStartedRef.current.has(segment.index)) {
+            loggedSegmentStartedRef.current.add(segment.index);
+            // Use actual_start_time from backend if available, otherwise use current elapsed
+            const actualStartTime = segment.actual_start_time !== undefined
+              ? segment.actual_start_time
+              : data.elapsed_seconds;
+            addLogEntry(`▶ SEGMENT STARTED: "${segment.event_name}" @ ${actualStartTime?.toFixed(1) || '?'}s`, 'event');
+
+            // SOW-073: Update enrichedEvents with actualStartTime
+            if (actualStartTime !== undefined) {
+              setEnrichedEvents(prev => prev.map(e =>
+                e.name === segment.event_name
+                  ? { ...e, actualStartTime }
+                  : e
+              ));
+            }
           }
 
           // Log segment completion results once
@@ -750,29 +799,20 @@ export function useTestEngine({
               }
             }
           } else if (segChannelConfigs.length > 0) {
-            // Fallback: No live metrics yet, show expected traffic type
+            // Fallback: No live metrics yet, show testing status but don't estimate throughput
+            // Setting throughput to 0 ensures no fake data points appear on the plot
+            // (plot filters for throughputMbps > 0)
             const testingMetrics = CHANNELS.map((ch) => {
               const channelConfig = segChannelConfigs.find(
                 (cc: { channel: string; trafficType: string }) => cc.channel === ch
               );
               const isActive = channelConfig && channelConfig.trafficType !== 'off';
 
-              // Estimate expected throughput based on traffic type
-              let expectedThroughput = 0;
-              if (isActive) {
-                const trafficType = channelConfig.trafficType;
-                // Estimate based on typical profiles
-                if (trafficType.includes('video-4k60')) expectedThroughput = 100;
-                else if (trafficType.includes('video-4k')) expectedThroughput = 50;
-                else if (trafficType.includes('video')) expectedThroughput = 25;
-                else if (trafficType.includes('lidar')) expectedThroughput = 25;
-                else if (trafficType.includes('bulk')) expectedThroughput = 940;
-                else expectedThroughput = 100; // Default estimate
-              }
-
+              // Don't estimate throughput - wait for real live_metrics to arrive
+              // This prevents false 940 Mbps points from appearing on the plot
               return {
                 channel: ch,
-                throughputMbps: isActive ? expectedThroughput : 0,
+                throughputMbps: 0,  // Will be updated when live_metrics arrive
                 status: (isActive ? 'testing' : 'idle') as 'testing' | 'idle',
                 trafficType: channelConfig?.trafficType,
               };
@@ -919,11 +959,18 @@ export function useTestEngine({
     pollCountRef.current = 0; // Reset poll counter for aggregate logging
     loggedSkippedChannelsRef.current.clear(); // Reset skipped channels log
     loggedCompletedSegmentsRef.current.clear(); // Reset completed segments log
+    // SOW-073: Reset segment transition tracking
+    loggedSegmentStartedRef.current.clear();
+    loggedSegmentEndingRef.current.clear();
+    // SOW-073: Reset enriched events to original plan events (without actualStartTime)
+    setEnrichedEvents(plan.events.map(e => ({ ...e, actualStartTime: undefined })));
     // SOW-052: Reset video segment tracking for new test
     setVideoSegmentResults([]);
     segmentStartTimesRef.current = {};
     backendDiedRef.current = false;
     addLogEntry('Load test started', 'info');
+    // Debug: Log plan details
+    addLogEntry(`Plan: ${plan.events.length} events, ${plan.duration}s duration`, 'info');
 
     // Start backend health monitoring
     startHealthMonitoring();
@@ -967,6 +1014,7 @@ export function useTestEngine({
           channelConfigs: e.channelConfigs.map(cc => ({
             channel: cc.channel,
             trafficType: cc.trafficType,
+            ...(cc.bandwidthMbps !== undefined && { bandwidthMbps: cc.bandwidthMbps }),
           })),
         })),
         channel_configs: channelConfigs.slice(0, channelCount).map(c => ({
@@ -977,7 +1025,14 @@ export function useTestEngine({
       sessionIdRef.current = response.data.sessionId || response.data.session_id;
     } catch (err) {
       console.error('Failed to start test:', err);
-      addLogEntry('Failed to start test', 'error');
+      // Log more details for debugging
+      const errorMsg = err instanceof Error ? err.message : String(err);
+      addLogEntry(`Failed to start test: ${errorMsg}`, 'error');
+      // Log what we tried to send
+      console.error('Test request details:', {
+        events: plan.events.length,
+        duration: plan.duration,
+      });
       setTestState('idle');
       return;
     }
@@ -1010,7 +1065,10 @@ export function useTestEngine({
         return newElapsed;
       });
 
-      // SOW-035: Enhanced event logging with rich details
+      // SOW-073: Enhanced segment transition logging with three-phase approach
+      // Phase 1: SEGMENT ENDING - when timer reaches next event time
+      // Phase 2: SEGMENT COMPLETE - handled in pollMetrics when backend reports populated
+      // Phase 3: SEGMENT STARTED - handled in pollMetrics when backend reports testing
       while (eventIndex < sortedEvents.length && sortedEvents[eventIndex].time <= currentElapsed) {
         const event = sortedEvents[eventIndex];
 
@@ -1032,22 +1090,19 @@ export function useTestEngine({
           }
         });
 
-        // Log the event with rich details
-        const details: LogDetails = {
-          eventName: event.name,
-          configChanges: configChanges.length > 0 ? configChanges : undefined,
-        };
+        // SOW-073 REQ-3 & REQ-6: Log SEGMENT ENDING for the PREVIOUS segment
+        // REQ-6: Skip SEGMENT ENDING for first segment (nothing to end)
+        if (eventIndex > 0) {
+          const previousEvent = sortedEvents[eventIndex - 1];
+          addLogEntry(`═ SEGMENT ENDING: "${previousEvent.name}" @ ${event.time}s`, 'info');
+        }
+        // First event (eventIndex === 0): No SEGMENT ENDING logged per REQ-6
 
-        // Main event log entry
-        addLogEntry(`▶ EVENT: ${event.name}`, 'event', details);
-
-        // Log individual channel changes for clarity
+        // SOW-073 REQ-4: Log channel config changes during transition
         if (configChanges.length > 0) {
           configChanges.forEach((change) => {
             addLogEntry(`  ${change.channel}: ${change.from} → ${change.to}`, 'info');
           });
-        } else {
-          addLogEntry('  No traffic changes', 'info');
         }
 
         // Update current configs to reflect the event changes
@@ -1298,6 +1353,8 @@ export function useTestEngine({
     currentEventConfigs,
     // SOW-052: Video segment results with per-second metrics for plotting
     videoSegmentResults,
+    // SOW-073: Events enriched with actualStartTime from backend
+    enrichedEvents,
     // System checks
     systemChecks,
     systemReady,
