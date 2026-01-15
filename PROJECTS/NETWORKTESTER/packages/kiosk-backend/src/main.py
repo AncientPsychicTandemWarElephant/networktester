@@ -10,7 +10,7 @@ from slowapi.errors import RateLimitExceeded
 
 from .api import create_api_router
 from .middleware import limiter, rate_limit_exceeded_handler, global_exception_handler, BodySizeLimitMiddleware
-from .services import get_agent_client, get_iperf3_runner
+from .services import get_agent_client, get_iperf3_runner, get_route_manager
 from .services.metrics_stream import get_metrics_manager
 from .services.interface_manager import InterfaceManager, MAPPING_FILE
 
@@ -55,6 +55,17 @@ async def lifespan(app: FastAPI):
             logger.info("No interface mapping file found, skipping auto-configuration")
     except Exception as e:
         logger.error(f"Failed to auto-configure interfaces: {e}")
+
+    # Startup: Ensure agent routing (SOW-070)
+    try:
+        route_manager = get_route_manager()
+        result = await route_manager.ensure_agent_route()
+        if result.success:
+            logger.info(f"Agent route established via {result.interface} (method={result.method}, latency={result.latency_ms:.1f}ms)")
+        else:
+            logger.warning(f"Could not establish agent route: {result.error}")
+    except Exception as e:
+        logger.error(f"Failed to ensure agent route: {e}")
 
     # Startup: Initialize services
     yield

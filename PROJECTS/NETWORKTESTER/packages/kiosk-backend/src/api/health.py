@@ -1,14 +1,17 @@
 """Health check endpoint."""
 
+import asyncio
 import socket
 import time
 from datetime import datetime
+from typing import Any
 
 import psutil
 from fastapi import APIRouter, Request
 
-from ..services import get_agent_client, get_interface_manager, get_config_service
+from ..services import get_agent_client, get_interface_manager, get_config_service, get_iperf3_runner, get_route_manager
 from ..services.agent_client import AgentClientError
+from ..services.iperf3_runner import Iperf3RunnerError
 from ..middleware import limiter
 
 router = APIRouter()
@@ -80,13 +83,18 @@ async def health_check(request: Request):
     # Get Kiosk info
     kiosk_info = get_kiosk_info()
 
-    # Get Agent status
+    # Get Agent status (SOW-070: Include route info)
+    route_manager = get_route_manager()
+    route_status = await route_manager.get_route_status()
+
     agent_status = {
         "status": "disconnected",
         "ip": agent_ip,
         "ping_ms": None,
         "last_seen": None,
         "api_version": None,
+        "route_interface": route_status.get('route_interface'),  # SOW-070
+        "route_method": None,  # SOW-070
     }
 
     try:
@@ -99,6 +107,8 @@ async def health_check(request: Request):
             "ping_ms": round(ping_ms, 2),
             "last_seen": datetime.utcnow().isoformat() + "Z",
             "api_version": agent_health.get("api_version", "unknown"),
+            "route_interface": route_status.get('route_interface'),  # SOW-070
+            "route_method": "existing",  # SOW-070
         }
     except AgentClientError:
         pass
@@ -123,4 +133,305 @@ async def health_check(request: Request):
         "kiosk": kiosk_info,
         "agent": agent_status,
         "interfaces": interfaces,
+    }
+
+
+@router.get("/interfaces/system")
+@limiter.limit("60/minute")
+async def get_system_interfaces(request: Request):
+    """Get all ethernet interfaces on the system.
+
+    SOW-046: Returns all eth* interfaces for user configuration in Settings.
+    Unlike /health which returns configured interface status, this returns
+    all ethernet interfaces the OS can see.
+
+    Args:
+        request: HTTP request (for rate limiting)
+
+    Returns:
+        dict: List of system interfaces with name, ip, status, speed, mac
+    """
+    interface_manager = get_interface_manager()
+    interfaces = interface_manager.get_system_interfaces()
+
+    return {
+        "interfaces": interfaces,
+        "count": len(interfaces),
+    }
+
+
+@router.get("/system/info")
+@limiter.limit("30/minute")
+async def get_system_info(request: Request):
+    """Get system information for the Settings page.
+
+    SOW-046: Returns system info including hostname, uptime, memory, and disk usage.
+
+    Args:
+        request: HTTP request (for rate limiting)
+
+    Returns:
+        dict: System information
+    """
+    import platform
+    import psutil
+    import socket
+    from datetime import datetime
+
+    try:
+        # Get uptime
+        boot_time = datetime.fromtimestamp(psutil.boot_time())
+        uptime = datetime.now() - boot_time
+        uptime_str = f"{uptime.days}d {uptime.seconds // 3600}h {(uptime.seconds % 3600) // 60}m"
+
+        # Get memory info
+        memory = psutil.virtual_memory()
+        memory_total_gb = round(memory.total / (1024 ** 3), 1)
+        memory_used_gb = round(memory.used / (1024 ** 3), 1)
+
+        # Get disk info
+        disk = psutil.disk_usage('/')
+        disk_total_gb = round(disk.total / (1024 ** 3), 1)
+        disk_used_gb = round(disk.used / (1024 ** 3), 1)
+
+        return {
+            "hostname": socket.gethostname(),
+            "platform": platform.system(),
+            "platform_release": platform.release(),
+            "architecture": platform.machine(),
+            "uptime": uptime_str,
+            "memory": {
+                "total_gb": memory_total_gb,
+                "used_gb": memory_used_gb,
+                "percent": memory.percent,
+            },
+            "disk": {
+                "total_gb": disk_total_gb,
+                "used_gb": disk_used_gb,
+                "percent": disk.percent,
+            },
+            "cpu_percent": psutil.cpu_percent(interval=0.1),
+        }
+    except Exception as e:
+        logger.error(f"Failed to get system info: {e}")
+        return {
+            "error": str(e),
+        }
+
+
+@router.get("/preflight")
+@limiter.limit("10/minute")
+async def preflight_check(request: Request):
+    """Run comprehensive preflight checks before testing.
+
+    Performs system checks to verify:
+    - Backend API is responsive
+    - Agent is connected and healthy
+    - Network interfaces are available
+    - iperf3 servers can be started
+    - Data can be transmitted between Kiosk and Agent
+
+    Args:
+        request: HTTP request (for rate limiting)
+
+    Returns:
+        dict: Preflight check results with pass/fail for each check
+    """
+    agent_client = get_agent_client()
+    interface_manager = get_interface_manager()
+    config_service = get_config_service()
+    iperf3_runner = get_iperf3_runner()
+
+    checks: dict[str, dict[str, Any]] = {}
+    all_passed = True
+
+    # Check 1: Backend API (always passes if we get here)
+    checks["backend_api"] = {
+        "name": "Backend API",
+        "status": "pass",
+        "message": "API is responsive",
+    }
+
+    # Check 2: Agent connectivity
+    agent_config = config_service.get_agent_config()
+    agent_ip = agent_config.get("ip", "10.42.0.51")
+
+    try:
+        ping_ms = await agent_client.ping()
+        agent_health = await agent_client.health_check()
+        checks["agent_connection"] = {
+            "name": "Agent Connection",
+            "status": "pass",
+            "message": f"Connected to agent at {agent_ip} (ping: {ping_ms:.1f}ms)",
+            "details": {
+                "ip": agent_ip,
+                "ping_ms": round(ping_ms, 2),
+                "api_version": agent_health.get("api_version", "unknown"),
+            },
+        }
+    except AgentClientError as e:
+        checks["agent_connection"] = {
+            "name": "Agent Connection",
+            "status": "fail",
+            "message": f"Cannot connect to agent at {agent_ip}: {e}",
+        }
+        all_passed = False
+
+    # Check 3: Network interfaces
+    # Note: USB-ETH adapters may be detected but show DOWN if no cable connected
+    # This is not a blocking failure - tests can proceed with connected interfaces
+    # eth0-eth3 map to CH 1-4
+    interfaces = interface_manager.get_all_interfaces()
+    interfaces_up = []
+    interfaces_down = []
+    interfaces_detected = []
+
+    for iface, status in interfaces.items():
+        if iface == "eth0" or iface == "eth5":
+            continue  # Skip eth0 (Pi onboard, unused) and eth5 - channels are eth1-eth4
+        # Check if interface exists (not "missing")
+        if status.get("status") != "missing":
+            interfaces_detected.append(iface)
+        if status.get("status") == "up":
+            interfaces_up.append(iface)
+        else:
+            interfaces_down.append(iface)
+
+    if interfaces_up:
+        checks["network_interfaces"] = {
+            "name": "Network Interfaces",
+            "status": "pass",
+            "message": f"{len(interfaces_up)} interface(s) available: {', '.join(interfaces_up)}",
+            "details": {
+                "up": interfaces_up,
+                "down": interfaces_down,
+            },
+        }
+    elif interfaces_detected:
+        # Interfaces exist but no cables connected - warn but allow
+        checks["network_interfaces"] = {
+            "name": "Network Interfaces",
+            "status": "warn",
+            "message": f"{len(interfaces_detected)} adapter(s) detected but no cables connected",
+            "details": {
+                "up": interfaces_up,
+                "down": interfaces_down,
+                "detected": interfaces_detected,
+            },
+        }
+        # Don't set all_passed = False - allow testing via tether
+    else:
+        checks["network_interfaces"] = {
+            "name": "Network Interfaces",
+            "status": "fail",
+            "message": "No USB-ETH adapters detected",
+            "details": {
+                "up": interfaces_up,
+                "down": interfaces_down,
+            },
+        }
+        all_passed = False
+
+    # Check 4: iperf3 availability on agent
+    try:
+        iperf3_status = await agent_client.get_iperf3_status()
+        checks["iperf3_agent"] = {
+            "name": "iperf3 on Agent",
+            "status": "pass",
+            "message": "iperf3 is available on agent",
+            "details": iperf3_status,
+        }
+    except AgentClientError as e:
+        checks["iperf3_agent"] = {
+            "name": "iperf3 on Agent",
+            "status": "fail",
+            "message": f"iperf3 not available: {e}",
+        }
+        all_passed = False
+
+    # Check 5: Connectivity test (quick 2-second iperf3 test via tether)
+    # Tests data transfer capability via the USB tether connection (eth0)
+    # This verifies iperf3 works end-to-end; USB-ETH adapter paths tested during actual tests
+    if checks.get("agent_connection", {}).get("status") == "pass":
+        test_port = 5201
+
+        try:
+            # Start iperf3 server on agent
+            await agent_client.start_iperf3_server(test_port)
+            await asyncio.sleep(0.3)  # Brief delay for server to start
+
+            # Run a quick 2-second TCP test via tether (no namespace, default eth0)
+            result = await iperf3_runner.run_tcp_test(
+                server_ip=agent_ip,
+                port=test_port,
+                duration=2,
+                parallel=1,
+                namespace=None,  # Use default namespace (tether/eth0)
+                bind_ip=None,    # Let OS choose (will use eth0)
+            )
+
+            throughput = result.get("throughput_mbps", 0)
+
+            # Stop the server
+            await agent_client.stop_iperf3_server(test_port)
+
+            if throughput > 0:
+                checks["connectivity_test"] = {
+                    "name": "Connectivity Test",
+                    "status": "pass",
+                    "message": f"Data transfer verified: {throughput:.1f} Mbps via tether",
+                    "details": {
+                        "interface": "eth0 (tether)",
+                        "throughput_mbps": round(throughput, 2),
+                        "test_duration": 2,
+                        "usb_eth_adapters_up": len(interfaces_up),
+                    },
+                }
+            else:
+                checks["connectivity_test"] = {
+                    "name": "Connectivity Test",
+                    "status": "fail",
+                    "message": "No data transferred via tether",
+                }
+                all_passed = False
+
+        except (AgentClientError, Iperf3RunnerError) as e:
+            # Try to stop server anyway
+            try:
+                await agent_client.stop_iperf3_server(test_port)
+            except Exception:
+                pass
+
+            checks["connectivity_test"] = {
+                "name": "Connectivity Test",
+                "status": "fail",
+                "message": f"Connectivity test failed: {e}",
+            }
+            all_passed = False
+        except Exception as e:
+            # Try to stop server anyway
+            try:
+                await agent_client.stop_iperf3_server(test_port)
+            except Exception:
+                pass
+
+            checks["connectivity_test"] = {
+                "name": "Connectivity Test",
+                "status": "fail",
+                "message": f"Unexpected error: {e}",
+            }
+            all_passed = False
+    else:
+        checks["connectivity_test"] = {
+            "name": "Connectivity Test",
+            "status": "skip",
+            "message": "Skipped - agent not connected",
+        }
+        all_passed = False
+
+    return {
+        "overall": "pass" if all_passed else "fail",
+        "timestamp": datetime.utcnow().isoformat() + "Z",
+        "checks": checks,
+        "ready_to_test": all_passed,
     }

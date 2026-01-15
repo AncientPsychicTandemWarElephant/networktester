@@ -10,6 +10,21 @@ from .agent_connection import AgentConnectionManager, get_connection_manager
 from .results_storage import ResultsStorage, get_results_storage
 from .usb_export import USBExportService, get_usb_export_service
 from .test_manager import TestManager, get_test_manager
+from .traffic_profiles import TRAFFIC_PROFILES
+from .video_stream import VideoStreamService, get_video_stream_service
+from .deferred_analysis import (
+    DeferredAnalysisOrchestrator,
+    get_deferred_orchestrator,
+    calculate_video_load,
+    requires_deferred_analysis,
+    estimate_analysis_time,
+    PortConfig,
+    DeferredEventInfo,
+    AnalysisProgress,
+)
+from .rs485_command import RS485CommandService, get_rs485_command_service
+from .lidar_simulator import LidarSimulatorService, get_lidar_simulator_service
+from .route_manager import RouteManager, get_route_manager, RouteResult
 
 __all__ = [
     "AgentClient",
@@ -32,4 +47,22 @@ __all__ = [
     "get_usb_export_service",
     "TestManager",
     "get_test_manager",
+    "TRAFFIC_PROFILES",
+    "VideoStreamService",
+    "get_video_stream_service",
+    "DeferredAnalysisOrchestrator",
+    "get_deferred_orchestrator",
+    "calculate_video_load",
+    "requires_deferred_analysis",
+    "estimate_analysis_time",
+    "PortConfig",
+    "DeferredEventInfo",
+    "AnalysisProgress",
+    "RS485CommandService",
+    "get_rs485_command_service",
+    "LidarSimulatorService",
+    "get_lidar_simulator_service",
+    "RouteManager",
+    "get_route_manager",
+    "RouteResult",
 ]
