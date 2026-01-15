@@ -905,15 +905,42 @@ function drawEventMarkers(
     });
   });
 
+  // SOW-069: Calculate currentSegmentStart to determine event status
+  // This is the start time of the currently active segment
+  const sortedEventTimes = events.map(e => e.time).sort((a, b) => a - b);
+  const currentSegmentStart = sortedEventTimes.filter(t => t <= elapsed).pop() ?? 0;
+
+  // SOW-069: Get event status based on current test progress
+  function getEventStatus(eventTime: number): 'pending' | 'active' | 'completed' {
+    if (eventTime < currentSegmentStart) return 'completed';
+    if (eventTime === currentSegmentStart) return 'active';
+    return 'pending';
+  }
+
+  // SOW-069: Status-based colors for event markers on plot
+  const STATUS_LINE_STYLES = {
+    completed: { color: '#22c55e', width: 1, dashed: true },   // Green
+    active: { color: '#3b82f6', width: 2, dashed: false },     // Blue (solid)
+    pending: { color: 'rgba(107, 114, 128, 0.5)', width: 1, dashed: true }, // Gray 50%
+  } as const;
+
   // Draw each event marker
   eventPositions.forEach(({ event, x, offsetLabel }) => {
     // Skip if outside plot bounds
     if (x < THROUGHPUT_PLOT_PADDING.left || x > THROUGHPUT_PLOT_PADDING.left + plotWidth) return;
 
-    // Vertical dashed line
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
-    ctx.lineWidth = 1;
-    ctx.setLineDash([4, 4]);
+    // SOW-069: Determine event status and get line style
+    const status = getEventStatus(event.time);
+    const lineStyle = STATUS_LINE_STYLES[status];
+
+    // Vertical line (dashed for completed/pending, solid for active)
+    ctx.strokeStyle = lineStyle.color;
+    ctx.lineWidth = lineStyle.width;
+    if (lineStyle.dashed) {
+      ctx.setLineDash([4, 4]);
+    } else {
+      ctx.setLineDash([]);
+    }
     ctx.beginPath();
     ctx.moveTo(x, THROUGHPUT_PLOT_PADDING.top);
     ctx.lineTo(x, THROUGHPUT_PLOT_PADDING.top + plotHeight);
@@ -921,21 +948,23 @@ function drawEventMarkers(
     ctx.setLineDash([]);
 
     // Event label - rotated -90° (reads bottom-to-top along the line)
+    // SOW-067: Labels at TOP of plot with larger font for better visibility
+    // SOW-069: Label color matches line color
     if (showLabels) {
       ctx.save();
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
-      ctx.font = '10px monospace';
+      ctx.fillStyle = status === 'pending' ? 'rgba(255, 255, 255, 0.5)' : 'rgba(255, 255, 255, 0.9)';
+      ctx.font = 'bold 14px monospace';  // Larger, bolder font
 
-      // Position label along the marker line, near bottom
-      const labelX = x + 3 + (offsetLabel ? 15 : 0); // Offset alternating labels
-      const labelY = THROUGHPUT_PLOT_PADDING.top + plotHeight - 10;
+      // Position label along the marker line, at TOP of plot
+      const labelX = x + 4 + (offsetLabel ? 18 : 0); // Offset alternating labels
+      const labelY = THROUGHPUT_PLOT_PADDING.top + 8;  // At top edge of plot
 
       // Translate to label position, rotate -90°
       ctx.translate(labelX, labelY);
       ctx.rotate(-Math.PI / 2);
 
-      // Draw text (origin is now at labelX, labelY, rotated)
-      ctx.textAlign = 'left';
+      // Draw text - use 'right' align so text extends DOWN into plot (not up out of it)
+      ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
       ctx.fillText(event.name, 0, 0);
 

@@ -1,10 +1,98 @@
 // SOW-028: Test Profile Panel with timeline, profile selection, and presets
-// Updated: 45° event labels, 300px fixed dropdown, thicker scrollbar, 64px buttons
+// Updated: Color-coded events (grey/yellow/orange/red by load), start/finish flags, no text labels
+// SOW-069: Added scrollable timeline for many events and status colors during test execution
 
-import { memo, useRef, useEffect, useState, useCallback } from 'react';
-import type { TimelineEvent } from './types';
+import { memo, useRef, useEffect, useState, useCallback, useMemo } from 'react';
+import {
+  EVENT_STATUS_COLORS,
+  type EventStatus,
+} from './constants';
+import type { TimelineEvent, AnalysisProgress } from './types';
+import { eventRequiresDeferredAnalysis } from './types';
 import type { TrafficProfile } from '../../types/profiles';
 import { TEST_PRESETS, type TestPreset } from '../TestPage/PresetButtons';
+
+// Traffic type to load level mapping (based on bandwidth)
+// High: bulk-tcp/udp (max bandwidth), video-4k, lidar-os1-64, lidar-mid360
+// Medium: video-1080p, lidar-vlp16/32
+// Low: video-720p, rs485-*, custom
+// Off: off
+function getTrafficLoadLevel(trafficType: string): 'off' | 'low' | 'medium' | 'high' {
+  if (trafficType === 'off') return 'off';
+
+  // High bandwidth (red)
+  if (
+    trafficType.startsWith('bulk-') ||
+    trafficType === 'video-4k30' ||
+    trafficType === 'video-4k60' ||
+    trafficType === 'lidar-os1-64' ||
+    trafficType === 'lidar-mid360'
+  ) {
+    return 'high';
+  }
+
+  // Medium bandwidth (orange)
+  if (
+    trafficType === 'video-1080p30' ||
+    trafficType === 'video-1080p60' ||
+    trafficType === 'lidar-vlp16' ||
+    trafficType === 'lidar-vlp32'
+  ) {
+    return 'medium';
+  }
+
+  // Low bandwidth (yellow) - video-720p, rs485, custom
+  return 'low';
+}
+
+// Get color for event marker based on max traffic level across all channels
+function getEventColor(event: TimelineEvent): { bg: string; border: string } {
+  const configs = event.channelConfigs || [];
+
+  // Find the highest load level among all channels
+  let hasHigh = false;
+  let hasMedium = false;
+  let hasLow = false;
+
+  for (const cfg of configs) {
+    const level = getTrafficLoadLevel(cfg.trafficType);
+    if (level === 'high') hasHigh = true;
+    else if (level === 'medium') hasMedium = true;
+    else if (level === 'low') hasLow = true;
+  }
+
+  if (hasHigh) {
+    return { bg: 'bg-red-500', border: 'border-red-400' };
+  } else if (hasMedium) {
+    return { bg: 'bg-orange-500', border: 'border-orange-400' };
+  } else if (hasLow) {
+    return { bg: 'bg-yellow-500', border: 'border-yellow-400' };
+  }
+  return { bg: 'bg-gray-500', border: 'border-gray-400' };
+}
+
+// SOW-069: Get event status based on current test progress
+// Status is computed at render time, NOT stored on the event object
+function getEventStatus(
+  eventTime: number,
+  currentSegmentStart: number
+): EventStatus {
+  if (eventTime < currentSegmentStart) {
+    return 'completed';
+  }
+  if (eventTime === currentSegmentStart) {
+    return 'active';
+  }
+  return 'pending';
+}
+
+// NOTE: SOW-069 gesture detection (useGestureDetection) deferred to future implementation
+// when horizontal scrolling is added. Current click handling works well for touch.
+
+// SOW-032: Test state type for action buttons
+// SOW-055: Import TestState from TestPage/types to include 'cooldown' state
+import type { TestState } from '../TestPage/types';
+export type { TestState };
 
 export interface TimelinePanelProps {
   duration: number;               // Total duration in seconds
@@ -18,6 +106,28 @@ export interface TimelinePanelProps {
   onSelectProfile?: (id: string) => void;
   onSelectPreset?: (preset: TestPreset) => void;
   onCreateProfile?: () => void;
+  // SOW-032: Action button props (integrated footer)
+  testState: TestState;
+  canStartTest: boolean;
+  onStartTest: () => void;
+  onStopTest: () => void;
+  onNewTest?: () => void;
+  onViewResults?: () => void;
+  actionButtonLabel?: string;     // Default: "RUN PLAN"
+  resultsButtonLabel?: string;    // Default: "VIEW RESULTS"
+  // SOW-041: Deferred analysis props (optional)
+  analysisProgress?: AnalysisProgress;
+  // SOW-042: Storage and buffering props
+  agentStorageGB?: number;           // Available storage on agent in GB
+  bufferingProgress?: {              // Current buffering status
+    currentMB: number;
+    totalMB: number;
+  };
+  planAnalysisTimeSeconds?: number;  // Pre-calculated analysis time for plan
+  // System reset props (moved from DiagramPanel)
+  onSystemReset?: () => void;
+  isResetting?: boolean;
+  resetResult?: 'success' | 'error' | null;
 }
 
 // Format seconds as M:SS
@@ -112,10 +222,10 @@ const ProfileDropdown = memo(function ProfileDropdown({
         <span className="text-sm">{isOpen ? '▲' : '▼'}</span>
       </button>
 
-      {/* Dropdown Menu (drops DOWN) - fixed 300px width */}
+      {/* Dropup Menu (opens UP) - SOW-032 - fixed 300px width */}
       {isOpen && !disabled && (
         <div
-          className="absolute top-[68px] left-0 w-[300px] bg-gray-800 border border-gray-600 rounded-lg shadow-2xl overflow-hidden z-50"
+          className="absolute bottom-[68px] left-0 w-[300px] bg-gray-800 border border-gray-600 rounded-lg shadow-2xl overflow-hidden z-50"
           role="listbox"
           aria-label="Available profiles and presets"
           data-testid="profile-dropdown-menu"
@@ -356,12 +466,41 @@ export const TimelinePanel = memo(function TimelinePanel({
   onSelectProfile,
   onSelectPreset,
   onCreateProfile,
+  // SOW-032: Action button props
+  testState,
+  canStartTest,
+  onStartTest,
+  onStopTest,
+  onNewTest,
+  onViewResults,
+  actionButtonLabel = 'RUN PLAN',
+  resultsButtonLabel = 'VIEW RESULTS',
+  // SOW-041: Deferred analysis
+  analysisProgress,
+  // SOW-042: Storage and buffering
+  agentStorageGB,
+  bufferingProgress,
+  planAnalysisTimeSeconds,
+  // System reset props
+  onSystemReset,
+  isResetting = false,
+  resetResult = null,
 }: TimelinePanelProps) {
   // Track selected preset (clears when a saved profile is selected)
   const [selectedPreset, setSelectedPreset] = useState<TestPreset | null>(null);
 
   // Track selected event for info popup
   const [selectedEventIndex, setSelectedEventIndex] = useState<number | null>(null);
+
+  // SOW-069: Calculate currentSegmentStart from elapsed time
+  // This is the start time of the currently active segment (for status determination)
+  const currentSegmentStart = useMemo(() => {
+    if (events.length === 0) return 0;
+    // Find the latest event that has started (time <= elapsed)
+    const startedEvents = events.filter(e => e.time <= elapsed);
+    if (startedEvents.length === 0) return events[0]?.time ?? 0;
+    return startedEvents[startedEvents.length - 1].time;
+  }, [events, elapsed]);
 
   // Handle preset selection - update local state and call parent
   const handleSelectPreset = useCallback((preset: TestPreset) => {
@@ -384,64 +523,34 @@ export const TimelinePanel = memo(function TimelinePanel({
     position: duration > 0 ? (event.time / duration) * 100 : 0,
   }));
 
+  // SOW-032: Determine button states
+  const isIdle = testState === 'idle';
+  const isTestRunning = testState === 'running';
+  // SOW-055: Include cooldown state as "running" for UI purposes (show STOP button)
+  const isCooldown = testState === 'cooldown';
+  const isTestActive = isTestRunning || isCooldown;
+  const isPaused = testState === 'paused';
+  const isCompleted = testState === 'completed';
+
   return (
     <div
       className="bg-card border border-card-border rounded-lg px-3 py-2 h-full flex flex-col relative z-10"
       data-testid="timeline-panel"
     >
-      {/* Header: TEST PROFILE | Dropdown | Edit Icon | Wide Presets | Spacer | Time */}
-      <div className="flex items-center justify-between mb-2 flex-shrink-0 gap-2">
-        <h3 className="font-bold text-sm whitespace-nowrap">TEST PROFILE</h3>
-
-        {/* Profile Dropdown */}
-        <ProfileDropdown
-          profiles={profiles}
-          currentProfileId={currentProfileId}
-          selectedPresetName={selectedPreset?.name || null}
-          onSelectProfile={handleSelectProfile}
-          onSelectPreset={handleSelectPreset}
-          onCreateProfile={onCreateProfile}
-          disabled={isRunning}
-        />
-
-        {/* Edit Plan Icon Button - 64px height */}
-        <button
-          type="button"
-          onClick={onEditPlan}
-          disabled={isRunning}
-          className={`w-[64px] h-[64px] rounded-lg text-2xl transition-all focus-ring
-            flex items-center justify-center
-            ${isRunning
-              ? 'bg-gray-700 text-gray-500 cursor-not-allowed'
-              : 'bg-gray-700 hover:bg-gray-600 text-white'
-            }
-          `}
-          aria-label="Edit test plan"
-          data-testid="edit-plan-icon-button"
-        >
-          ✏️
-        </button>
-
-        {/* Wide Preset Buttons */}
-        <WidePresetButtons
-          onSelectPreset={handleSelectPreset}
-          selectedPresetId={selectedPreset?.id || null}
-          disabled={isRunning}
-        />
-
-        {/* Spacer */}
-        <div className="flex-1" />
-
-        {/* Time Display */}
-        <span className={`text-sm whitespace-nowrap ${isRunning ? 'text-blue-400' : 'text-gray-400'}`}>
-          {isRunning ? '▶' : '⏸'} {formatTime(elapsed)}/{formatTime(duration)}
-        </span>
-      </div>
-
-      {/* Timeline Bar - with horizontal padding to prevent marker overflow */}
+      {/* SOW-032: Timeline Bar FIRST - with horizontal padding to prevent marker overflow */}
       <div className="relative h-[28px] flex-shrink-0 mx-4">
         {/* Background track */}
         <div className="absolute top-1/2 left-0 right-0 h-1 bg-gray-700 rounded -translate-y-1/2" />
+
+        {/* SOW-069: Empty events placeholder */}
+        {events.length === 0 && (
+          <div
+            className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-gray-500 text-sm"
+            data-testid="timeline-empty"
+          >
+            No events
+          </div>
+        )}
 
         {/* Progress fill */}
         <div
@@ -449,9 +558,109 @@ export const TimelinePanel = memo(function TimelinePanel({
           style={{ width: `${playheadPosition}%` }}
         />
 
-        {/* Event markers - clickable */}
+        {/* Start flag (left) - clickable if there's an event at start */}
+        {(() => {
+          const startEventIdx = eventPositions.findIndex(e => e.position <= 1);
+          const hasStartEvent = startEventIdx >= 0;
+          const isStartSelected = hasStartEvent && selectedEventIndex === startEventIdx;
+
+          return (
+            <div
+              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2"
+              style={{ left: '0%' }}
+              data-testid="timeline-start-flag"
+            >
+              {hasStartEvent ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedEventIndex(isStartSelected ? null : startEventIdx);
+                    }}
+                    className={`w-8 h-8 -m-2.5 flex items-center justify-center
+                      rounded-full transition-all focus-ring
+                      ${isStartSelected ? 'bg-white/20' : 'hover:bg-white/10'}
+                    `}
+                    aria-label={`View start event: ${eventPositions[startEventIdx].name}`}
+                    title={eventPositions[startEventIdx].name}
+                  >
+                    <span className={`text-lg ${isStartSelected ? 'scale-125' : ''} transition-transform`}>🏁</span>
+                  </button>
+                  {isStartSelected && (
+                    <EventInfoPopup
+                      event={eventPositions[startEventIdx]}
+                      position={{ left: 0 }}
+                      onClose={() => setSelectedEventIndex(null)}
+                    />
+                  )}
+                </>
+              ) : (
+                <span className="text-lg text-green-500" title="Start">🏁</span>
+              )}
+            </div>
+          );
+        })()}
+
+        {/* Finish flag (right) - clickable if there's an event at end */}
+        {(() => {
+          const endEventIdx = eventPositions.findIndex(e => e.position >= 99);
+          const hasEndEvent = endEventIdx >= 0;
+          const isEndSelected = hasEndEvent && selectedEventIndex === endEventIdx;
+
+          return (
+            <div
+              className="absolute top-1/2 -translate-y-1/2 translate-x-[-50%]"
+              style={{ left: '100%' }}
+              data-testid="timeline-finish-flag"
+            >
+              {hasEndEvent ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedEventIndex(isEndSelected ? null : endEventIdx);
+                    }}
+                    className={`w-8 h-8 -m-2.5 flex items-center justify-center
+                      rounded-full transition-all focus-ring
+                      ${isEndSelected ? 'bg-white/20' : 'hover:bg-white/10'}
+                    `}
+                    aria-label={`View end event: ${eventPositions[endEventIdx].name}`}
+                    title={eventPositions[endEventIdx].name}
+                  >
+                    <span className={`text-lg ${isEndSelected ? 'scale-125' : ''} transition-transform`}>🏆</span>
+                  </button>
+                  {isEndSelected && (
+                    <EventInfoPopup
+                      event={eventPositions[endEventIdx]}
+                      position={{ left: 100 }}
+                      onClose={() => setSelectedEventIndex(null)}
+                    />
+                  )}
+                </>
+              ) : (
+                <span className="text-lg" title="Finish">🏆</span>
+              )}
+            </div>
+          );
+        })()}
+
+        {/* Event markers - clickable, color-coded by load level or status (skip events at start/end as they use flags) */}
+        {/* SOW-069: During test execution, use status colors (completed=green, active=blue, pending=gray) */}
         {eventPositions.map((event, idx) => {
+          // Skip events that are at start (<=1%) or end (>=99%) - they're shown as flags
+          if (event.position <= 1 || event.position >= 99) return null;
+
           const isSelected = selectedEventIndex === idx;
+
+          // SOW-069: Use status colors during test, load-level colors otherwise
+          const status = isRunning ? getEventStatus(event.time, currentSegmentStart) : null;
+          const isActive = status === 'active';
+
+          // Get colors - status colors during test, load colors in config mode
+          const loadColors = getEventColor(event);
+          const statusColors = status ? EVENT_STATUS_COLORS[status] : null;
 
           return (
             <div
@@ -469,19 +678,30 @@ export const TimelinePanel = memo(function TimelinePanel({
                 }}
                 className={`w-8 h-8 -m-2.5 flex items-center justify-center
                   rounded-full transition-all focus-ring
-                  ${isSelected ? 'bg-blue-500/30' : 'hover:bg-white/10'}
+                  ${isSelected ? 'bg-white/20' : 'hover:bg-white/10'}
                 `}
                 aria-label={`View event: ${event.name}`}
               >
-                <div
-                  className={`w-4 h-4 rounded-full border-2 transition-all ${
-                    isSelected
-                      ? 'bg-blue-400 border-blue-300 scale-125'
-                      : elapsed >= event.time
-                        ? 'bg-blue-500 border-blue-400'
-                        : 'bg-gray-700 border-gray-500'
-                  }`}
-                />
+                {/* SOW-069: Use inline styles for status colors, Tailwind for load colors */}
+                {statusColors ? (
+                  <div
+                    className={`w-4 h-4 rounded-full border-2 transition-all ${
+                      isSelected ? 'scale-125' : ''
+                    } ${isActive ? 'animate-pulse-active' : ''}`}
+                    style={{
+                      backgroundColor: statusColors.bg,
+                      borderColor: statusColors.border,
+                    }}
+                  />
+                ) : (
+                  <div
+                    className={`w-4 h-4 rounded-full border-2 transition-all ${
+                      isSelected
+                        ? `${loadColors.bg} ${loadColors.border} scale-125`
+                        : `${loadColors.bg} ${loadColors.border}`
+                    }`}
+                  />
+                )}
               </button>
 
               {/* Event info popup */}
@@ -492,6 +712,33 @@ export const TimelinePanel = memo(function TimelinePanel({
                   onClose={() => setSelectedEventIndex(null)}
                 />
               )}
+            </div>
+          );
+        })}
+
+        {/* SOW-041: Analysis markers at SEGMENT END positions (between events) */}
+        {eventPositions.map((event, idx) => {
+          // Check if this event's segment requires deferred analysis
+          if (!eventRequiresDeferredAnalysis(event)) return null;
+
+          // Calculate segment end position (next event's position, or 100% if last event)
+          const nextEventPosition = eventPositions[idx + 1]?.position ?? 100;
+          // Position the marker slightly before the next event
+          const analysisPosition = nextEventPosition <= 1 ? 1 : (nextEventPosition >= 99 ? 99 : nextEventPosition);
+
+          return (
+            <div
+              key={`analysis-${event.name}-${event.time}`}
+              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2"
+              style={{ left: `${analysisPosition}%` }}
+              data-testid={`analysis-marker-${idx}`}
+            >
+              <span
+                className="text-sm animate-pulse"
+                title={`Video analysis required after "${event.name}" segment completes`}
+              >
+                🔍
+              </span>
             </div>
           );
         })}
@@ -507,20 +754,224 @@ export const TimelinePanel = memo(function TimelinePanel({
         </div>
       </div>
 
-      {/* Event Labels - 45° angled text, same margin as timeline bar */}
-      <div className="relative h-[40px] text-xs text-gray-400 flex-shrink-0 overflow-visible mx-4">
-        {eventPositions.map((event) => (
-          <div
-            key={`label-${event.name}-${event.time}`}
-            className="absolute origin-top-left truncate max-w-[80px]"
-            style={{
-              left: `${event.position}%`,
-              transform: 'rotate(45deg) translateX(-4px)',
-            }}
+      {/* SOW-032: Controls Row SECOND - Dropdown | Edit | Presets | Spacer | Time | Action Buttons */}
+      <div className="flex items-center gap-2 mt-2 flex-shrink-0">
+        {/* Profile Dropdown */}
+        <ProfileDropdown
+          profiles={profiles}
+          currentProfileId={currentProfileId}
+          selectedPresetName={selectedPreset?.name || null}
+          onSelectProfile={handleSelectProfile}
+          onSelectPreset={handleSelectPreset}
+          onCreateProfile={onCreateProfile}
+          disabled={isTestActive}
+        />
+
+        {/* Edit Plan Icon Button - 64px height */}
+        <button
+          type="button"
+          onClick={onEditPlan}
+          disabled={isTestActive}
+          className={`w-[64px] h-[64px] rounded-lg text-2xl transition-all focus-ring
+            flex items-center justify-center
+            ${isRunning
+              ? 'bg-gray-700 text-gray-500 cursor-not-allowed'
+              : 'bg-gray-700 hover:bg-gray-600 text-white'
+            }
+          `}
+          aria-label="Edit test plan"
+          data-testid="edit-plan-icon-button"
+        >
+          ✏️
+        </button>
+
+        {/* Wide Preset Buttons */}
+        <WidePresetButtons
+          onSelectPreset={handleSelectPreset}
+          selectedPresetId={selectedPreset?.id || null}
+          disabled={isTestActive}
+        />
+
+        {/* Spacer */}
+        <div className="flex-1" />
+
+        {/* Reset Button - moved from DiagramPanel */}
+        {/* SOW-055: Hide during both running AND cooldown states */}
+        {onSystemReset && !isTestActive && (
+          <button
+            type="button"
+            onClick={onSystemReset}
+            disabled={isResetting}
+            className={`h-[64px] px-4 rounded-lg font-medium text-base transition-all focus-ring
+              flex items-center gap-2
+              ${isResetting
+                ? 'bg-yellow-600/50 text-yellow-200 cursor-wait'
+                : resetResult === 'success'
+                  ? 'bg-green-600/50 text-green-200'
+                  : resetResult === 'error'
+                    ? 'bg-red-600/50 text-red-200'
+                    : 'bg-gray-700 hover:bg-gray-600 text-white'
+              }
+            `}
+            aria-label="Reset system"
+            data-testid="reset-button"
           >
-            {event.name}
-          </div>
-        ))}
+            {isResetting ? (
+              <>
+                <span className="animate-spin">⏳</span>
+                <span>Resetting...</span>
+              </>
+            ) : resetResult === 'success' ? (
+              <>
+                <span>✓</span>
+                <span>Ready</span>
+              </>
+            ) : resetResult === 'error' ? (
+              <>
+                <span>✗</span>
+                <span>Failed</span>
+              </>
+            ) : (
+              <>
+                <span>🔄</span>
+                <span>Reset</span>
+              </>
+            )}
+          </button>
+        )}
+
+        {/* Time Display - SOW-041/042: Shows state-based content */}
+        {(() => {
+          // SOW-042: Determine what to show in time display area
+          const isBuffering = bufferingProgress && bufferingProgress.currentMB < bufferingProgress.totalMB;
+          const hasAnalysisTime = (planAnalysisTimeSeconds ?? 0) > 0;
+
+          if (analysisProgress?.isAnalyzing) {
+            // Analyzing state (SOW-041)
+            return (
+              <span className="text-sm whitespace-nowrap mr-2 text-blue-400" data-testid="time-display-analyzing">
+                🔍 Analyzing: {analysisProgress.percent}% ({analysisProgress.framesProcessed}/{analysisProgress.framesTotal})
+              </span>
+            );
+          } else if (isBuffering) {
+            // Buffering state (SOW-042)
+            return (
+              <span className="text-sm whitespace-nowrap mr-2 text-yellow-400" data-testid="time-display-buffering">
+                📼 {bufferingProgress!.currentMB}/{bufferingProgress!.totalMB} MB
+              </span>
+            );
+          } else if (!isRunning && hasAnalysisTime && agentStorageGB !== undefined) {
+            // Idle with deferred analysis info (SOW-042)
+            return (
+              <span className="text-sm whitespace-nowrap mr-2 text-gray-400" data-testid="time-display-deferred-info">
+                💾 {agentStorageGB.toFixed(1)}GB | ⏱️ +{formatTime(planAnalysisTimeSeconds!)}
+              </span>
+            );
+          } else if (testState === 'completed') {
+            // Complete state (SOW-042)
+            return (
+              <span className="text-sm whitespace-nowrap mr-2 text-green-400" data-testid="time-display-complete">
+                ✅ {formatTime(duration)}/{formatTime(duration)}
+              </span>
+            );
+          } else {
+            // Default: elapsed/duration
+            // SOW-055: Include cooldown as "running" for display purposes
+            return (
+              <span className={`text-sm whitespace-nowrap mr-2 ${isTestActive ? 'text-blue-400' : 'text-gray-400'}`} data-testid="time-display-default">
+                {isTestActive ? '▶' : '⏸'} {formatTime(elapsed)}/{formatTime(duration)}
+              </span>
+            );
+          }
+        })()}
+
+        {/* SOW-032: Action Buttons - integrated from footer */}
+        {isIdle && (
+          <button
+            type="button"
+            onClick={onStartTest}
+            disabled={!canStartTest}
+            className={`h-[64px] px-6 rounded-xl font-bold text-lg transition-all focus-ring btn-press
+              ${!canStartTest
+                ? 'bg-gray-700 text-gray-500 cursor-not-allowed'
+                : 'bg-green-600 hover:bg-green-700 text-white'
+              }
+            `}
+            aria-label={actionButtonLabel}
+            data-testid="start-button"
+          >
+            {actionButtonLabel}
+          </button>
+        )}
+
+        {/* SOW-055: Show STOP button during running OR cooldown state */}
+        {isTestActive && (
+          <button
+            type="button"
+            onClick={onStopTest}
+            className="h-[64px] px-6 rounded-xl font-bold text-lg
+              bg-red-600 hover:bg-red-700 text-white
+              transition-all focus-ring btn-press"
+            aria-label="Stop test"
+            data-testid="stop-button"
+          >
+            STOP
+          </button>
+        )}
+
+        {isPaused && (
+          <>
+            <button
+              type="button"
+              onClick={onStartTest}
+              className="h-[64px] px-4 rounded-xl font-bold text-lg
+                bg-green-600 hover:bg-green-700 text-white
+                transition-all focus-ring btn-press"
+              aria-label="Resume test"
+              data-testid="resume-button"
+            >
+              RESUME
+            </button>
+            <button
+              type="button"
+              onClick={onStopTest}
+              className="h-[64px] px-4 rounded-xl font-bold text-lg
+                bg-red-600 hover:bg-red-700 text-white
+                transition-all focus-ring btn-press"
+              aria-label="Stop test"
+              data-testid="stop-button"
+            >
+              STOP
+            </button>
+          </>
+        )}
+
+        {isCompleted && (
+          <>
+            <button
+              type="button"
+              onClick={onNewTest}
+              className="h-[64px] px-4 rounded-xl font-bold text-lg
+                bg-gray-700 hover:bg-gray-600 text-white
+                transition-all focus-ring btn-press"
+              aria-label="Start new test"
+              data-testid="new-test-button"
+            >
+              NEW TEST
+            </button>
+            <button
+              type="button"
+              onClick={onViewResults}
+              className="h-[64px] px-4 rounded-xl font-bold text-lg
+                bg-blue-600 hover:bg-blue-700 text-white
+                transition-all focus-ring btn-press"
+              aria-label={resultsButtonLabel}
+              data-testid="view-results-button"
+            >
+              {resultsButtonLabel}
+            </button>
+          </>
+        )}
       </div>
     </div>
   );

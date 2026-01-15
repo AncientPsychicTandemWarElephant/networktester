@@ -85,6 +85,25 @@ export function getPlotModeLabel(mode: PlotMode): string {
   }
 }
 
+// SOW-069: Event Status Colors (for running test mode)
+// Status colors replace load-level colors during test execution
+export const EVENT_STATUS_COLORS = {
+  pending: { bg: '#6b7280', border: '#4b5563' },   // Gray
+  active: { bg: '#3b82f6', border: '#2563eb' },    // Blue
+  completed: { bg: '#22c55e', border: '#16a34a' }, // Green
+  failed: { bg: '#ef4444', border: '#dc2626' },    // Red
+} as const;
+
+export type EventStatus = keyof typeof EVENT_STATUS_COLORS;
+
+// SOW-069: Gesture detection thresholds
+export const TAP_THRESHOLD_PX = 5;
+export const TAP_THRESHOLD_MS = 300;
+
+// SOW-069: Scroll thresholds for event count
+export const SCROLL_THRESHOLD_COMPRESS = 10;  // Events > 10 && <= 20: compress spacing
+export const SCROLL_THRESHOLD_SCROLL = 20;    // Events > 20: enable horizontal scroll
+
 // SOW-035: Rich Log Entry Types
 export type RichLogLevel = 'info' | 'success' | 'warning' | 'error' | 'event' | 'summary';
 

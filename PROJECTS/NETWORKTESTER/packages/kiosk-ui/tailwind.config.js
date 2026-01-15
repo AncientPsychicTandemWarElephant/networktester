@@ -22,14 +22,20 @@ export default {
       minHeight: {
         touch: '60px',
       },
-      // SOW-069: Boot loader animations
+      // SOW-069: Boot loader animations and timeline event status
       animation: {
         shimmer: 'shimmer 2s linear infinite',
+        'pulse-active': 'pulse-active 1.5s ease-in-out infinite',
       },
       keyframes: {
         shimmer: {
           '0%': { backgroundPosition: '200% 0' },
           '100%': { backgroundPosition: '-200% 0' },
+        },
+        // SOW-069: Pulsing animation for active event marker
+        'pulse-active': {
+          '0%, 100%': { transform: 'scale(1)', opacity: '1' },
+          '50%': { transform: 'scale(1.15)', opacity: '0.85' },
         },
       },
     },
