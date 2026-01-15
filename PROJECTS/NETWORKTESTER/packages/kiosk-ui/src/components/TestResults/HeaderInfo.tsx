@@ -40,6 +40,10 @@ export function HeaderInfo({
   const [editingAssetId, setEditingAssetId] = useState(assetId);
   const [editingNotes, setEditingNotes] = useState(notes);
   const [saving, setSaving] = useState(false);
+  // Track if "Custom" is selected and the custom text
+  const isCustomType = deviceType === 'Custom' || (deviceType && !DEVICE_TYPES.includes(deviceType as DeviceType));
+  const [customDeviceText, setCustomDeviceText] = useState(isCustomType && deviceType !== 'Custom' ? deviceType : '');
+  const [showCustomInput, setShowCustomInput] = useState(isCustomType);
 
   const formatDate = (isoString: string) => {
     try {
@@ -68,15 +72,33 @@ export function HeaderInfo({
   }, [onAssetUpdate, editingAssetId, assetId]);
 
   const handleDeviceTypeChange = useCallback(async (value: string) => {
-    if (onAssetUpdate) {
+    if (value === 'Custom') {
+      setShowCustomInput(true);
+      // Don't save yet - wait for custom text
+    } else {
+      setShowCustomInput(false);
+      setCustomDeviceText('');
+      if (onAssetUpdate) {
+        setSaving(true);
+        try {
+          await onAssetUpdate('device_type', value);
+        } finally {
+          setSaving(false);
+        }
+      }
+    }
+  }, [onAssetUpdate]);
+
+  const handleCustomDeviceBlur = useCallback(async () => {
+    if (onAssetUpdate && customDeviceText.trim()) {
       setSaving(true);
       try {
-        await onAssetUpdate('device_type', value);
+        await onAssetUpdate('device_type', customDeviceText.trim());
       } finally {
         setSaving(false);
       }
     }
-  }, [onAssetUpdate]);
+  }, [onAssetUpdate, customDeviceText]);
 
   const handleNotesBlur = useCallback(async () => {
     if (onAssetUpdate && editingNotes !== notes) {
@@ -118,12 +140,14 @@ export function HeaderInfo({
         {/* Asset ID */}
         <div className="flex-1 min-w-[200px]">
           <label className="block text-xs text-gray-400 mb-1">Asset ID</label>
+          {/* SOW-077 REQ-3: On-screen keyboard support with enterKeyHint */}
           {readOnly ? (
             <div className="text-lg font-bold">{assetId || '—'}</div>
           ) : (
             <input
               type="text"
               inputMode="text"
+              enterKeyHint="done"
               value={editingAssetId}
               onChange={(e) => setEditingAssetId(e.target.value.slice(0, 64))}
               onBlur={handleAssetIdBlur}
@@ -143,21 +167,40 @@ export function HeaderInfo({
           {readOnly ? (
             <div className="text-lg font-bold">{deviceType || '—'}</div>
           ) : (
-            <select
-              value={deviceType}
-              onChange={(e) => handleDeviceTypeChange(e.target.value)}
-              className="w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded-lg
-                       text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-              disabled={saving}
-              data-testid="device-type-select"
-            >
-              <option value="">Select device type...</option>
-              {DEVICE_TYPES.map((type) => (
-                <option key={type} value={type}>
-                  {type}
-                </option>
-              ))}
-            </select>
+            <div className="flex gap-2">
+              <select
+                value={showCustomInput ? 'Custom' : (DEVICE_TYPES.includes(deviceType as DeviceType) ? deviceType : '')}
+                onChange={(e) => handleDeviceTypeChange(e.target.value)}
+                className="flex-1 px-3 py-2 bg-gray-800 border border-gray-600 rounded-lg
+                         text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                disabled={saving}
+                data-testid="device-type-select"
+              >
+                <option value="">Select device type...</option>
+                {DEVICE_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {type}
+                  </option>
+                ))}
+              </select>
+              {/* SOW-077 REQ-3 & REQ-11: On-screen keyboard + proper onBlur persistence */}
+              {showCustomInput && (
+                <input
+                  type="text"
+                  inputMode="text"
+                  enterKeyHint="done"
+                  value={customDeviceText}
+                  onChange={(e) => setCustomDeviceText(e.target.value.slice(0, 64))}
+                  onBlur={handleCustomDeviceBlur}
+                  placeholder="Enter custom type..."
+                  className="flex-1 px-3 py-2 bg-gray-800 border border-gray-600 rounded-lg
+                           text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  maxLength={64}
+                  disabled={saving}
+                  data-testid="custom-device-input"
+                />
+              )}
+            </div>
           )}
         </div>
       </div>
@@ -165,11 +208,13 @@ export function HeaderInfo({
       {/* Notes */}
       <div>
         <label className="block text-xs text-gray-400 mb-1">Notes</label>
+        {/* SOW-077 REQ-3: On-screen keyboard support with enterKeyHint */}
         {readOnly ? (
           <div className="text-sm whitespace-pre-wrap">{notes || '—'}</div>
         ) : (
           <textarea
             inputMode="text"
+            enterKeyHint="done"
             value={editingNotes}
             onChange={(e) => setEditingNotes(e.target.value.slice(0, 2000))}
             onBlur={handleNotesBlur}

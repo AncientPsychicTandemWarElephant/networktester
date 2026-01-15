@@ -5,7 +5,12 @@ import { useEffect, useState, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PageLayout } from '../../components/layout/PageLayout';
 
-const API_BASE = '/api/v1';
+// API base URL - must use port 3001 (backend), not relative URL
+const getBackendUrl = () => {
+  const host = window.location.hostname || 'localhost';
+  return `http://${host}:3001`;
+};
+const API_BASE = `${getBackendUrl()}/api/v1`;
 const DEFAULT_LIMIT = 20; // SOW-062: Default pagination
 
 interface TestSummary {
@@ -119,12 +124,13 @@ export default function ResultsIndex() {
     }
   };
 
+  // SOW-077 REQ-1: Compact duration format (no space between m and s)
   const formatDuration = (seconds?: number) => {
     if (!seconds) return '—';
     const mins = Math.floor(seconds / 60);
     const secs = Math.floor(seconds % 60);
     if (mins === 0) return `${secs}s`;
-    return `${mins}m ${secs}s`;
+    return `${mins}m${secs}s`;
   };
 
   const getTestTypeIcon = (type: string) => {
@@ -248,36 +254,36 @@ export default function ResultsIndex() {
                 {/* Test Type Icon */}
                 <span className="text-2xl">{getTestTypeIcon(test.test_type)}</span>
 
-                {/* Date/Time */}
-                <div className="w-[180px]">
-                  <div className="font-medium">{formatDate(test.started_at)}</div>
+                {/* Date/Time - wider to prevent wrapping */}
+                <div className="w-[220px] shrink-0">
+                  <div className="font-medium whitespace-nowrap">{formatDate(test.started_at)}</div>
                 </div>
 
-                {/* Asset ID */}
-                <div className="flex-1 min-w-[120px] truncate">
+                {/* Duration - SOW-077 REQ-1: Wider column with nowrap */}
+                <div className="w-[90px] text-center shrink-0">
+                  <div className="text-sm text-gray-400">Duration</div>
+                  <div className="font-medium whitespace-nowrap">{formatDuration(test.duration_seconds)}</div>
+                </div>
+
+                {/* Asset ID - moved after duration */}
+                <div className="flex-1 min-w-[100px] truncate">
                   <span className="text-gray-400 text-xs">Asset:</span>{' '}
                   <span className="font-medium">{test.asset_id || '—'}</span>
                 </div>
 
-                {/* Duration */}
-                <div className="w-[80px] text-center">
-                  <div className="text-sm text-gray-400">Duration</div>
-                  <div className="font-medium">{formatDuration(test.duration_seconds)}</div>
-                </div>
-
-                {/* Ports */}
-                <div className="w-[80px] text-center">
-                  <div className="text-sm text-gray-400">Ports</div>
+                {/* SOW-077 REQ-2: Renamed Ports to Channels with clear format */}
+                <div className="w-[100px] text-center shrink-0">
+                  <div className="text-sm text-gray-400">Channels</div>
                   <div className="font-medium">
-                    <span className="text-green-400">{test.ports_passed}</span>
+                    <span className="text-green-400">✓{test.ports_passed}</span>
                     {test.ports_failed > 0 && (
-                      <span className="text-red-400">/{test.ports_failed}</span>
+                      <span className="text-red-400 ml-1">✗{test.ports_failed}</span>
                     )}
                   </div>
                 </div>
 
                 {/* Result Badge */}
-                <div className="w-[80px]">
+                <div className="w-[80px] shrink-0">
                   <span
                     className={`
                       inline-block px-3 py-1 rounded-lg text-sm font-bold w-full text-center

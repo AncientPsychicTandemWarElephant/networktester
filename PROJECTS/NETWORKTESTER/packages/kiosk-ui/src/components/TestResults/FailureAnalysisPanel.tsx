@@ -36,14 +36,15 @@ export function FailureAnalysisPanel({
         FAILURE ANALYSIS
       </h3>
 
-      {/* Failed Ports */}
+      {/* SOW-077 REQ-9: Renamed Ports to Channels */}
       <div className="mb-4">
-        <h4 className="text-sm font-bold text-gray-400 mb-2">FAILED PORTS</h4>
+        <h4 className="text-sm font-bold text-gray-400 mb-2">FAILED CHANNELS</h4>
         <div className="space-y-2">
           {failures.map((f, i) => (
             <div key={i} className="bg-gray-800/50 rounded p-3">
               <div className="flex justify-between items-start">
-                <span className="font-bold text-red-400">{f.port_name}</span>
+                {/* SOW-077 REQ-9: Display as channel name */}
+                <span className="font-bold text-red-400">{f.port_name.replace(/^port/i, 'CH')}</span>
                 <span className="text-sm text-gray-400">{f.issue}</span>
               </div>
               <div className="flex gap-6 mt-1 text-sm">

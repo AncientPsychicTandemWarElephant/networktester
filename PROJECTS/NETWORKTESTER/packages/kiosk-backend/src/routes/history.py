@@ -200,6 +200,117 @@ async def update_test_asset_info(request: Request, test_id: int, body: AssetUpda
     return {"updated": True}
 
 
+# SOW-077 REQ-14: Export single test to USB
+class UsbExportRequest(BaseModel):
+    """Request body for USB export."""
+    usb_path: str = Field(..., description="USB drive mount point path")
+
+
+@router.post("/history/{test_id}/export-usb")
+@limiter.limit("10/minute")
+async def export_test_to_usb(request: Request, test_id: int, body: UsbExportRequest):
+    """Export a single test result as CSV to USB drive.
+
+    SOW-077: Exports test details including channel results and metrics history.
+
+    Args:
+        request: HTTP request
+        test_id: Test ID to export
+        body: USB path information
+
+    Returns:
+        dict: Export result with filename and path
+
+    Raises:
+        HTTPException: 404 if test not found, 400 if USB path invalid
+    """
+    import csv
+    import os
+
+    storage = get_results_storage()
+
+    # Validate USB path exists and is writable
+    usb_path = body.usb_path
+    if not os.path.exists(usb_path) or not os.access(usb_path, os.W_OK):
+        raise HTTPException(
+            status_code=400,
+            detail=create_error_response(
+                code="INVALID_USB_PATH",
+                message=f"USB path not accessible: {usb_path}",
+            ),
+        )
+
+    # Fetch test data
+    test = storage.get_test_result(test_id)
+    if not test:
+        raise HTTPException(
+            status_code=404,
+            detail=create_error_response(
+                code="TEST_NOT_FOUND",
+                message=f"Test {test_id} not found",
+            ),
+        )
+
+    test_dict = test.to_dict()
+
+    # Generate filename
+    timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+    asset_id = (test_dict.get('asset_id') or 'NoAsset').replace(' ', '_').replace('/', '-')
+    filename = f"NetworkTest_{asset_id}_{timestamp}.csv"
+    filepath = os.path.join(usb_path, filename)
+
+    # Write CSV
+    with open(filepath, 'w', newline='') as f:
+        writer = csv.writer(f)
+
+        # Header info
+        writer.writerow(['Network Tester Export'])
+        writer.writerow(['Test ID', test_id])
+        writer.writerow(['Test Type', test_dict.get('test_type')])
+        writer.writerow(['Started', test_dict.get('started_at')])
+        writer.writerow(['Completed', test_dict.get('completed_at') or ''])
+        writer.writerow(['Result', test_dict.get('overall_result')])
+        writer.writerow(['Asset ID', test_dict.get('asset_id') or ''])
+        writer.writerow(['Device Type', test_dict.get('device_type') or ''])
+        writer.writerow([])
+
+        # Channel results
+        writer.writerow(['Channel Results'])
+        writer.writerow(['Channel', 'Result', 'Throughput (Mbps)', 'Packet Loss (%)', 'Latency (ms)'])
+        for port in test_dict.get('port_results', []):
+            writer.writerow([
+                port.get('port_name'),
+                port.get('result'),
+                port.get('throughput_mbps'),
+                port.get('packet_loss_percent'),
+                port.get('latency_ms'),
+            ])
+        writer.writerow([])
+
+        # Metrics history (if available)
+        metrics = test_dict.get('metrics_history', [])
+        if metrics:
+            writer.writerow(['Metrics History'])
+            # Dynamic headers based on channels
+            channels = list(metrics[0].get('channels', {}).keys()) if metrics else []
+            headers = ['Timestamp (ms)'] + [f'{ch} Mbps' for ch in channels]
+            writer.writerow(headers)
+
+            for sample in metrics:
+                row = [sample.get('timestamp_ms')]
+                for ch in channels:
+                    ch_data = sample.get('channels', {}).get(ch, {})
+                    row.append(ch_data.get('throughput_mbps', ''))
+                writer.writerow(row)
+
+    return {
+        'success': True,
+        'filename': filename,
+        'path': filepath,
+        'size_bytes': os.path.getsize(filepath),
+    }
+
+
 @router.post("/history/purge")
 @limiter.limit("5/minute")
 async def purge_old_data(

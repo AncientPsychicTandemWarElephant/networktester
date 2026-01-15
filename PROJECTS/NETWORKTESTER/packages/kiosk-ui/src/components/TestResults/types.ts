@@ -111,7 +111,11 @@ export function getTickInterval(duration: number): { interval: number; formatFn:
 }
 
 // Format seconds as M:SS
+// SOW-077 REQ-10: Added defensive check for NaN values
 export function formatMMSS(seconds: number): string {
+  if (typeof seconds !== 'number' || isNaN(seconds)) {
+    return '—:——';
+  }
   const mins = Math.floor(seconds / 60);
   const secs = Math.floor(seconds % 60);
   return `${mins}:${secs.toString().padStart(2, '0')}`;

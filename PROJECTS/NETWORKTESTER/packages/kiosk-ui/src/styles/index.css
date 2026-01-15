@@ -295,26 +295,49 @@ html.light .touch-scroll::-webkit-scrollbar-track {
     page-break-inside: avoid;
   }
 
-  /* Reset dark theme for print - white background */
-  html, body {
+  /* Reset dark theme for print - LIGHT THEME for ink saving */
+  html, body, #root {
     background: white !important;
     color: black !important;
     font-size: 12pt !important;
   }
 
-  /* Cards and panels get white background for print */
+  /* ALL backgrounds become white for print (ink saving) */
   .bg-card,
   [class*="bg-card"],
   .bg-gray-800,
   .bg-gray-700,
-  .bg-gray-900 {
+  .bg-gray-900,
+  .bg-gray-600,
+  .bg-background,
+  [class*="bg-gray"],
+  [class*="bg-slate"],
+  [class*="bg-zinc"],
+  [class*="bg-neutral"],
+  div, section, article, aside, header, footer, main {
     background: white !important;
-    border: 1px solid #e5e7eb !important;
   }
 
-  /* Text colors for print */
-  .text-white { color: black !important; }
-  .text-gray-400, .text-gray-500 { color: #4b5563 !important; }
+  /* Cards get subtle border instead of dark background */
+  .bg-card,
+  [class*="bg-card"],
+  .bg-gray-800,
+  .bg-gray-700 {
+    border: 1px solid #d1d5db !important;
+  }
+
+  /* All text becomes black or dark gray for print */
+  .text-white,
+  .text-gray-100,
+  .text-gray-200,
+  .text-gray-300 {
+    color: black !important;
+  }
+  .text-gray-400,
+  .text-gray-500,
+  .text-gray-600 {
+    color: #374151 !important;
+  }
 
   /* Ensure full width */
   main {
@@ -348,9 +371,41 @@ html.light .touch-scroll::-webkit-scrollbar-track {
     box-shadow: none !important;
   }
 
+  /* SOW-077 REQ-12: Enhanced multi-page print support */
   /* Overflow visible for printing full content */
-  #root, [class*="overflow-"] {
+  html, body, #root, [class*="overflow-"] {
     overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
+  }
+
+  /* Ensure main content area is not clipped */
+  main {
+    min-height: 0 !important;
+    overflow: visible !important;
+  }
+
+  /* Page break classes */
+  .page-break-before {
+    page-break-before: always;
+  }
+
+  .page-break-after {
+    page-break-after: always;
+  }
+
+  /* Prevent awkward breaks inside panels */
+  [data-testid="header-info"],
+  [data-testid="metrics-cards"],
+  [data-testid="port-details-table"],
+  [data-testid="failure-analysis-panel"],
+  [data-testid="event-log-panel"] {
+    page-break-inside: avoid;
+  }
+
+  /* Canvas/SVG plots scale properly */
+  canvas {
+    max-width: 100% !important;
     height: auto !important;
   }
 }

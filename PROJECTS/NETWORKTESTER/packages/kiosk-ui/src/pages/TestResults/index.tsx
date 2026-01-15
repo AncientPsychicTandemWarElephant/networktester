@@ -31,8 +31,12 @@ import {
   DiagnosticVerdicts,
 } from '../../components/Results';
 
-// API base URL
-const API_BASE = '/api/v1';
+// API base URL - must use port 3001 (backend), not relative URL (which goes to serve.py on 3000)
+const getBackendUrl = () => {
+  const host = window.location.hostname || 'localhost';
+  return `http://${host}:3001`;
+};
+const API_BASE = `${getBackendUrl()}/api/v1`;
 
 // Full test result from API
 interface TestResultData {
@@ -69,6 +73,11 @@ export default function TestResults() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [testData, setTestData] = useState<TestResultData | null>(null);
+
+  // SOW-077 REQ-15: USB Export state
+  const [usbDrives, setUsbDrives] = useState<Array<{mount_point: string; label: string; free_gb?: number}>>([]);
+  const [showUsbMenu, setShowUsbMenu] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   // Get test ID from URL param
   const testIdParam = searchParams.get('id');
@@ -125,6 +134,41 @@ export default function TestResults() {
       fetchTestData(testIdParam);
     }
   }, [testIdParam, fetchTestData]);
+
+  // SOW-077 REQ-15: USB Export handlers
+  const handleUsbExport = async () => {
+    try {
+      const response = await fetch(`${API_BASE}/export/usb/drives`);
+      const data = await response.json();
+      setUsbDrives(data.drives || []);
+      setShowUsbMenu(true);
+    } catch (err) {
+      alert('Failed to detect USB drives');
+    }
+  };
+
+  const exportToUsb = async (usbPath: string) => {
+    if (!testData?.id) return;
+    setExporting(true);
+    try {
+      const response = await fetch(`${API_BASE}/history/${testData.id}/export-usb`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ usb_path: usbPath }),
+      });
+      const data = await response.json();
+      if (data.success) {
+        alert(`Exported to ${data.filename}`);
+      } else {
+        alert('Export failed');
+      }
+    } catch (err) {
+      alert('Export failed: ' + (err instanceof Error ? err.message : 'Unknown error'));
+    } finally {
+      setExporting(false);
+      setShowUsbMenu(false);
+    }
+  };
 
   // Determine data source and test info
   const isLegacyMode = !testIdParam && !!legacyState;
@@ -229,8 +273,9 @@ export default function TestResults() {
     }));
 
   // Convert events to ResultEvent format for EventLogPanel
+  // SOW-077 REQ-10: Added defensive check for timestamp_ms
   const events = testData?.events?.map((e) => ({
-    time: e.timestamp_ms / 1000,
+    time: typeof e.timestamp_ms === 'number' ? e.timestamp_ms / 1000 : 0,
     type: e.type === 'start' || e.type === 'end' ? 'plan_event' : 'config_change',
     icon: e.type === 'start' ? '●' : e.type === 'end' ? '○' : e.type === 'warning' ? '⚠' : e.type === 'error' ? '✗' : '●',
     label: e.message,
@@ -435,15 +480,26 @@ export default function TestResults() {
         >
           BACK
         </button>
-        {/* SOW-063: Export PDF button */}
+        {/* SOW-063: Export PDF button - icon only */}
         <button
           type="button"
           onClick={handleExportPdf}
-          className="w-[160px] h-[60px] rounded-xl font-bold text-lg bg-gray-600 hover:bg-gray-500 btn-press flex items-center justify-center gap-2"
+          className="w-[60px] h-[60px] rounded-xl font-bold text-2xl bg-gray-600 hover:bg-gray-500 btn-press flex items-center justify-center"
           data-testid="export-pdf-button"
+          title="Export PDF"
         >
-          <span>🖨</span>
-          <span>EXPORT PDF</span>
+          🖨️
+        </button>
+        {/* SOW-077 REQ-15: USB Export button */}
+        <button
+          type="button"
+          onClick={handleUsbExport}
+          disabled={!testData?.id}
+          className="w-[60px] h-[60px] rounded-xl font-bold text-2xl bg-gray-600 hover:bg-gray-500 btn-press flex items-center justify-center disabled:opacity-50"
+          data-testid="export-usb-button"
+          title="Export to USB"
+        >
+          💾
         </button>
         <button
           type="button"
@@ -454,6 +510,42 @@ export default function TestResults() {
           DONE
         </button>
       </footer>
+
+      {/* SOW-077 REQ-15: USB Drive Selection Popup */}
+      {showUsbMenu && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70">
+          <div className="bg-card border border-card-border rounded-lg p-6 min-w-[300px]">
+            <h3 className="font-bold text-lg mb-4">Select USB Drive</h3>
+            {usbDrives.length === 0 ? (
+              <p className="text-gray-400 mb-4">No USB drives detected</p>
+            ) : (
+              <div className="space-y-2 mb-4">
+                {usbDrives.map((drive) => (
+                  <button
+                    key={drive.mount_point}
+                    type="button"
+                    onClick={() => exportToUsb(drive.mount_point)}
+                    disabled={exporting}
+                    className="w-full p-3 bg-gray-700 hover:bg-gray-600 rounded-lg text-left"
+                  >
+                    <div className="font-medium">{drive.label}</div>
+                    <div className="text-sm text-gray-400">
+                      {drive.free_gb ? `${drive.free_gb} GB free` : drive.mount_point}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowUsbMenu(false)}
+              className="w-full py-2 bg-gray-600 hover:bg-gray-500 rounded-lg"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
     </PageLayout>
   );
 }
