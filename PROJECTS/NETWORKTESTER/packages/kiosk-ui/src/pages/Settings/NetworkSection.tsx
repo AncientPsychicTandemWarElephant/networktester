@@ -1,33 +1,54 @@
+/**
+ * SOW-065: Simplified Network Settings Section
+ *
+ * Includes:
+ * - Agent IP/Port configuration
+ * - Agent connection testing
+ * - Simplified adapter status display with RE-LEARN button
+ */
+
 import { useState } from 'react';
-import type { SettingsConfig, InterfaceMapping } from '../../components/Settings';
-import { InterfaceTable } from '../../components/Settings';
+import type { SettingsConfig } from '../../components/Settings';
+import { AdapterStatus } from '../../components/Settings';
+import { api, type HealthResponse } from '../../api/kiosk-backend';
 
 export interface NetworkSectionProps {
   settings: SettingsConfig;
   onUpdate: (updates: Partial<SettingsConfig>) => void;
-  interfaces: InterfaceMapping[];
-  onRefreshInterfaces: () => void;
-  onTestConnection: () => Promise<{ success: boolean; pingMs?: number }>;
-  isLoading: boolean;
 }
 
 export function NetworkSection({
   settings,
   onUpdate,
-  interfaces,
-  onRefreshInterfaces,
-  onTestConnection,
-  isLoading,
 }: NetworkSectionProps) {
   const [testResult, setTestResult] = useState<{ success: boolean; pingMs?: number } | null>(null);
   const [isTesting, setIsTesting] = useState(false);
 
+  // SOW-076: Use backend's agent.ping_ms (actual network latency) instead of
+  // measuring with performance.now() (which includes browser HTTP overhead)
   const handleTestConnection = async () => {
     setIsTesting(true);
     setTestResult(null);
-    const result = await onTestConnection();
-    setTestResult(result);
-    setIsTesting(false);
+
+    try {
+      // Call kiosk-backend /health which returns actual agent ping
+      const response = await api.get<HealthResponse>('/health', {
+        timeout: 5000,
+      });
+
+      if (response.data.agent?.status === 'connected') {
+        setTestResult({
+          success: true,
+          pingMs: response.data.agent.ping_ms,  // Use backend's actual ping value
+        });
+      } else {
+        setTestResult({ success: false });
+      }
+    } catch {
+      setTestResult({ success: false });
+    } finally {
+      setIsTesting(false);
+    }
   };
 
   return (
@@ -62,7 +83,7 @@ export function NetworkSection({
         </div>
         {testResult !== null && (
           <p
-            className={`text-sm ${testResult.success ? 'text-green-500' : 'text-red-500'}`}
+            className={`text-base ${testResult.success ? 'text-green-500' : 'text-red-500'}`}
             aria-live="polite"
           >
             {testResult.success
@@ -89,13 +110,9 @@ export function NetworkSection({
         />
       </div>
 
-      {/* Interface Table */}
+      {/* SOW-065: Simplified Adapter Status */}
       <div className="border-t border-gray-700 pt-4">
-        <InterfaceTable
-          interfaces={interfaces}
-          onRefresh={onRefreshInterfaces}
-          isLoading={isLoading}
-        />
+        <AdapterStatus />
       </div>
     </div>
   );
