@@ -4,6 +4,7 @@ import MainMenu from './pages/MainMenu';
 import { TestStateProvider, useTestState } from './contexts/TestStateContext';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { EmergencyStop } from './components/EmergencyStop';
+import { BootLoader } from './components/BootLoader';
 
 // Target kiosk resolution
 const KIOSK_WIDTH = 1920;
@@ -39,6 +40,16 @@ function isFixedViewportEnabled(): boolean {
   }
 }
 
+// SOW-069: Check if boot loader should be skipped (for development)
+function isBootLoaderEnabled(): boolean {
+  try {
+    const stored = localStorage.getItem('networktester.skipBootLoader');
+    return stored !== 'true';
+  } catch {
+    return true;
+  }
+}
+
 // Lazy load non-critical routes for faster initial load
 const ProductionTest = lazy(() => import('./pages/ProductionTest'));
 const NetworkScan = lazy(() => import('./pages/NetworkScan'));
@@ -61,6 +72,8 @@ function PageLoader() {
 function AppContent() {
   const { isTestRunning, triggerEmergencyStop } = useTestState();
   const [fixedViewport, setFixedViewport] = useState(isFixedViewportEnabled);
+  // SOW-069: Boot loader state
+  const [isInitialized, setIsInitialized] = useState(!isBootLoaderEnabled());
 
   // Apply brightness on mount
   useEffect(() => {
@@ -100,6 +113,11 @@ function AppContent() {
       </Routes>
     </Suspense>
   );
+
+  // SOW-069: Show boot loader until initialization is complete
+  if (!isInitialized) {
+    return <BootLoader onReady={() => setIsInitialized(true)} />;
+  }
 
   // If fixed viewport is enabled, wrap in a constrained container with explicit height
   if (fixedViewport) {
