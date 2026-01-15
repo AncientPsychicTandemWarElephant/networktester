@@ -71,6 +71,8 @@ export default function LoadTest() {
 
   // Track profile ID to avoid resetting state on auto-save
   const profileIdRef = useRef<string | null>(null);
+  // Track when profile is being loaded to prevent auto-save race condition
+  const isLoadingProfileRef = useRef(false);
 
   // Test engine
   const testEngine = useTestEngine({
@@ -86,6 +88,9 @@ export default function LoadTest() {
       if (profileIdRef.current === currentProfile.id) {
         return;
       }
+
+      // Set loading flag to prevent auto-save race condition
+      isLoadingProfileRef.current = true;
       profileIdRef.current = currentProfile.id;
 
       const configs = CHANNELS.map((ch) => {
@@ -98,7 +103,7 @@ export default function LoadTest() {
 
       setChannelConfigs(configs);
 
-      // Load events from profile settings
+      // Load events from profile settings (preserve bandwidthMbps for SOW-067)
       const savedEvents = currentProfile.settings?.loadTestEvents || [];
       const events: TimelineEvent[] = savedEvents.map((e) => ({
         time: e.time,
@@ -106,6 +111,7 @@ export default function LoadTest() {
         channelConfigs: e.channelConfigs.map((c) => ({
           channel: c.channel,
           trafficType: c.trafficType,
+          ...(c.bandwidthMbps !== undefined && { bandwidthMbps: c.bandwidthMbps }),
         })) as ChannelConfig[],
       }));
 
@@ -113,24 +119,36 @@ export default function LoadTest() {
         duration: currentProfile.settings?.duration || 300,
         events,
       });
+
+      // Clear loading flag after a small delay to allow React state to update
+      // before auto-save effect runs (prevents overwriting loaded profile data)
+      setTimeout(() => {
+        isLoadingProfileRef.current = false;
+      }, 100);
     }
   }, [currentProfile]);
 
   // Auto-save profile when configs or events change
   useEffect(() => {
+    // Skip auto-save while profile is being loaded (prevents race condition)
+    if (isLoadingProfileRef.current) {
+      return;
+    }
+
     if (currentProfile) {
       const channels = channelConfigs.map((config) => ({
         channel: config.channel as 'CH 1' | 'CH 2' | 'CH 3' | 'CH 4' | 'CH 5',
         trafficType: config.trafficType,
       }));
 
-      // Convert events to storage format
+      // Convert events to storage format (preserve bandwidthMbps for SOW-067)
       const loadTestEvents = plan.events.map((e) => ({
         time: e.time,
         name: e.name,
         channelConfigs: e.channelConfigs.map((c) => ({
           channel: c.channel,
           trafficType: c.trafficType,
+          ...(c.bandwidthMbps !== undefined && { bandwidthMbps: c.bandwidthMbps }),
         })),
       }));
 
@@ -362,7 +380,8 @@ export default function LoadTest() {
       summary,
     };
 
-    navigate('/results', { state: resultsState });
+    // SOW-062: Navigate to test-results (results is now index page)
+    navigate('/test-results', { state: resultsState });
   }, [navigate, channelConfigs, channelCount, plan, testEngine.elapsed, testEngine.channelMetrics, currentProfile]);
 
   const handleNewTest = useCallback(() => {
@@ -456,6 +475,7 @@ export default function LoadTest() {
         autoRestartCountdown={testEngine.autoRestartCountdown}
         currentEventConfigs={testEngine.currentEventConfigs}
         videoSegmentResults={testEngine.videoSegmentResults}
+        currentSegmentIndex={testEngine.currentSegmentIndex}
       />
 
       {/* Timeline Editor Popup */}

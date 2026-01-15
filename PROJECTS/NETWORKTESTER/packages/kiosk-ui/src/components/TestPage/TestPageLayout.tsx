@@ -2,7 +2,7 @@
 // SOW-031: Added ThroughputPlot with 50/50 split layout
 // SOW-035: Updated to use useMetricsHistory for adaptive plot modes
 
-import { memo, useMemo, useState, useCallback, useEffect } from 'react';
+import { memo, useMemo, useState, useCallback, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PageLayout } from '../layout/PageLayout';
 import { DiagramPanel } from '../shared/DiagramPanel';
@@ -16,7 +16,7 @@ import { TestPageFooter } from './TestPageFooter';
 import type { TestPageLayoutProps, TestPresetConfig } from './types';
 import type { ChannelDisplayState, TetherStatus } from '../../types/shared';
 import { useMetricsHistory } from '../../hooks/useMetricsHistory';
-import type { ChannelMetricsSnapshot } from '../../types/plotMetrics';
+import type { ChannelMetricsSnapshot, MetricsDataPoint } from '../../types/plotMetrics';
 import type { TrafficType } from '../../types/profiles';
 
 // No production profile modal
@@ -45,6 +45,9 @@ const NoProductionProfileModal = memo(function NoProductionProfileModal({
   );
 });
 
+// SOW-052: Import video segment result type
+import type { VideoSegmentResult } from './hooks/useTestEngine';
+
 // Extended props to include preset selection, auto-detect, and system reset
 interface ExtendedTestPageLayoutProps extends TestPageLayoutProps {
   onSelectPreset?: (preset: TestPresetConfig) => void;
@@ -57,6 +60,10 @@ interface ExtendedTestPageLayoutProps extends TestPageLayoutProps {
   autoRestartCountdown?: number | null;
   // SOW-050: Current event's channel configs for per-event plot mode switching
   currentEventConfigs?: { channel: string; trafficType: string }[] | null;
+  // SOW-052: Video segment results with per-second metrics for plotting
+  videoSegmentResults?: VideoSegmentResult[];
+  // SOW-074: Current segment index for channel statistics reset
+  currentSegmentIndex?: number;
 }
 
 export const TestPageLayout = memo(function TestPageLayout({
@@ -92,49 +99,108 @@ export const TestPageLayout = memo(function TestPageLayout({
   // autoRestartCountdown passed but not displayed in layout (shown in log instead)
   // SOW-050: Current event's channel configs for per-event plot mode switching
   currentEventConfigs = null,
+  // SOW-052: Video segment results with per-second metrics for plotting
+  videoSegmentResults = [],
+  // SOW-074: Current segment index for channel statistics reset
+  currentSegmentIndex = 0,
 }: ExtendedTestPageLayoutProps & { systemReady?: boolean; isCheckingSystem?: boolean }) {
   const navigate = useNavigate();
   const [isExitConfirmOpen, setIsExitConfirmOpen] = useState(false);
 
   // SOW-035: Full metrics history for adaptive plot modes
+  // SOW-052: Added addHistoricalDataPoints for video per-second metrics
   const {
     history: metricsHistory,
     throughputHistory,
     segmentBoundaries,
     addDataPoint,
+    addHistoricalDataPoints,
     clearHistory,
   } = useMetricsHistory();
   const [throughputYAxisState, setThroughputYAxisState] = useState<ThroughputYAxisState>(loadYAxisState);
 
   // Add data point when channelMetrics updates during test
   // Convert to ChannelMetricsSnapshot format
+  // Only include channels with SUCCESSFUL connections (non-zero throughput AND not failed/idle)
+  // This filters out disconnected channels that show "testing" but have no actual connectivity
+  // SOW-055: Include 'cooldown' state to continue plotting during RX metrics collection
   useEffect(() => {
-    if (channelMetrics.length > 0 && testState === 'running') {
-      const snapshots: ChannelMetricsSnapshot[] = channelMetrics.map(m => {
-        // Use unknown cast for extra properties that may exist on extended metrics
-        const ext = m as unknown as Record<string, unknown>;
-        return {
-          channel: m.channel,
-          throughputMbps: m.throughputMbps,
-          status: m.status || 'idle',
-          // Include quality metrics if available (from video/lidar tests)
-          lossPercent: typeof ext.lossPercent === 'number' ? ext.lossPercent : undefined,
-          jitterMs: typeof ext.jitterMs === 'number' ? ext.jitterMs : undefined,
-          frameLossPercent: typeof ext.frameLossPercent === 'number' ? ext.frameLossPercent : undefined,
-          outOfOrderPercent: typeof ext.outOfOrderPercent === 'number' ? ext.outOfOrderPercent : undefined,
-          // Include latency metrics if available (from RS485 tests)
-          rttAvgMs: typeof ext.rttAvgMs === 'number' ? ext.rttAvgMs : undefined,
-          rttMinMs: typeof ext.rttMinMs === 'number' ? ext.rttMinMs : undefined,
-          rttMaxMs: typeof ext.rttMaxMs === 'number' ? ext.rttMaxMs : undefined,
-          rttP95Ms: typeof ext.rttP95Ms === 'number' ? ext.rttP95Ms : undefined,
-          successRatePercent: typeof ext.successRatePercent === 'number' ? ext.successRatePercent : undefined,
-          // Include traffic type for mode detection
-          trafficType: typeof ext.trafficType === 'string' ? ext.trafficType as TrafficType : undefined,
-        };
-      });
-      addDataPoint(snapshots);
+    const isTestActive = testState === 'running' || testState === 'cooldown';
+    if (channelMetrics.length > 0 && isTestActive) {
+      const excludedStatuses = ['failed', 'pending', 'idle', 'off', 'error', 'disconnected'];
+      const snapshots: ChannelMetricsSnapshot[] = channelMetrics
+        .filter(m => m.throughputMbps > 0 && !excludedStatuses.includes(m.status || ''))
+        .map(m => {
+          // Use unknown cast for extra properties that may exist on extended metrics
+          const ext = m as unknown as Record<string, unknown>;
+          return {
+            channel: m.channel,
+            throughputMbps: m.throughputMbps,
+            status: m.status || 'idle',
+            // Include quality metrics if available (from video/lidar tests)
+            lossPercent: typeof ext.lossPercent === 'number' ? ext.lossPercent : undefined,
+            jitterMs: typeof ext.jitterMs === 'number' ? ext.jitterMs : undefined,
+            frameLossPercent: typeof ext.frameLossPercent === 'number' ? ext.frameLossPercent : undefined,
+            outOfOrderPercent: typeof ext.outOfOrderPercent === 'number' ? ext.outOfOrderPercent : undefined,
+            // Include latency metrics if available (from RS485 tests)
+            rttAvgMs: typeof ext.rttAvgMs === 'number' ? ext.rttAvgMs : undefined,
+            rttMinMs: typeof ext.rttMinMs === 'number' ? ext.rttMinMs : undefined,
+            rttMaxMs: typeof ext.rttMaxMs === 'number' ? ext.rttMaxMs : undefined,
+            rttP95Ms: typeof ext.rttP95Ms === 'number' ? ext.rttP95Ms : undefined,
+            successRatePercent: typeof ext.successRatePercent === 'number' ? ext.successRatePercent : undefined,
+            // Include traffic type for mode detection
+            trafficType: typeof ext.trafficType === 'string' ? ext.trafficType as TrafficType : undefined,
+          };
+        });
+      if (snapshots.length > 0) {
+        addDataPoint(snapshots);
+      }
     }
   }, [channelMetrics, testState, addDataPoint]);
+
+  // SOW-052: Track which video segments we've already added to history
+  const processedVideoSegmentsRef = useRef<Set<string>>(new Set());
+
+  // SOW-052: Add video per-second metrics to history when segments complete
+  useEffect(() => {
+    if (videoSegmentResults.length === 0) return;
+
+    // Convert video segment results to MetricsDataPoint format
+    const newPoints: MetricsDataPoint[] = [];
+
+    videoSegmentResults.forEach(result => {
+      // Create unique key for this segment result
+      const segmentKey = `${result.segmentIndex}-${result.channel}`;
+      if (processedVideoSegmentsRef.current.has(segmentKey)) return;
+      processedVideoSegmentsRef.current.add(segmentKey);
+
+      // Convert per-second metrics to MetricsDataPoint format
+      result.perSecondMetrics.forEach(metric => {
+        const timestamp = result.segmentStartTime + (metric.elapsed_seconds * 1000);
+        const channels: Record<string, ChannelMetricsSnapshot> = {
+          [result.channel]: {
+            channel: result.channel,
+            throughputMbps: 0, // Video doesn't have throughput in same sense
+            status: metric.frame_loss_percent > 5 ? 'error' : 'active',
+            frameLossPercent: metric.frame_loss_percent,
+            trafficType: 'video-1080p30', // Default video profile
+          },
+        };
+        newPoints.push({ timestamp, channels });
+      });
+    });
+
+    if (newPoints.length > 0) {
+      addHistoricalDataPoints(newPoints);
+    }
+  }, [videoSegmentResults, addHistoricalDataPoints]);
+
+  // Clear processed segments when history is cleared
+  useEffect(() => {
+    if (metricsHistory.length === 0) {
+      processedVideoSegmentsRef.current.clear();
+    }
+  }, [metricsHistory.length]);
 
   // Clear history when test starts
   const handleStartTestWithClear = useCallback(() => {
@@ -224,14 +290,27 @@ export const TestPageLayout = memo(function TestPageLayout({
 
   // SOW-035: Detect plot mode based on active traffic types
   // SOW-050: Use current event's configs during test for per-event mode switching
+  // SOW-066: Fixed to include 'cooldown' state and added debug logging
   const plotMode = useMemo(() => {
-    // During test, use current event's configs if available
-    if (testState === 'running' && currentEventConfigs && currentEventConfigs.length > 0) {
-      return detectPlotMode(currentEventConfigs);
+    // During test (running or cooldown), use current event's configs if available
+    const isTestActive = testState === 'running' || testState === 'cooldown';
+    if (isTestActive && currentEventConfigs && currentEventConfigs.length > 0) {
+      const mode = detectPlotMode(currentEventConfigs);
+      // Debug logging for mode detection
+      if (process.env.NODE_ENV === 'development') {
+        console.log('[PlotMode] Using currentEventConfigs:', currentEventConfigs);
+        console.log('[PlotMode] Detected mode:', mode);
+      }
+      return mode;
     }
     // Otherwise, use profile's default configs
     const activeConfigs = channelConfigs.slice(0, channelCount);
-    return detectPlotMode(activeConfigs);
+    const mode = detectPlotMode(activeConfigs);
+    if (process.env.NODE_ENV === 'development' && isTestActive) {
+      console.log('[PlotMode] No currentEventConfigs, using profile configs:', activeConfigs);
+      console.log('[PlotMode] Fallback mode:', mode);
+    }
+    return mode;
   }, [testState, currentEventConfigs, channelConfigs, channelCount]);
 
   // Check if can start test
@@ -287,6 +366,7 @@ export const TestPageLayout = memo(function TestPageLayout({
                 channelConfigs={channelConfigs}
                 channelMetrics={channelMetrics}
                 channelCount={channelCount}
+                currentSegmentIndex={currentSegmentIndex}
               />
             ) : (
               <ProductionChannelStatusTable
@@ -312,6 +392,8 @@ export const TestPageLayout = memo(function TestPageLayout({
                 history={throughputHistory}
                 metricsHistory={metricsHistory}
                 segmentBoundaries={segmentBoundaries}
+                events={plan.events}
+                elapsed={elapsed}
                 channelCount={channelCount}
                 mode={plotMode}
                 yAxisState={throughputYAxisState}

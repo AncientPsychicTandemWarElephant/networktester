@@ -72,6 +72,8 @@ export interface UseTestEngineReturn {
   videoSegmentResults: VideoSegmentResult[];
   // SOW-073: Events enriched with actualStartTime from backend
   enrichedEvents: TimelineEvent[];
+  // SOW-074: Current segment index for statistics reset
+  currentSegmentIndex: number;
   // System checks
   systemChecks: SystemChecks;
   systemReady: boolean;
@@ -142,6 +144,8 @@ export function useTestEngine({
   const [videoSegmentResults, setVideoSegmentResults] = useState<VideoSegmentResult[]>([]);
   // SOW-073: Events with actualStartTime populated from backend
   const [enrichedEvents, setEnrichedEvents] = useState<TimelineEvent[]>(() => plan.events);
+  // SOW-074: Track current segment index for statistics reset
+  const [currentSegmentIndex, setCurrentSegmentIndex] = useState<number>(0);
 
   // System checks state
   const [systemChecks, setSystemChecks] = useState<SystemChecks>(createInitialSystemChecks);
@@ -580,6 +584,7 @@ export function useTestEngine({
 
         // SOW-050: Update currentEventConfigs for per-event plot mode switching
         // SOW-066: Added debug logging and improved config extraction
+        // SOW-074: Update currentSegmentIndex for statistics reset
         if (currentSegment) {
           // Debug logging to trace what's available in the segment
           if (process.env.NODE_ENV === 'development') {
@@ -590,6 +595,11 @@ export function useTestEngine({
           if (currentSegment.channel_configs && currentSegment.channel_configs.length > 0) {
             // channel_configs format: { channel: 'CH 1', trafficType: 'video-1080p60' }
             setCurrentEventConfigs(currentSegment.channel_configs);
+          }
+
+          // SOW-074: Track segment index for statistics reset
+          if (typeof currentSegment.index === 'number') {
+            setCurrentSegmentIndex(currentSegment.index);
           }
         }
 
@@ -1355,6 +1365,8 @@ export function useTestEngine({
     videoSegmentResults,
     // SOW-073: Events enriched with actualStartTime from backend
     enrichedEvents,
+    // SOW-074: Current segment index for statistics reset
+    currentSegmentIndex,
     // System checks
     systemChecks,
     systemReady,

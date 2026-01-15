@@ -191,6 +191,18 @@ export interface ChannelMetrics {
   status: 'active' | 'idle' | 'error' | 'testing' | 'disconnected';
 }
 
+/**
+ * SOW-074: Per-channel statistics for min/max/avg display
+ */
+export interface ChannelStats {
+  channel: string;
+  min: number | null;
+  max: number | null;
+  sum: number;
+  count: number;
+  segmentIndex: number;  // Reset when this changes
+}
+
 // Main page state
 export interface LoadTestPageState {
   testState: LoadTestState;
