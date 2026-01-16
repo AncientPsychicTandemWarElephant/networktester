@@ -1,13 +1,14 @@
 import { useState, useCallback, useEffect } from 'react';
 import type {
   SettingsConfig,
-  InterfaceMapping,
   LoadTestPreset,
   InterferencePreset,
   SystemInfo,
+  SystemInterface,
 } from '../components/Settings';
 import {
   DEFAULT_SETTINGS,
+  DEFAULT_CHANNEL_MAPPINGS,
   BUILTIN_LOAD_PRESETS,
   BUILTIN_INTERFERENCE_PRESETS,
 } from '../components/Settings';
@@ -21,7 +22,12 @@ export function useSettings() {
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
       if (stored) {
-        return { ...DEFAULT_SETTINGS, ...JSON.parse(stored) };
+        const parsed = JSON.parse(stored);
+        // SOW-046: Ensure channel mappings exist (migration from older settings)
+        if (!parsed.network?.channelMappings) {
+          parsed.network = { ...parsed.network, channelMappings: DEFAULT_CHANNEL_MAPPINGS };
+        }
+        return { ...DEFAULT_SETTINGS, ...parsed };
       }
     } catch {
       // Ignore parse errors
@@ -55,7 +61,7 @@ export function useSettings() {
     return [];
   });
 
-  const [interfaces, setInterfaces] = useState<InterfaceMapping[]>([]);
+  const [systemInterfaces, setSystemInterfaces] = useState<SystemInterface[]>([]);
   const [systemInfo, setSystemInfo] = useState<SystemInfo | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
@@ -104,16 +110,12 @@ export function useSettings() {
   const refreshInterfaces = useCallback(async () => {
     setIsLoading(true);
     try {
-      const response = await api.get('/interfaces');
-      setInterfaces(response.data);
-    } catch {
-      // Use mock data for demo
-      setInterfaces([
-        { logicalPort: 'Tether', interfaceName: 'eth0', ip: '10.42.0.50', namespace: null, status: 'up', speed: '1 Gbps', enabled: true },
-        { logicalPort: 'Port 1', interfaceName: 'eth1', ip: '10.42.0.54', namespace: null, status: 'up', speed: '1 Gbps', enabled: true },
-        { logicalPort: 'Port 2', interfaceName: 'eth2', ip: '10.42.0.52', namespace: null, status: 'up', speed: '1 Gbps', enabled: true },
-        { logicalPort: 'Port 3', interfaceName: 'eth3', ip: '10.42.0.53', namespace: null, status: 'down', speed: '', enabled: true },
-      ]);
+      // Fetch system interfaces for channel mapping configuration
+      const response = await api.get('/interfaces/system');
+      setSystemInterfaces(response.data.interfaces || []);
+    } catch (err) {
+      console.error('Failed to refresh interfaces:', err);
+      setSystemInterfaces([]);
     } finally {
       setIsLoading(false);
     }
@@ -122,27 +124,34 @@ export function useSettings() {
   const refreshSystemInfo = useCallback(async () => {
     try {
       const response = await api.get('/system/info');
-      setSystemInfo(response.data);
-    } catch {
-      // Use mock data for demo
-      setSystemInfo({
-        kioskVersion: '1.0.0',
-        backendVersion: '1.0.0',
-        agentVersion: '1.0.0',
-        hostname: 'NickPi',
-        uptime: '2 days, 5 hours, 32 minutes',
-        cpuUsage: 12,
-        memoryUsage: 1.7,
-        memoryTotal: 4,
-        diskUsage: 7.2,
-        diskTotal: 32,
-        temperature: 48,
-        kioskIp: '10.42.0.50',
-        agentIp: settings.network.agentIp,
-        agentPing: 1.2,
-      });
+      const data = response.data;
+
+      // Map API response to SystemInfo type
+      // SOW-085: Use new backend fields with fallbacks
+      const systemInfo: SystemInfo = {
+        kioskVersion: '1.9.0', // From Footer.tsx APP_VERSION
+        backendVersion: data.platform_release || 'unknown',
+        agentVersion: data.agent_version || 'unknown',          // SOW-085
+        hostname: data.hostname || 'unknown',
+        uptime: data.uptime || 'unknown',
+        cpuUsage: data.cpu_percent || 0,
+        memoryUsage: data.memory?.used_gb || 0,
+        memoryTotal: data.memory?.total_gb || 1, // Avoid division by zero
+        diskUsage: data.disk?.used_gb || 0,
+        diskTotal: data.disk?.total_gb || 1, // Avoid division by zero
+        temperature: data.temperature || 0,                      // SOW-085
+        kioskIp: data.kiosk_ip || window.location.hostname,     // SOW-085 (with fallback)
+        agentIp: data.agent_ip || '10.42.0.51',                 // SOW-085 (with fallback)
+        agentPing: data.agent_ping_ms ?? null,                  // SOW-085
+      };
+
+      setSystemInfo(systemInfo);
+    } catch (err) {
+      console.error('Failed to refresh system info:', err);
+      // Leave system info null on API error
+      setSystemInfo(null);
     }
-  }, [settings.network.agentIp]);
+  }, []);
 
   const testAgentConnection = useCallback(async (): Promise<{ success: boolean; pingMs?: number }> => {
     try {
@@ -196,7 +205,7 @@ export function useSettings() {
     saveSettings,
     resetToDefaults,
     hasChanges,
-    interfaces,
+    systemInterfaces,
     refreshInterfaces,
     systemInfo,
     refreshSystemInfo,

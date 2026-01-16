@@ -15,6 +15,25 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Set
 from statistics import mean
 
+# SOW-084: Import shared downsampling utility
+try:
+    from shared.src.downsampling import downsample, MAX_SPARKLINE_POINTS
+except ImportError:
+    # Fallback if shared module not in path
+    MAX_SPARKLINE_POINTS = 500
+    def downsample(values, max_points=500):
+        if not values or len(values) <= max_points:
+            return [float(v) for v in values] if values else []
+        step = len(values) / max_points
+        result = []
+        for i in range(max_points):
+            start = int(i * step)
+            end = int((i + 1) * step)
+            chunk = values[start:end]
+            if chunk:
+                result.append(round(sum(chunk) / len(chunk), 2))
+        return result
+
 logger = logging.getLogger(__name__)
 
 
@@ -177,6 +196,9 @@ class ValidatorSession:
     # Key: elapsed second (0, 1, 2, ...)
     # Value: {"packets": N, "bytes": N}
     first_packet_time: Optional[float] = None  # Reference timestamp for bucketing
+
+    # SOW-084: Scan completion timestamps for sparkline
+    scan_completion_times: List[float] = field(default_factory=list)
 
 
 class LidarValidator:
@@ -538,6 +560,9 @@ class LidarValidator:
 
         rotation = session.current_rotation
 
+        # SOW-084: Record scan completion time for sparkline
+        session.scan_completion_times.append(time.time())
+
         # Determine missing packets
         missing = session.expected_packet_indices - session.received_packet_indices
         rotation.missing_indices = sorted(list(missing))
@@ -757,6 +782,33 @@ class LidarValidator:
             })
 
         result["per_second_metrics"] = per_second_metrics
+
+        # SOW-084: Compute scan timings for sparkline
+        scan_timings = []
+        times = session.scan_completion_times
+        if len(times) >= 2:
+            for i in range(1, len(times)):
+                delta_ms = (times[i] - times[i-1]) * 1000
+                scan_timings.append(round(delta_ms, 2))
+
+        scan_timings_downsampled = downsample(scan_timings)
+
+        expected_interval_ms = profile_info.get("rotation_period_ms", 50)
+        avg_interval_ms = round(mean(scan_timings), 2) if scan_timings else expected_interval_ms
+
+        result["plotData"] = {
+            "type": "lidar",
+            "metrics": {
+                "scanCount": session.rotations_complete + session.rotations_partial,
+                "expectedScans": expected_rotations,
+                "scanTimings": scan_timings_downsampled,
+                "avgIntervalMs": avg_interval_ms,
+                "packetsReceived": session.packets_received,
+                "packetsExpected": packets_sent,
+                "packetsLost": packets_lost,
+                "lossPercent": round(loss_percent, 2),
+            }
+        }
 
         return result
 

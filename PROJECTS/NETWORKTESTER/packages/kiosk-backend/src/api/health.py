@@ -1,6 +1,8 @@
 """Health check endpoint."""
 
 import asyncio
+import logging
+import os
 import socket
 import time
 from datetime import datetime
@@ -8,6 +10,8 @@ from typing import Any
 
 import psutil
 from fastapi import APIRouter, Request
+
+logger = logging.getLogger(__name__)
 
 from ..services import get_agent_client, get_interface_manager, get_config_service, get_iperf3_runner, get_route_manager
 from ..services.agent_client import AgentClientError
@@ -35,6 +39,50 @@ def get_kiosk_ip() -> str:
     except Exception:
         pass
     return "10.42.0.50"  # Default fallback
+
+
+def get_cpu_temperature() -> float:
+    """Get CPU temperature in Celsius (SOW-085).
+
+    Returns:
+        float: Temperature in Celsius, or 0 if not available
+    """
+    try:
+        # Try psutil sensors (Linux with hwmon)
+        temps = psutil.sensors_temperatures()
+        if 'cpu_thermal' in temps:  # Raspberry Pi
+            return temps['cpu_thermal'][0].current
+        if 'coretemp' in temps:  # Intel
+            return temps['coretemp'][0].current
+
+        # Fallback: Read directly from Raspberry Pi thermal zone
+        thermal_path = '/sys/class/thermal/thermal_zone0/temp'
+        if os.path.exists(thermal_path):
+            with open(thermal_path) as f:
+                return int(f.read().strip()) / 1000.0
+    except Exception as e:
+        logger.debug(f"Could not get CPU temperature: {e}")
+
+    return 0.0
+
+
+async def get_agent_ping_ms() -> float | None:
+    """Measure ping latency to agent in milliseconds (SOW-085).
+
+    Uses TCP health check timing for reliable measurement.
+
+    Returns:
+        float: Latency in ms, or None if unreachable
+    """
+    try:
+        agent_client = get_agent_client()
+        start = time.monotonic()
+        await agent_client.health_check()
+        end = time.monotonic()
+
+        return round((end - start) * 1000, 1)
+    except Exception:
+        return None
 
 
 def get_kiosk_info() -> dict:
@@ -166,6 +214,7 @@ async def get_system_info(request: Request):
     """Get system information for the Settings page.
 
     SOW-046: Returns system info including hostname, uptime, memory, and disk usage.
+    SOW-085: Added agent_version, temperature, kiosk_ip, agent_ip, agent_ping_ms.
 
     Args:
         request: HTTP request (for rate limiting)
@@ -194,6 +243,22 @@ async def get_system_info(request: Request):
         disk_total_gb = round(disk.total / (1024 ** 3), 1)
         disk_used_gb = round(disk.used / (1024 ** 3), 1)
 
+        # SOW-085: Get agent version
+        agent_version = "unknown"
+        try:
+            agent_client = get_agent_client()
+            agent_health = await agent_client.health_check()
+            agent_version = agent_health.get("api_version", "unknown")
+        except Exception:
+            pass
+
+        # SOW-085: Get agent ping
+        agent_ping_ms = await get_agent_ping_ms()
+
+        # SOW-085: Get IPs
+        config_service = get_config_service()
+        agent_ip = config_service.get_agent_ip()
+
         return {
             "hostname": socket.gethostname(),
             "platform": platform.system(),
@@ -211,6 +276,12 @@ async def get_system_info(request: Request):
                 "percent": disk.percent,
             },
             "cpu_percent": psutil.cpu_percent(interval=0.1),
+            # SOW-085: New fields
+            "agent_version": agent_version,
+            "temperature": round(get_cpu_temperature(), 1),
+            "kiosk_ip": get_kiosk_ip(),
+            "agent_ip": agent_ip,
+            "agent_ping_ms": agent_ping_ms,
         }
     except Exception as e:
         logger.error(f"Failed to get system info: {e}")
