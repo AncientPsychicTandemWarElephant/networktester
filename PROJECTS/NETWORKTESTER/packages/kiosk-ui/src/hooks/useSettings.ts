@@ -1,10 +1,15 @@
-import { useState, useCallback, useEffect } from 'react';
+/**
+ * SOW-101: Settings hook migrated to use React Query.
+ *
+ * Combines local settings (localStorage) with server data (interfaces, system info).
+ */
+
+import { useState, useCallback, useMemo } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import type {
   SettingsConfig,
   LoadTestPreset,
   InterferencePreset,
-  SystemInfo,
-  SystemInterface,
 } from '../components/Settings';
 import {
   DEFAULT_SETTINGS,
@@ -12,12 +17,20 @@ import {
   BUILTIN_LOAD_PRESETS,
   BUILTIN_INTERFERENCE_PRESETS,
 } from '../components/Settings';
-import { api } from '../api/kiosk-backend';
+import {
+  useSystemInterfaces,
+  useSystemInfo,
+  type SystemInfo,
+  type SystemInterface,
+} from '../api/queries/settings';
+import { useHealth } from '../api/queries/health';
+import { queryKeys } from '../api/queryKeys';
 
 const STORAGE_KEY = 'networktester_settings';
 const PRESETS_KEY = 'networktester_presets';
 
 export function useSettings() {
+  // Local settings state (from localStorage)
   const [settings, setSettings] = useState<SettingsConfig>(() => {
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
@@ -61,13 +74,34 @@ export function useSettings() {
     return [];
   });
 
-  const [systemInterfaces, setSystemInterfaces] = useState<SystemInterface[]>([]);
-  const [systemInfo, setSystemInfo] = useState<SystemInfo | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
 
-  const loadPresets = [...BUILTIN_LOAD_PRESETS, ...customLoadPresets];
-  const interferencePresets = [...BUILTIN_INTERFERENCE_PRESETS, ...customInterferencePresets];
+  // SOW-101: Use React Query for server data
+  const queryClient = useQueryClient();
+  const {
+    data: systemInterfacesData,
+    isLoading: isLoadingInterfaces,
+    refetch: refetchInterfaces,
+  } = useSystemInterfaces();
+  const {
+    data: systemInfoData,
+    refetch: refetchSystemInfo,
+  } = useSystemInfo();
+  const { refetch: refetchHealth } = useHealth();
+
+  // Map query data to hook interface (backwards compatible)
+  const systemInterfaces: SystemInterface[] = systemInterfacesData || [];
+  const systemInfo: SystemInfo | null = systemInfoData || null;
+  const isLoading = isLoadingInterfaces;
+
+  const loadPresets = useMemo(
+    () => [...BUILTIN_LOAD_PRESETS, ...customLoadPresets],
+    [customLoadPresets]
+  );
+  const interferencePresets = useMemo(
+    () => [...BUILTIN_INTERFERENCE_PRESETS, ...customInterferencePresets],
+    [customInterferencePresets]
+  );
 
   const updateSettings = useCallback((updates: Partial<SettingsConfig>) => {
     setSettings((prev) => {
@@ -93,12 +127,14 @@ export function useSettings() {
           interferencePresets: customInterferencePresets,
         })
       );
+      // Invalidate settings query to sync with localStorage
+      queryClient.invalidateQueries({ queryKey: queryKeys.settings });
       setHasChanges(false);
       return true;
     } catch {
       return false;
     }
-  }, [settings, customLoadPresets, customInterferencePresets]);
+  }, [settings, customLoadPresets, customInterferencePresets, queryClient]);
 
   const resetToDefaults = useCallback(() => {
     setSettings(DEFAULT_SETTINGS);
@@ -107,61 +143,24 @@ export function useSettings() {
     setHasChanges(true);
   }, []);
 
+  // SOW-101: Wrapper for backwards compatibility
   const refreshInterfaces = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      // Fetch system interfaces for channel mapping configuration
-      const response = await api.get('/interfaces/system');
-      setSystemInterfaces(response.data.interfaces || []);
-    } catch (err) {
-      console.error('Failed to refresh interfaces:', err);
-      setSystemInterfaces([]);
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
+    await refetchInterfaces();
+  }, [refetchInterfaces]);
 
   const refreshSystemInfo = useCallback(async () => {
-    try {
-      const response = await api.get('/system/info');
-      const data = response.data;
-
-      // Map API response to SystemInfo type
-      // SOW-085: Use new backend fields with fallbacks
-      const systemInfo: SystemInfo = {
-        kioskVersion: '1.9.0', // From Footer.tsx APP_VERSION
-        backendVersion: data.platform_release || 'unknown',
-        agentVersion: data.agent_version || 'unknown',          // SOW-085
-        hostname: data.hostname || 'unknown',
-        uptime: data.uptime || 'unknown',
-        cpuUsage: data.cpu_percent || 0,
-        memoryUsage: data.memory?.used_gb || 0,
-        memoryTotal: data.memory?.total_gb || 1, // Avoid division by zero
-        diskUsage: data.disk?.used_gb || 0,
-        diskTotal: data.disk?.total_gb || 1, // Avoid division by zero
-        temperature: data.temperature || 0,                      // SOW-085
-        kioskIp: data.kiosk_ip || window.location.hostname,     // SOW-085 (with fallback)
-        agentIp: data.agent_ip || '10.42.0.51',                 // SOW-085 (with fallback)
-        agentPing: data.agent_ping_ms ?? null,                  // SOW-085
-      };
-
-      setSystemInfo(systemInfo);
-    } catch (err) {
-      console.error('Failed to refresh system info:', err);
-      // Leave system info null on API error
-      setSystemInfo(null);
-    }
-  }, []);
+    await refetchSystemInfo();
+  }, [refetchSystemInfo]);
 
   const testAgentConnection = useCallback(async (): Promise<{ success: boolean; pingMs?: number }> => {
     try {
       const start = Date.now();
-      await api.get('/health');
+      await refetchHealth();
       return { success: true, pingMs: Date.now() - start };
     } catch {
       return { success: false };
     }
-  }, []);
+  }, [refetchHealth]);
 
   const addLoadPreset = useCallback((preset: Omit<LoadTestPreset, 'id' | 'builtIn'>) => {
     const newPreset: LoadTestPreset = {
@@ -192,12 +191,6 @@ export function useSettings() {
     setCustomInterferencePresets((prev) => prev.filter((p) => p.id !== presetId));
     setHasChanges(true);
   }, []);
-
-  // Load initial data
-  useEffect(() => {
-    refreshInterfaces();
-    refreshSystemInfo();
-  }, [refreshInterfaces, refreshSystemInfo]);
 
   return {
     settings,

@@ -1,6 +1,13 @@
 """Services package."""
 
-from .agent_client import AgentClient, get_agent_client
+# Legacy agent client (backwards compatibility)
+from .agent_client import AgentClient, get_agent_client, AgentClientError
+
+# SOW-102: New domain-specific agent clients available via:
+#   from services.agent import get_agent_client, AgentClient, AgentClientError
+#   client = get_agent_client()
+#   await client.iperf3.start_server(port=5201)
+#   await client.video.start_validation(port=5230, profile="video-hd", duration=10)
 from .iperf3_runner import Iperf3Runner, get_iperf3_runner
 from .interface_manager import InterfaceManager, get_interface_manager
 from .session_manager import SessionManager, get_session_manager

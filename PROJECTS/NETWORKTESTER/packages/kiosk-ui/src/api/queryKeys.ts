@@ -15,6 +15,8 @@ export const queryKeys = {
   // Config & Interfaces
   config: ['config'] as const,
   interfaces: ['interfaces'] as const,
+  systemInterfaces: ['system', 'interfaces'] as const,
+  systemInfo: ['system', 'info'] as const,
   settings: ['settings'] as const,
 
   // Devices
