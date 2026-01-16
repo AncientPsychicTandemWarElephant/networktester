@@ -44,14 +44,21 @@ export function useDevice(ip: string) {
 
 /**
  * Scan device mutation.
+ * Uses GET to ping/scan a single device.
  */
 export function useScanDevice() {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: async (ip: string) => {
-      const { data } = await api.post<Device>(`/devices/scan/${ip}`);
-      return data;
+      // Backend uses GET for single device scan
+      const { data } = await api.get(`/devices/scan/${ip}`, { timeout: 2000 });
+      return {
+        ip,
+        status: data.status || 'online',
+        latency: data.ping_ms ?? data.pingMs ?? null,
+        ports: data.ports,
+      } as Device & { ports?: unknown };
     },
     onSuccess: (data, ip) => {
       // Update single device in cache

@@ -1,6 +1,7 @@
 // SOW-007 + SOW-030: Network Scan Page with Live Ping (optimized)
 // SOW-043: Now uses centralized KNOWN_DEVICES from constants
 // SOW-098: Parallel batch processing for faster scans
+// SOW-101: Uses useScanDevice hook for re-poll operations
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { processBatch } from '../../utils/concurrency';
@@ -18,6 +19,7 @@ import {
   type ScanMode,
 } from '../../components/NetworkScan';
 import { api } from '../../api/kiosk-backend';
+import { useScanDevice } from '../../api/queries/devices';
 import { KNOWN_DEVICES as KNOWN_DEVICES_BASE } from '../../constants';
 
 // SOW-030: Simplified scan state (removed 'watching')
@@ -90,6 +92,9 @@ export default function NetworkScan() {
   // SOW-098: AbortController for cancelling parallel scans
   const abortControllerRef = useRef<AbortController | null>(null);
 
+  // SOW-101: Use query hook for single device re-poll
+  const scanDeviceMutation = useScanDevice();
+
   const isAgentConnected = agentStatus?.status === 'connected';
 
   const updateDevice = useCallback((ip: string, updates: Partial<DeviceResult>) => {
@@ -160,6 +165,7 @@ export default function NetworkScan() {
     setLastScanTime(new Date().toLocaleTimeString());
   }, [devices, scanDevice, updateDevice]);
 
+  // SOW-101: Re-poll using query mutation hook
   const repollSelected = useCallback(async () => {
     if (!selectedIp) return;
 
@@ -169,13 +175,24 @@ export default function NetworkScan() {
     setScanState('scanning');
     setScanProgress({ current: 0, total: 1 });
 
-    const result = await scanDevice(device);
-    updateDevice(result.ip, result);
+    try {
+      const result = await scanDeviceMutation.mutateAsync(selectedIp);
+      updateDevice(selectedIp, {
+        status: result.status as DeviceStatus,
+        pingMs: result.latency ?? null,
+        ports: (result as { ports?: DeviceResult['ports'] }).ports || device.ports,
+      });
+    } catch {
+      updateDevice(selectedIp, {
+        status: 'offline',
+        pingMs: null,
+      });
+    }
 
     setScanProgress({ current: 1, total: 1 });
     setScanState('idle');
     setLastScanTime(new Date().toLocaleTimeString());
-  }, [selectedIp, devices, scanDevice, updateDevice]);
+  }, [selectedIp, devices, scanDeviceMutation, updateDevice]);
 
   // SOW-098: Cancel scan using AbortController
   const cancelScan = useCallback(() => {
