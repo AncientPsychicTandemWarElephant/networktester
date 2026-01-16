@@ -19,6 +19,7 @@ export type TrafficType =
   | 'lidar-vlp16'
   | 'lidar-vlp32'
   | 'lidar-os1-64'
+  | 'lidar-mid360'
   // RS485 presets
   | 'rs485-slow'
   | 'rs485-standard'
@@ -29,7 +30,8 @@ export type TrafficType =
 export type TrafficPattern = 'continuous' | 'burst-pause' | 'rotation';
 export type TrafficMetric = 'jitter' | 'loss' | 'out-of-order' | 'rtt';
 export type AgentMetric = 'bytes' | 'packets' | 'timestamps' | 'cpu' | 'memory';
-export type ChannelName = 'CH 1' | 'CH 2' | 'CH 3' | 'CH 4' | 'CH 5';
+// SOW-087: Fixed to match backend VALID_CHANNELS (4 channels)
+export type ChannelName = 'CH 1' | 'CH 2' | 'CH 3' | 'CH 4';
 export type TimelineAction = 'start' | 'stop' | 'modify';
 export type TestMode = 'sequential' | 'parallel';
 
@@ -54,6 +56,12 @@ export interface BulkTcpConfig {
 export interface ChannelConfig {
   channel: ChannelName;
   trafficType: TrafficType;
+  /**
+   * SOW-067: Optional bandwidth override in Mbps.
+   * If omitted or 0, uses traffic profile default.
+   * Valid range: 1-10000.
+   */
+  bandwidthMbps?: number;
   bulkTcpConfig?: BulkTcpConfig;
   customConfig?: CustomConfig;
 }
@@ -93,10 +101,15 @@ export interface AgentCollectionConfig {
 }
 
 // Simple event format for LoadTest (stored in settings)
+// SOW-067: Added optional bandwidthMbps for bandwidth override
 export interface LoadTestEvent {
   time: number;
   name: string;
-  channelConfigs: Array<{ channel: string; trafficType: TrafficType }>;
+  channelConfigs: Array<{
+    channel: string;
+    trafficType: TrafficType;
+    bandwidthMbps?: number;  // SOW-067: Optional bandwidth override (1-10000 Mbps)
+  }>;
 }
 
 export interface ProfileSettings {
@@ -159,15 +172,16 @@ export const TRAFFIC_PRESETS: PresetSpec[] = [
   { type: 'video-1080p60', label: 'Video - 1080p @ 60fps', category: 'video', protocol: 'udp', bandwidthMbps: 15, bandwidthLabel: '15 Mbps', packetSize: 1316, pattern: 'continuous', patternLabel: 'Continuous', metrics: ['Jitter', 'Packet Loss', 'Burst Loss', 'Frame Loss'] },
   { type: 'video-720p30', label: 'Video - 720p @ 30fps', category: 'video', protocol: 'udp', bandwidthMbps: 4, bandwidthLabel: '4 Mbps', packetSize: 1316, pattern: 'continuous', patternLabel: 'Continuous', metrics: ['Jitter', 'Packet Loss', 'Burst Loss', 'Frame Loss'] },
 
-  // Lidar
-  { type: 'lidar-vlp16', label: 'Lidar - Velodyne VLP-16', category: 'lidar', protocol: 'udp', bandwidthMbps: 10, bandwidthLabel: '10 Mbps', packetSize: 1248, pattern: 'rotation', patternLabel: '20Hz rotation', metrics: ['Packet Loss', 'Out-of-Order', 'Scan Line Integrity'] },
-  { type: 'lidar-vlp32', label: 'Lidar - Velodyne VLP-32', category: 'lidar', protocol: 'udp', bandwidthMbps: 20, bandwidthLabel: '20 Mbps', packetSize: 1248, pattern: 'rotation', patternLabel: '20Hz rotation', metrics: ['Packet Loss', 'Out-of-Order', 'Scan Line Integrity'] },
-  { type: 'lidar-os1-64', label: 'Lidar - Ouster OS1-64', category: 'lidar', protocol: 'udp', bandwidthMbps: 50, bandwidthLabel: '50 Mbps', packetSize: 1456, pattern: 'rotation', patternLabel: '20Hz rotation', metrics: ['Packet Loss', 'Out-of-Order', 'Scan Line Integrity'] },
+  // Lidar - SOW-049: Aligned with backend traffic_profiles.py (actual sensor data rates)
+  { type: 'lidar-vlp16', label: 'Lidar - Velodyne VLP-16', category: 'lidar', protocol: 'udp', bandwidthMbps: 7, bandwidthLabel: '7 Mbps', packetSize: 1248, pattern: 'rotation', patternLabel: '20Hz rotation', metrics: ['Packet Loss', 'Out-of-Order', 'Scan Line Integrity'] },
+  { type: 'lidar-vlp32', label: 'Lidar - Velodyne VLP-32', category: 'lidar', protocol: 'udp', bandwidthMbps: 14, bandwidthLabel: '14 Mbps', packetSize: 1248, pattern: 'rotation', patternLabel: '20Hz rotation', metrics: ['Packet Loss', 'Out-of-Order', 'Scan Line Integrity'] },
+  { type: 'lidar-os1-64', label: 'Lidar - Ouster OS1-64', category: 'lidar', protocol: 'udp', bandwidthMbps: 40, bandwidthLabel: '40 Mbps', packetSize: 1456, pattern: 'rotation', patternLabel: '20Hz rotation', metrics: ['Packet Loss', 'Out-of-Order', 'Scan Line Integrity'] },
+  { type: 'lidar-mid360', label: 'Lidar - Livox MID-360', category: 'lidar', protocol: 'udp', bandwidthMbps: 25, bandwidthLabel: '25 Mbps', packetSize: 1400, pattern: 'rotation', patternLabel: '10Hz rotation', metrics: ['Packet Loss', 'Out-of-Order', 'Scan Line Integrity'] },
 
-  // RS485
-  { type: 'rs485-slow', label: 'RS485 - Slow (9600 baud)', category: 'rs485', protocol: 'tcp', bandwidthMbps: 0.0096, bandwidthLabel: '9.6 Kbps', packetSize: 100, pattern: 'burst-pause', patternLabel: 'Request/Response', metrics: ['RTT Latency', 'Jitter', 'Command Success'] },
-  { type: 'rs485-standard', label: 'RS485 - Standard (19200 baud)', category: 'rs485', protocol: 'tcp', bandwidthMbps: 0.0192, bandwidthLabel: '19.2 Kbps', packetSize: 100, pattern: 'burst-pause', patternLabel: 'Request/Response', metrics: ['RTT Latency', 'Jitter', 'Command Success'] },
-  { type: 'rs485-fast', label: 'RS485 - Fast (115200 baud)', category: 'rs485', protocol: 'tcp', bandwidthMbps: 0.1152, bandwidthLabel: '115.2 Kbps', packetSize: 100, pattern: 'burst-pause', patternLabel: 'Request/Response', metrics: ['RTT Latency', 'Jitter', 'Command Success'] },
+  // RS485 - SOW-049: Aligned with backend traffic_profiles.py (actual baud rates)
+  { type: 'rs485-slow', label: 'RS485 - Slow (9600 baud)', category: 'rs485', protocol: 'tcp', bandwidthMbps: 0.010, bandwidthLabel: '10 Kbps', packetSize: 100, pattern: 'burst-pause', patternLabel: 'Request/Response', metrics: ['RTT Latency', 'Jitter', 'Command Success'] },
+  { type: 'rs485-standard', label: 'RS485 - Standard (115200 baud)', category: 'rs485', protocol: 'tcp', bandwidthMbps: 0.115, bandwidthLabel: '115 Kbps', packetSize: 100, pattern: 'burst-pause', patternLabel: 'Request/Response', metrics: ['RTT Latency', 'Jitter', 'Command Success'] },
+  { type: 'rs485-fast', label: 'RS485 - Fast (921600 baud)', category: 'rs485', protocol: 'tcp', bandwidthMbps: 0.921, bandwidthLabel: '921 Kbps', packetSize: 100, pattern: 'burst-pause', patternLabel: 'Request/Response', metrics: ['RTT Latency', 'Jitter', 'Command Success'] },
 ];
 
 // Get preset by type
@@ -207,12 +221,12 @@ export const DEFAULT_PROFILE_SETTINGS: ProfileSettings = {
 };
 
 // Default channel configs
+// SOW-087: Fixed to match backend VALID_CHANNELS (4 channels)
 export const DEFAULT_CHANNELS: ChannelConfig[] = [
   { channel: 'CH 1', trafficType: 'off' },
   { channel: 'CH 2', trafficType: 'off' },
   { channel: 'CH 3', trafficType: 'off' },
   { channel: 'CH 4', trafficType: 'off' },
-  { channel: 'CH 5', trafficType: 'off' },
 ];
 
 // Create new profile

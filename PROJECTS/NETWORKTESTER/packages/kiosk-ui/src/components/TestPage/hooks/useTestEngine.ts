@@ -29,7 +29,8 @@ export interface VideoSegmentResult {
 }
 
 // Constants
-const CHANNELS = ['CH 1', 'CH 2', 'CH 3', 'CH 4', 'CH 5'] as const;
+// SOW-087: Fixed to match backend VALID_CHANNELS (4 channels)
+const CHANNELS = ['CH 1', 'CH 2', 'CH 3', 'CH 4'] as const;
 const PRODUCTION_TEST_DURATION = 10; // seconds per channel
 
 // System check status

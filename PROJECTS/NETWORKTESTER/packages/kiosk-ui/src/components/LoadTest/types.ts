@@ -442,7 +442,7 @@ export const BUILT_IN_PRESETS: LoadTestPreset[] = [
   {
     id: 'video-sim',
     name: 'Video Simulation',
-    description: 'Multiple 4K video streams on different channels',
+    description: 'Multiple video streams on all channels',
     icon: '🎬',
     plan: {
       name: 'Video Simulation',
@@ -450,14 +450,12 @@ export const BUILT_IN_PRESETS: LoadTestPreset[] = [
       events: [
         {
           time: 0,
-          name: '4K Streams',
+          name: 'Video Streams',
           channelConfigs: [
             { channel: 'CH 1', trafficType: 'video-4k30', isSelected: false },
             { channel: 'CH 2', trafficType: 'video-4k30', isSelected: false },
             { channel: 'CH 3', trafficType: 'video-1080p60', isSelected: false },
             { channel: 'CH 4', trafficType: 'video-1080p30', isSelected: false },
-            { channel: 'CH 5', trafficType: 'video-720p30', isSelected: false },
-            { channel: 'CH 6', trafficType: 'off', isSelected: false },
           ],
         },
       ],
@@ -503,7 +501,7 @@ export const BUILT_IN_PRESETS: LoadTestPreset[] = [
   {
     id: 'lidar-test',
     name: 'Lidar Mix',
-    description: 'Multiple lidar sensors on different channels',
+    description: 'Multiple lidar sensors on all channels',
     icon: '📡',
     plan: {
       name: 'Lidar Mix',
@@ -516,9 +514,7 @@ export const BUILT_IN_PRESETS: LoadTestPreset[] = [
             { channel: 'CH 1', trafficType: 'lidar-os1-64', isSelected: false },
             { channel: 'CH 2', trafficType: 'lidar-vlp32', isSelected: false },
             { channel: 'CH 3', trafficType: 'lidar-vlp16', isSelected: false },
-            { channel: 'CH 4', trafficType: 'lidar-vlp16', isSelected: false },
-            { channel: 'CH 5', trafficType: 'off', isSelected: false },
-            { channel: 'CH 6', trafficType: 'off', isSelected: false },
+            { channel: 'CH 4', trafficType: 'lidar-mid360', isSelected: false },
           ],
         },
       ],
@@ -538,11 +534,9 @@ export const BUILT_IN_PRESETS: LoadTestPreset[] = [
           name: 'Mixed Start',
           channelConfigs: [
             { channel: 'CH 1', trafficType: 'video-4k30', isSelected: false },
-            { channel: 'CH 2', trafficType: 'video-1080p60', isSelected: false },
-            { channel: 'CH 3', trafficType: 'lidar-vlp32', isSelected: false },
-            { channel: 'CH 4', trafficType: 'lidar-vlp16', isSelected: false },
-            { channel: 'CH 5', trafficType: 'bulk-tcp', isSelected: false },
-            { channel: 'CH 6', trafficType: 'bulk-tcp', isSelected: false },
+            { channel: 'CH 2', trafficType: 'lidar-mid360', isSelected: false },
+            { channel: 'CH 3', trafficType: 'bulk-tcp', isSelected: false },
+            { channel: 'CH 4', trafficType: 'rs485-standard', isSelected: false },
           ],
         },
       ],

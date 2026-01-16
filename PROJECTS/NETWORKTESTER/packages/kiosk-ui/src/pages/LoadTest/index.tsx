@@ -136,8 +136,9 @@ export default function LoadTest() {
     }
 
     if (currentProfile) {
+      // SOW-087: Fixed to match backend VALID_CHANNELS (4 channels)
       const channels = channelConfigs.map((config) => ({
-        channel: config.channel as 'CH 1' | 'CH 2' | 'CH 3' | 'CH 4' | 'CH 5',
+        channel: config.channel as 'CH 1' | 'CH 2' | 'CH 3' | 'CH 4',
         trafficType: config.trafficType,
       }));
 
