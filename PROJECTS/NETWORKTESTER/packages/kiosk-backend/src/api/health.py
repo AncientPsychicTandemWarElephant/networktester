@@ -138,11 +138,11 @@ async def health_check(request: Request):
     agent_status = {
         "status": "disconnected",
         "ip": agent_ip,
-        "ping_ms": None,
-        "last_seen": None,
-        "api_version": None,
-        "route_interface": route_status.get('route_interface'),  # SOW-070
-        "route_method": None,  # SOW-070
+        "pingMs": None,
+        "lastSeen": None,
+        "apiVersion": None,
+        "routeInterface": route_status.get('route_interface'),  # SOW-070
+        "routeMethod": None,  # SOW-070
     }
 
     try:
@@ -152,11 +152,11 @@ async def health_check(request: Request):
         agent_status = {
             "status": "connected",
             "ip": agent_ip,
-            "ping_ms": round(ping_ms, 2),
-            "last_seen": datetime.utcnow().isoformat() + "Z",
-            "api_version": agent_health.get("api_version", "unknown"),
-            "route_interface": route_status.get('route_interface'),  # SOW-070
-            "route_method": "existing",  # SOW-070
+            "pingMs": round(ping_ms, 2),
+            "lastSeen": datetime.utcnow().isoformat() + "Z",
+            "apiVersion": agent_health.get("api_version", "unknown"),
+            "routeInterface": route_status.get('route_interface'),  # SOW-070
+            "routeMethod": "existing",  # SOW-070
         }
     except AgentClientError:
         pass
@@ -175,8 +175,8 @@ async def health_check(request: Request):
 
     return {
         "status": status,
-        "api_version": "1.0.0",
-        "kiosk_version": "1.0.0",
+        "apiVersion": "1.0.0",
+        "kioskVersion": "1.0.0",
         "timestamp": datetime.utcnow().isoformat() + "Z",
         "kiosk": kiosk_info,
         "agent": agent_status,
@@ -262,26 +262,26 @@ async def get_system_info(request: Request):
         return {
             "hostname": socket.gethostname(),
             "platform": platform.system(),
-            "platform_release": platform.release(),
+            "platformRelease": platform.release(),
             "architecture": platform.machine(),
             "uptime": uptime_str,
             "memory": {
-                "total_gb": memory_total_gb,
-                "used_gb": memory_used_gb,
+                "totalGb": memory_total_gb,
+                "usedGb": memory_used_gb,
                 "percent": memory.percent,
             },
             "disk": {
-                "total_gb": disk_total_gb,
-                "used_gb": disk_used_gb,
+                "totalGb": disk_total_gb,
+                "usedGb": disk_used_gb,
                 "percent": disk.percent,
             },
-            "cpu_percent": psutil.cpu_percent(interval=0.1),
+            "cpuPercent": psutil.cpu_percent(interval=0.1),
             # SOW-085: New fields
-            "agent_version": agent_version,
+            "agentVersion": agent_version,
             "temperature": round(get_cpu_temperature(), 1),
-            "kiosk_ip": get_kiosk_ip(),
-            "agent_ip": agent_ip,
-            "agent_ping_ms": agent_ping_ms,
+            "kioskIp": get_kiosk_ip(),
+            "agentIp": agent_ip,
+            "agentPingMs": agent_ping_ms,
         }
     except Exception as e:
         logger.error(f"Failed to get system info: {e}")
@@ -294,6 +294,11 @@ async def get_system_info(request: Request):
 @limiter.limit("10/minute")
 async def preflight_check(request: Request):
     """Run comprehensive preflight checks before testing.
+
+    SOW-096: Parallelized preflight checks for faster startup.
+
+    Phase 1 (parallel): Agent connectivity + Network interfaces
+    Phase 2 (parallel): iperf3 availability + Connectivity test (if agent ok)
 
     Performs system checks to verify:
     - Backend API is responsive
@@ -323,107 +328,136 @@ async def preflight_check(request: Request):
         "message": "API is responsive",
     }
 
-    # Check 2: Agent connectivity
+    # Get agent IP for all checks
     agent_config = config_service.get_agent_config()
     agent_ip = agent_config.get("ip", "10.42.0.51")
 
-    try:
-        ping_ms = await agent_client.ping()
-        agent_health = await agent_client.health_check()
-        checks["agent_connection"] = {
-            "name": "Agent Connection",
-            "status": "pass",
-            "message": f"Connected to agent at {agent_ip} (ping: {ping_ms:.1f}ms)",
-            "details": {
-                "ip": agent_ip,
-                "ping_ms": round(ping_ms, 2),
-                "api_version": agent_health.get("api_version", "unknown"),
-            },
-        }
-    except AgentClientError as e:
-        checks["agent_connection"] = {
-            "name": "Agent Connection",
-            "status": "fail",
-            "message": f"Cannot connect to agent at {agent_ip}: {e}",
-        }
-        all_passed = False
+    # SOW-096: Phase 1 - Run agent connectivity and network interface checks in parallel
+    async def check_agent_connectivity() -> dict[str, Any]:
+        """Check agent connectivity."""
+        try:
+            ping_ms = await agent_client.ping()
+            agent_health = await agent_client.health_check()
+            return {
+                "name": "Agent Connection",
+                "status": "pass",
+                "message": f"Connected to agent at {agent_ip} (ping: {ping_ms:.1f}ms)",
+                "details": {
+                    "ip": agent_ip,
+                    "pingMs": round(ping_ms, 2),
+                    "apiVersion": agent_health.get("api_version", "unknown"),
+                },
+            }
+        except AgentClientError as e:
+            return {
+                "name": "Agent Connection",
+                "status": "fail",
+                "message": f"Cannot connect to agent at {agent_ip}: {e}",
+            }
 
-    # Check 3: Network interfaces
-    # Note: USB-ETH adapters may be detected but show DOWN if no cable connected
-    # This is not a blocking failure - tests can proceed with connected interfaces
-    # eth0-eth3 map to CH 1-4
-    interfaces = interface_manager.get_all_interfaces()
-    interfaces_up = []
-    interfaces_down = []
-    interfaces_detected = []
+    async def check_network_interfaces() -> tuple[dict[str, Any], list[str]]:
+        """Check network interfaces. Returns (check_result, interfaces_up)."""
+        # Note: USB-ETH adapters may be detected but show DOWN if no cable connected
+        # This is not a blocking failure - tests can proceed with connected interfaces
+        # eth0-eth3 map to CH 1-4
+        interfaces = interface_manager.get_all_interfaces()
+        interfaces_up = []
+        interfaces_down = []
+        interfaces_detected = []
 
-    for iface, status in interfaces.items():
-        if iface == "eth0" or iface == "eth5":
-            continue  # Skip eth0 (Pi onboard, unused) and eth5 - channels are eth1-eth4
-        # Check if interface exists (not "missing")
-        if status.get("status") != "missing":
-            interfaces_detected.append(iface)
-        if status.get("status") == "up":
-            interfaces_up.append(iface)
+        for iface, status in interfaces.items():
+            if iface == "eth0" or iface == "eth5":
+                continue  # Skip eth0 (Pi onboard, unused) and eth5 - channels are eth1-eth4
+            # Check if interface exists (not "missing")
+            if status.get("status") != "missing":
+                interfaces_detected.append(iface)
+            if status.get("status") == "up":
+                interfaces_up.append(iface)
+            else:
+                interfaces_down.append(iface)
+
+        if interfaces_up:
+            return {
+                "name": "Network Interfaces",
+                "status": "pass",
+                "message": f"{len(interfaces_up)} interface(s) available: {', '.join(interfaces_up)}",
+                "details": {
+                    "up": interfaces_up,
+                    "down": interfaces_down,
+                },
+            }, interfaces_up
+        elif interfaces_detected:
+            # Interfaces exist but no cables connected - warn but allow
+            return {
+                "name": "Network Interfaces",
+                "status": "warn",
+                "message": f"{len(interfaces_detected)} adapter(s) detected but no cables connected",
+                "details": {
+                    "up": interfaces_up,
+                    "down": interfaces_down,
+                    "detected": interfaces_detected,
+                },
+            }, interfaces_up
         else:
-            interfaces_down.append(iface)
+            return {
+                "name": "Network Interfaces",
+                "status": "fail",
+                "message": "No USB-ETH adapters detected",
+                "details": {
+                    "up": interfaces_up,
+                    "down": interfaces_down,
+                },
+            }, interfaces_up
 
-    if interfaces_up:
-        checks["network_interfaces"] = {
-            "name": "Network Interfaces",
-            "status": "pass",
-            "message": f"{len(interfaces_up)} interface(s) available: {', '.join(interfaces_up)}",
-            "details": {
-                "up": interfaces_up,
-                "down": interfaces_down,
-            },
-        }
-    elif interfaces_detected:
-        # Interfaces exist but no cables connected - warn but allow
-        checks["network_interfaces"] = {
-            "name": "Network Interfaces",
-            "status": "warn",
-            "message": f"{len(interfaces_detected)} adapter(s) detected but no cables connected",
-            "details": {
-                "up": interfaces_up,
-                "down": interfaces_down,
-                "detected": interfaces_detected,
-            },
-        }
-        # Don't set all_passed = False - allow testing via tether
-    else:
-        checks["network_interfaces"] = {
-            "name": "Network Interfaces",
-            "status": "fail",
-            "message": "No USB-ETH adapters detected",
-            "details": {
-                "up": interfaces_up,
-                "down": interfaces_down,
-            },
-        }
+    # SOW-096: Run Phase 1 checks in parallel
+    agent_result, (interface_result, interfaces_up) = await asyncio.gather(
+        check_agent_connectivity(),
+        check_network_interfaces(),
+    )
+
+    checks["agent_connection"] = agent_result
+    checks["network_interfaces"] = interface_result
+
+    if agent_result["status"] == "fail":
+        all_passed = False
+    if interface_result["status"] == "fail":
         all_passed = False
 
-    # Check 4: iperf3 availability on agent
-    try:
-        iperf3_status = await agent_client.get_iperf3_status()
-        checks["iperf3_agent"] = {
-            "name": "iperf3 on Agent",
-            "status": "pass",
-            "message": "iperf3 is available on agent",
-            "details": iperf3_status,
-        }
-    except AgentClientError as e:
-        checks["iperf3_agent"] = {
-            "name": "iperf3 on Agent",
-            "status": "fail",
-            "message": f"iperf3 not available: {e}",
-        }
-        all_passed = False
+    # SOW-096: Phase 2 - Run iperf3 and connectivity checks in parallel (if agent is connected)
+    agent_connected = agent_result["status"] == "pass"
 
-    # Check 5: Connectivity test (quick 2-second iperf3 test via tether)
-    # Tests data transfer capability via the USB tether connection (eth0)
-    # This verifies iperf3 works end-to-end; USB-ETH adapter paths tested during actual tests
-    if checks.get("agent_connection", {}).get("status") == "pass":
+    async def check_iperf3_availability() -> dict[str, Any]:
+        """Check iperf3 availability on agent."""
+        if not agent_connected:
+            return {
+                "name": "iperf3 on Agent",
+                "status": "skip",
+                "message": "Skipped - agent not connected",
+            }
+        try:
+            iperf3_status = await agent_client.get_iperf3_status()
+            return {
+                "name": "iperf3 on Agent",
+                "status": "pass",
+                "message": "iperf3 is available on agent",
+                "details": iperf3_status,
+            }
+        except AgentClientError as e:
+            return {
+                "name": "iperf3 on Agent",
+                "status": "fail",
+                "message": f"iperf3 not available: {e}",
+            }
+
+    async def check_connectivity() -> dict[str, Any]:
+        """Run connectivity test (quick 2-second iperf3 test via tether)."""
+        if not agent_connected:
+            return {
+                "name": "Connectivity Test",
+                "status": "skip",
+                "message": "Skipped - agent not connected",
+            }
+
         test_port = 5201
 
         try:
@@ -447,24 +481,23 @@ async def preflight_check(request: Request):
             await agent_client.stop_iperf3_server(test_port)
 
             if throughput > 0:
-                checks["connectivity_test"] = {
+                return {
                     "name": "Connectivity Test",
                     "status": "pass",
                     "message": f"Data transfer verified: {throughput:.1f} Mbps via tether",
                     "details": {
                         "interface": "eth0 (tether)",
-                        "throughput_mbps": round(throughput, 2),
-                        "test_duration": 2,
-                        "usb_eth_adapters_up": len(interfaces_up),
+                        "throughputMbps": round(throughput, 2),
+                        "testDuration": 2,
+                        "usbEthAdaptersUp": len(interfaces_up),
                     },
                 }
             else:
-                checks["connectivity_test"] = {
+                return {
                     "name": "Connectivity Test",
                     "status": "fail",
                     "message": "No data transferred via tether",
                 }
-                all_passed = False
 
         except (AgentClientError, Iperf3RunnerError) as e:
             # Try to stop server anyway
@@ -473,12 +506,11 @@ async def preflight_check(request: Request):
             except Exception:
                 pass
 
-            checks["connectivity_test"] = {
+            return {
                 "name": "Connectivity Test",
                 "status": "fail",
                 "message": f"Connectivity test failed: {e}",
             }
-            all_passed = False
         except Exception as e:
             # Try to stop server anyway
             try:
@@ -486,18 +518,24 @@ async def preflight_check(request: Request):
             except Exception:
                 pass
 
-            checks["connectivity_test"] = {
+            return {
                 "name": "Connectivity Test",
                 "status": "fail",
                 "message": f"Unexpected error: {e}",
             }
-            all_passed = False
-    else:
-        checks["connectivity_test"] = {
-            "name": "Connectivity Test",
-            "status": "skip",
-            "message": "Skipped - agent not connected",
-        }
+
+    # SOW-096: Run Phase 2 checks in parallel
+    iperf3_result, connectivity_result = await asyncio.gather(
+        check_iperf3_availability(),
+        check_connectivity(),
+    )
+
+    checks["iperf3_agent"] = iperf3_result
+    checks["connectivity_test"] = connectivity_result
+
+    if iperf3_result["status"] == "fail":
+        all_passed = False
+    if connectivity_result["status"] in ("fail", "skip"):
         all_passed = False
 
     return {
