@@ -5,6 +5,8 @@ import { TestStateProvider, useTestState } from './contexts/TestStateContext';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { EmergencyStop } from './components/EmergencyStop';
 import { BootLoader } from './components/BootLoader';
+// SOW-092: Error boundary for graceful error handling
+import { ErrorBoundary } from './components/common';
 
 // Target kiosk resolution
 const KIOSK_WIDTH = 1920;
@@ -96,22 +98,27 @@ function AppContent() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // Render the app routes
+  // SOW-092: Helper to wrap lazy routes with individual error boundaries
+  const LazyRoute = ({ children }: { children: React.ReactNode }) => (
+    <ErrorBoundary>
+      <Suspense fallback={<PageLoader />}>{children}</Suspense>
+    </ErrorBoundary>
+  );
+
+  // Render the app routes with individual error boundaries for lazy routes
   const renderRoutes = () => (
-    <Suspense fallback={<PageLoader />}>
-      <Routes>
-        <Route path="/" element={<MainMenu />} />
-        <Route path="/production-test" element={<ProductionTest />} />
-        <Route path="/network-scan" element={<NetworkScan />} />
-        <Route path="/load-test" element={<LoadTest />} />
-        <Route path="/interference-test" element={<InterferenceTest />} />
-        <Route path="/settings" element={<Settings />} />
-        {/* SOW-062: Results Index at /results, Test Results at /test-results */}
-        <Route path="/results" element={<ResultsIndex />} />
-        <Route path="/test-results" element={<TestResults />} />
-        <Route path="/production-results" element={<ProductionTestResults />} />
-      </Routes>
-    </Suspense>
+    <Routes>
+      <Route path="/" element={<MainMenu />} />
+      <Route path="/production-test" element={<LazyRoute><ProductionTest /></LazyRoute>} />
+      <Route path="/network-scan" element={<LazyRoute><NetworkScan /></LazyRoute>} />
+      <Route path="/load-test" element={<LazyRoute><LoadTest /></LazyRoute>} />
+      <Route path="/interference-test" element={<LazyRoute><InterferenceTest /></LazyRoute>} />
+      <Route path="/settings" element={<LazyRoute><Settings /></LazyRoute>} />
+      {/* SOW-062: Results Index at /results, Test Results at /test-results */}
+      <Route path="/results" element={<LazyRoute><ResultsIndex /></LazyRoute>} />
+      <Route path="/test-results" element={<LazyRoute><TestResults /></LazyRoute>} />
+      <Route path="/production-results" element={<LazyRoute><ProductionTestResults /></LazyRoute>} />
+    </Routes>
   );
 
   // SOW-069: Show boot loader until initialization is complete
@@ -162,11 +169,19 @@ function AppContent() {
 
 function App() {
   return (
-    <ThemeProvider>
-      <TestStateProvider>
-        <AppContent />
-      </TestStateProvider>
-    </ThemeProvider>
+    <ErrorBoundary
+      onError={(error, errorInfo) => {
+        // Log error for debugging (could be extended to error tracking service)
+        console.error('App Error:', error);
+        console.error('Component Stack:', errorInfo.componentStack);
+      }}
+    >
+      <ThemeProvider>
+        <TestStateProvider>
+          <AppContent />
+        </TestStateProvider>
+      </ThemeProvider>
+    </ErrorBoundary>
   );
 }
 
