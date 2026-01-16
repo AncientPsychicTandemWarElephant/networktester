@@ -2,7 +2,8 @@
 
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAgentStatus, useProfiles } from '../../hooks';
+import { useAgentStatus, useProfiles, useDebouncedEffect } from '../../hooks';
+import { DEBOUNCE_CONFIG } from '../../constants/polling';
 import { api } from '../../api/kiosk-backend';
 import {
   TestPageLayout,
@@ -128,8 +129,9 @@ export default function LoadTest() {
     }
   }, [currentProfile]);
 
-  // Auto-save profile when configs or events change
-  useEffect(() => {
+  // SOW-097: Debounced auto-save profile when configs or events change
+  // Prevents multiple API calls during rapid edits (e.g., adjusting 4 channels)
+  useDebouncedEffect(() => {
     // Skip auto-save while profile is being loaded (prevents race condition)
     if (isLoadingProfileRef.current) {
       return;
@@ -162,7 +164,7 @@ export default function LoadTest() {
         },
       });
     }
-  }, [channelConfigs, plan.duration, plan.events, currentProfile, updateProfile]);
+  }, [channelConfigs, plan.duration, plan.events, currentProfile, updateProfile], DEBOUNCE_CONFIG.profileSave);
 
   // Timeline handlers
   const handleUpdateDuration = useCallback((duration: number) => {

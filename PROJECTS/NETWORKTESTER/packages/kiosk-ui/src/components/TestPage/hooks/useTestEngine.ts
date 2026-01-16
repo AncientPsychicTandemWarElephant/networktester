@@ -2,9 +2,12 @@
 // SOW-035: Enhanced with rich event logging
 // SOW-036: System preflight checks and pre-test validation
 // SOW-052: Added video per-second metrics extraction
+// SOW-097: Added jitter to polling intervals
 
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { api, resetSystem } from '../../../api/kiosk-backend';
+import { addJitter } from '../../../utils/polling';
+import { HEALTH_CHECK_POLL_CONFIG, METRICS_POLL_CONFIG } from '../../../constants/polling';
 import type {
   TestMode,
   TestState,
@@ -449,7 +452,11 @@ export function useTestEngine({
     healthFailCountRef.current = 0;
     backendDiedRef.current = false;
 
-    // Check health every 2 seconds during test
+    // SOW-097: Check health with jittered interval to prevent thundering herd
+    const interval = addJitter(
+      HEALTH_CHECK_POLL_CONFIG.baseInterval,
+      HEALTH_CHECK_POLL_CONFIG.jitterPercent
+    );
     healthCheckRef.current = window.setInterval(() => {
       if (stopRequestedRef.current || backendDiedRef.current) {
         if (healthCheckRef.current) {
@@ -459,7 +466,7 @@ export function useTestEngine({
         return;
       }
       checkBackendHealth();
-    }, 2000);
+    }, interval);
   }, [checkBackendHealth]);
 
   // Stop health monitoring
@@ -1123,11 +1130,15 @@ export function useTestEngine({
       }
     }, 1000);
 
-    // Poll metrics every 1000ms (rate limit is 100/minute)
+    // SOW-097: Poll metrics with jittered interval to prevent thundering herd
+    const metricsInterval = addJitter(
+      METRICS_POLL_CONFIG.baseInterval,
+      METRICS_POLL_CONFIG.jitterPercent
+    );
     pollRef.current = window.setInterval(() => {
       if (stopRequestedRef.current) return;
       pollMetrics();
-    }, 1000);
+    }, metricsInterval);
   }, [plan, channelConfigs, channelCount, addLogEntry, pollMetrics, startHealthMonitoring]);
 
   // Update ref for auto-restart
