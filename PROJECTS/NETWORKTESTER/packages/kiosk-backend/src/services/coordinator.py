@@ -12,6 +12,8 @@ import aiohttp
 
 from .agent_client import AgentClient, AgentClientError
 from ..models.errors import create_error_response
+# SOW-094: Import centralized config
+from ..config.loader import DEFAULT_AGENT_IP, get_agent_url
 
 # Import from shared coordination module
 import sys
@@ -59,7 +61,7 @@ except ImportError:
         session_id: str
         status: str
         iperf3_port: int = 5201
-        agent_ip: str = "10.42.0.51"
+        agent_ip: str = DEFAULT_AGENT_IP  # SOW-094: Use config default
         timeout_seconds: int = 120
         created_at: datetime = field(default_factory=datetime.utcnow)
 
@@ -82,15 +84,19 @@ class TestCoordinator:
 
     def __init__(
         self,
-        agent_url: str = "http://10.42.0.51:8080",
+        agent_url: str = None,
         agent_client: Optional[AgentClient] = None,
     ):
         """Initialize test coordinator.
 
+        SOW-094: Uses centralized config for default URL.
+
         Args:
-            agent_url: URL of the Agent API
+            agent_url: URL of the Agent API (default from config)
             agent_client: Optional existing AgentClient instance
         """
+        if agent_url is None:
+            agent_url = get_agent_url()
         self.agent_url = agent_url
         self.agent_client = agent_client
         self.session: Optional[SessionInfo] = None
@@ -190,11 +196,12 @@ class TestCoordinator:
             resp.raise_for_status()
             data = await resp.json()
 
+            # SOW-094: Use config default for agent IP
             return SessionInfo(
                 session_id=data["session_id"],
                 status=data.get("status", "pending"),
                 iperf3_port=data.get("iperf3_port", 5201),
-                agent_ip=data.get("agent_ip", "10.42.0.51"),
+                agent_ip=data.get("agent_ip", DEFAULT_AGENT_IP),
                 timeout_seconds=data.get("timeout_seconds", 120),
                 created_at=datetime.utcnow(),
             )

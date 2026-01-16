@@ -8,6 +8,9 @@ from typing import Optional, Callable, Any
 
 import aiohttp
 
+# SOW-094: Import centralized config
+from ..config.loader import get_agent_url
+
 logger = logging.getLogger(__name__)
 
 
@@ -36,12 +39,16 @@ RECONNECTION_CONFIG = {
 class AgentConnectionManager:
     """Manages connection to Agent with automatic reconnection."""
 
-    def __init__(self, agent_url: str = "http://10.42.0.51:8080"):
+    def __init__(self, agent_url: str = None):
         """Initialize connection manager.
 
+        SOW-094: Uses centralized config for default URL.
+
         Args:
-            agent_url: URL of the Agent API
+            agent_url: URL of the Agent API (default from config)
         """
+        if agent_url is None:
+            agent_url = get_agent_url()
         self.agent_url = agent_url
         self.state: ConnectionState = ConnectionState.CONNECTING
         self.consecutive_failures = 0

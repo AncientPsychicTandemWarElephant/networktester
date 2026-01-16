@@ -5,6 +5,8 @@ from pydantic import BaseModel
 from typing import Optional
 
 from ..services import get_interface_manager, get_agent_client
+# SOW-094: Import centralized config for agent IP
+from ..config.loader import get_agent_ip
 
 
 def is_valid_ipv4(ip: str) -> bool:
@@ -411,9 +413,10 @@ async def get_agent_status(request: Request):
         ping_ms = await agent_client.ping()
         health = await agent_client.health_check()
 
+        # SOW-094: Use config for agent IP
         return {
             "connected": True,
-            "ip": "10.42.0.51",
+            "ip": get_agent_ip(),
             "pingMs": round(ping_ms, 2),
             "apiVersion": health.get("api_version"),
             "status": health.get("status"),
@@ -421,8 +424,9 @@ async def get_agent_status(request: Request):
         }
 
     except AgentClientError as e:
+        # SOW-094: Use config for agent IP
         return {
             "connected": False,
-            "ip": "10.42.0.51",
+            "ip": get_agent_ip(),
             "error": str(e),
         }

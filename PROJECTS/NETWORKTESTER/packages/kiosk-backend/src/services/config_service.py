@@ -5,6 +5,14 @@ import logging
 import os
 from typing import Optional, Any
 
+# SOW-094: Import centralized config for defaults
+from ..config.loader import (
+    DEFAULT_AGENT_IP,
+    DEFAULT_AGENT_PORT,
+    get_agent_ip as config_get_agent_ip,
+    get_agent_url as config_get_agent_url,
+)
+
 logger = logging.getLogger(__name__)
 
 
@@ -20,10 +28,11 @@ class ConfigService:
     Handles loading, saving, and validating configuration.
     """
 
+    # SOW-094: Use centralized defaults
     DEFAULT_CONFIG = {
         "agent": {
-            "ip": "10.42.0.51",
-            "port": 8080,
+            "ip": DEFAULT_AGENT_IP,
+            "port": DEFAULT_AGENT_PORT,
         },
         "defaults": {
             "test_duration_seconds": 10,
@@ -164,6 +173,25 @@ class ConfigService:
             dict: Agent config
         """
         return self._config.get("agent", self.DEFAULT_CONFIG["agent"])
+
+    def get_agent_ip(self) -> str:
+        """Get the Agent IP address.
+
+        Returns:
+            str: Agent IP address
+        """
+        return self.get_agent_config().get("ip", self.DEFAULT_CONFIG["agent"]["ip"])
+
+    def get_agent_url(self) -> str:
+        """Get the Agent base URL.
+
+        Returns:
+            str: Agent URL (e.g., http://10.42.0.51:8080)
+        """
+        config = self.get_agent_config()
+        ip = config.get("ip", self.DEFAULT_CONFIG["agent"]["ip"])
+        port = config.get("port", self.DEFAULT_CONFIG["agent"]["port"])
+        return f"http://{ip}:{port}"
 
     def get_defaults(self) -> dict[str, Any]:
         """Get default test settings.
