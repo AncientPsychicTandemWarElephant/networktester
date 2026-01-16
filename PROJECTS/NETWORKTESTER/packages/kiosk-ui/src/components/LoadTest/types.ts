@@ -542,6 +542,273 @@ export const BUILT_IN_PRESETS: LoadTestPreset[] = [
       ],
     },
   },
+  // SOW-088: New test profiles for comprehensive coverage
+  {
+    id: 'dual-camera',
+    name: 'Dual Camera',
+    description: '4K front + 1080p rear - standard robot camera setup',
+    icon: '📷',
+    plan: {
+      name: 'Dual Camera',
+      duration: 600,
+      events: [
+        {
+          time: 0,
+          name: 'Dual Cameras',
+          channelConfigs: [
+            { channel: 'CH 1', trafficType: 'video-4k30', isSelected: false },
+            { channel: 'CH 2', trafficType: 'video-1080p30', isSelected: false },
+            { channel: 'CH 3', trafficType: 'off', isSelected: false },
+            { channel: 'CH 4', trafficType: 'off', isSelected: false },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    id: 'camera-control',
+    name: 'Camera + Control',
+    description: 'Video stream + RS485 commands - remote operation',
+    icon: '🎮',
+    plan: {
+      name: 'Camera + Control',
+      duration: 600,
+      events: [
+        {
+          time: 0,
+          name: 'Video + Serial',
+          channelConfigs: [
+            { channel: 'CH 1', trafficType: 'video-4k30', isSelected: false },
+            { channel: 'CH 2', trafficType: 'rs485-standard', isSelected: false },
+            { channel: 'CH 3', trafficType: 'video-1080p30', isSelected: false },
+            { channel: 'CH 4', trafficType: 'rs485-fast', isSelected: false },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    id: 'argus-config',
+    name: 'Argus Config',
+    description: 'MID-360 lidar + video + serial - typical Argus load',
+    icon: '🤖',
+    plan: {
+      name: 'Argus Config',
+      duration: 600,
+      events: [
+        {
+          time: 0,
+          name: 'Argus Sensors',
+          channelConfigs: [
+            { channel: 'CH 1', trafficType: 'video-4k30', isSelected: false },
+            { channel: 'CH 2', trafficType: 'lidar-mid360', isSelected: false },
+            { channel: 'CH 3', trafficType: 'rs485-standard', isSelected: false },
+            { channel: 'CH 4', trafficType: 'video-1080p30', isSelected: false },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    id: 'bandwidth-headroom',
+    name: 'Bandwidth Headroom',
+    description: 'Video streams + bulk fill - test remaining capacity',
+    icon: '📊',
+    plan: {
+      name: 'Bandwidth Headroom',
+      duration: 600,
+      events: [
+        {
+          time: 0,
+          name: 'Video + Bulk Fill',
+          channelConfigs: [
+            { channel: 'CH 1', trafficType: 'video-4k30', isSelected: false },
+            { channel: 'CH 2', trafficType: 'video-1080p30', isSelected: false },
+            { channel: 'CH 3', trafficType: 'bulk-tcp', bandwidthMbps: 500, isSelected: false },
+            { channel: 'CH 4', trafficType: 'bulk-tcp', bandwidthMbps: 500, isSelected: false },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    id: 'latency-sensitive',
+    name: 'Latency Sensitive',
+    description: 'RS485-fast on all channels - control system stress',
+    icon: '⏱️',
+    plan: {
+      name: 'Latency Sensitive',
+      duration: 600,
+      events: [
+        {
+          time: 0,
+          name: 'All RS485 Fast',
+          channelConfigs: [
+            { channel: 'CH 1', trafficType: 'rs485-fast', isSelected: false },
+            { channel: 'CH 2', trafficType: 'rs485-fast', isSelected: false },
+            { channel: 'CH 3', trafficType: 'rs485-fast', isSelected: false },
+            { channel: 'CH 4', trafficType: 'rs485-fast', isSelected: false },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    id: 'progressive-video',
+    name: 'Progressive Video',
+    description: '720p → 1080p → 4K30 → 4K60 quality ramp',
+    icon: '📶',
+    plan: {
+      name: 'Progressive Video',
+      duration: 600,
+      events: [
+        {
+          time: 0,
+          name: '720p Start',
+          channelConfigs: [
+            { channel: 'CH 1', trafficType: 'video-720p30', isSelected: false },
+            { channel: 'CH 2', trafficType: 'video-720p30', isSelected: false },
+            { channel: 'CH 3', trafficType: 'video-720p30', isSelected: false },
+            { channel: 'CH 4', trafficType: 'video-720p30', isSelected: false },
+          ],
+        },
+        {
+          time: 150,
+          name: '1080p Upgrade',
+          channelConfigs: [
+            { channel: 'CH 1', trafficType: 'video-1080p30', isSelected: false },
+            { channel: 'CH 2', trafficType: 'video-1080p30', isSelected: false },
+            { channel: 'CH 3', trafficType: 'video-1080p30', isSelected: false },
+            { channel: 'CH 4', trafficType: 'video-1080p30', isSelected: false },
+          ],
+        },
+        {
+          time: 300,
+          name: '4K30 Upgrade',
+          channelConfigs: [
+            { channel: 'CH 1', trafficType: 'video-4k30', isSelected: false },
+            { channel: 'CH 2', trafficType: 'video-4k30', isSelected: false },
+            { channel: 'CH 3', trafficType: 'video-4k30', isSelected: false },
+            { channel: 'CH 4', trafficType: 'video-4k30', isSelected: false },
+          ],
+        },
+        {
+          time: 450,
+          name: '4K60 Maximum',
+          channelConfigs: [
+            { channel: 'CH 1', trafficType: 'video-4k60', isSelected: false },
+            { channel: 'CH 2', trafficType: 'video-4k60', isSelected: false },
+            { channel: 'CH 3', trafficType: 'video-4k30', isSelected: false },
+            { channel: 'CH 4', trafficType: 'video-4k30', isSelected: false },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    id: 'failover-test',
+    name: 'Failover Test',
+    description: '4 channels → 2 channels → restore - link failure sim',
+    icon: '🔄',
+    plan: {
+      name: 'Failover Test',
+      duration: 600,
+      events: [
+        {
+          time: 0,
+          name: 'All Active',
+          channelConfigs: [
+            { channel: 'CH 1', trafficType: 'bulk-tcp', isSelected: false },
+            { channel: 'CH 2', trafficType: 'bulk-tcp', isSelected: false },
+            { channel: 'CH 3', trafficType: 'bulk-tcp', isSelected: false },
+            { channel: 'CH 4', trafficType: 'bulk-tcp', isSelected: false },
+          ],
+        },
+        {
+          time: 120,
+          name: 'CH3-4 Fail',
+          channelConfigs: [
+            { channel: 'CH 1', trafficType: 'bulk-tcp', isSelected: false },
+            { channel: 'CH 2', trafficType: 'bulk-tcp', isSelected: false },
+            { channel: 'CH 3', trafficType: 'off', isSelected: false },
+            { channel: 'CH 4', trafficType: 'off', isSelected: false },
+          ],
+        },
+        {
+          time: 240,
+          name: 'CH1-2 Fail',
+          channelConfigs: [
+            { channel: 'CH 1', trafficType: 'off', isSelected: false },
+            { channel: 'CH 2', trafficType: 'off', isSelected: false },
+            { channel: 'CH 3', trafficType: 'bulk-tcp', isSelected: false },
+            { channel: 'CH 4', trafficType: 'bulk-tcp', isSelected: false },
+          ],
+        },
+        {
+          time: 360,
+          name: 'Partial Restore',
+          channelConfigs: [
+            { channel: 'CH 1', trafficType: 'bulk-tcp', isSelected: false },
+            { channel: 'CH 2', trafficType: 'off', isSelected: false },
+            { channel: 'CH 3', trafficType: 'bulk-tcp', isSelected: false },
+            { channel: 'CH 4', trafficType: 'off', isSelected: false },
+          ],
+        },
+        {
+          time: 480,
+          name: 'Full Restore',
+          channelConfigs: [
+            { channel: 'CH 1', trafficType: 'bulk-tcp', isSelected: false },
+            { channel: 'CH 2', trafficType: 'bulk-tcp', isSelected: false },
+            { channel: 'CH 3', trafficType: 'bulk-tcp', isSelected: false },
+            { channel: 'CH 4', trafficType: 'bulk-tcp', isSelected: false },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    id: 'asymmetric-load',
+    name: 'Asymmetric Load',
+    description: 'Heavy on CH1-2, light on CH3-4 - unbalanced traffic',
+    icon: '⚖️',
+    plan: {
+      name: 'Asymmetric Load',
+      duration: 600,
+      events: [
+        {
+          time: 0,
+          name: 'Heavy CH1-2',
+          channelConfigs: [
+            { channel: 'CH 1', trafficType: 'bulk-tcp', isSelected: false },
+            { channel: 'CH 2', trafficType: 'video-4k60', isSelected: false },
+            { channel: 'CH 3', trafficType: 'rs485-slow', isSelected: false },
+            { channel: 'CH 4', trafficType: 'video-720p30', isSelected: false },
+          ],
+        },
+        {
+          time: 200,
+          name: 'Swap Heavy',
+          channelConfigs: [
+            { channel: 'CH 1', trafficType: 'rs485-slow', isSelected: false },
+            { channel: 'CH 2', trafficType: 'video-720p30', isSelected: false },
+            { channel: 'CH 3', trafficType: 'bulk-tcp', isSelected: false },
+            { channel: 'CH 4', trafficType: 'video-4k60', isSelected: false },
+          ],
+        },
+        {
+          time: 400,
+          name: 'Diagonal Heavy',
+          channelConfigs: [
+            { channel: 'CH 1', trafficType: 'bulk-tcp', isSelected: false },
+            { channel: 'CH 2', trafficType: 'rs485-standard', isSelected: false },
+            { channel: 'CH 3', trafficType: 'rs485-standard', isSelected: false },
+            { channel: 'CH 4', trafficType: 'bulk-tcp', isSelected: false },
+          ],
+        },
+      ],
+    },
+  },
 ];
 
 // Get preset by ID

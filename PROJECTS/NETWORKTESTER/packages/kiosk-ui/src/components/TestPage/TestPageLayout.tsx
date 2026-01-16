@@ -17,7 +17,7 @@ import type { TestPageLayoutProps, TestPresetConfig } from './types';
 import type { ChannelDisplayState, TetherStatus } from '../../types/shared';
 import { useMetricsHistory } from '../../hooks/useMetricsHistory';
 import type { ChannelMetricsSnapshot, MetricsDataPoint } from '../../types/plotMetrics';
-import type { TrafficType } from '../../types/profiles';
+import { getPreset, type TrafficType } from '../../types/profiles';
 
 // No production profile modal
 const NoProductionProfileModal = memo(function NoProductionProfileModal({
@@ -243,6 +243,29 @@ export const TestPageLayout = memo(function TestPageLayout({
     return channelDisplayStates;
   }, [config.mode, channelResults, channelDisplayStates]);
 
+  // SOW-088: Calculate target bandwidths from channel configs for plot target lines
+  // Uses getPreset to look up bandwidth from traffic type, falls back to bandwidthMbps override
+  const targetBandwidths: Record<string, number> = useMemo(() => {
+    const targets: Record<string, number> = {};
+    channelConfigs.forEach((cfg, index) => {
+      if (index >= channelCount || cfg.trafficType === 'off') return;
+
+      // Check for bandwidth override first
+      if (cfg.bandwidthMbps && cfg.bandwidthMbps > 0) {
+        targets[cfg.channel] = cfg.bandwidthMbps;
+        return;
+      }
+
+      // Otherwise look up preset bandwidth
+      const preset = getPreset(cfg.trafficType);
+      if (preset && preset.bandwidthMbps > 0) {
+        targets[cfg.channel] = preset.bandwidthMbps;
+      }
+      // If preset.bandwidthMbps is 0 (MAX), we don't add a target line
+    });
+    return targets;
+  }, [channelConfigs, channelCount]);
+
   // Handle back navigation
   const handleBack = useCallback(() => {
     if (testState === 'running') {
@@ -398,6 +421,7 @@ export const TestPageLayout = memo(function TestPageLayout({
                 mode={plotMode}
                 yAxisState={throughputYAxisState}
                 onYAxisChange={setThroughputYAxisState}
+                targetBandwidths={targetBandwidths}
               />
             </div>
           )}

@@ -3,10 +3,20 @@
 // SOW-035 Fix: Added full rendering for quality/latency modes and segment visualization
 // SOW-054: Added event markers with vertical dashed lines and rotated labels
 // SOW-055: Added RX data overlay with dashed lines for TX/RX comparison
+// SOW-075: Added feedback markers for interference test correlation
 
 import { memo, useMemo, useRef, useEffect, useState, useCallback } from 'react';
 import type { ChannelMetrics, TimelineEvent } from './types';
 import type { PlotMode, MetricsDataPoint, SegmentBoundary } from '../../types/plotMetrics';
+import type { FeedbackSeverity } from '../InterferenceTest/types';
+
+// SOW-075: Feedback marker for interference test
+export interface FeedbackMarker {
+  id: string;
+  elapsedSeconds: number;
+  icon: string;
+  severity: FeedbackSeverity;
+}
 
 // SOW-055: RX metrics interval type
 export interface RxInterval {
@@ -62,6 +72,8 @@ export interface ThroughputPlotProps {
   elapsed?: number;                       // SOW-054: Elapsed test time in seconds (for event marker positioning)
   rxMetrics?: Record<string, RxChannelMetrics>;  // SOW-055: RX metrics per channel for overlay
   showRxOverlay?: boolean;                // SOW-055: Whether to show RX overlay (during cooldown)
+  feedbackMarkers?: FeedbackMarker[];     // SOW-075: Feedback markers for interference test
+  targetBandwidths?: Record<string, number>;  // SOW-088: Target bandwidth per channel (Mbps), 0 = MAX/no target
   windowSize?: number;                    // seconds, default 60
   channelCount?: number;                  // How many channels are enabled (filters plot)
   mode?: PlotMode;                        // SOW-035: Plot mode (throughput, quality, latency)
@@ -110,6 +122,8 @@ export const ThroughputPlot = memo(function ThroughputPlot({
   elapsed = 0,  // SOW-054: Elapsed test time for event positioning
   rxMetrics,    // SOW-055: RX metrics for overlay
   showRxOverlay = false,  // SOW-055: Whether to show RX overlay
+  feedbackMarkers = [],  // SOW-075: Feedback markers for interference test
+  targetBandwidths = {},  // SOW-088: Target bandwidth per channel
   channelCount = 4,
   mode = 'throughput',
 }: ThroughputPlotProps) {
@@ -265,14 +279,15 @@ export const ThroughputPlot = memo(function ThroughputPlot({
 
     // SOW-035: Quality mode uses split layout (two mini-plots)
     if (mode === 'quality') {
-      drawQualityMode(ctx, width, height, now, windowMs, metricsHistory, channels, isLidar, segmentBoundaries, events, elapsed);
+      drawQualityMode(ctx, width, height, now, windowMs, metricsHistory, channels, isLidar, segmentBoundaries, events, elapsed, feedbackMarkers);
     } else if (mode === 'latency') {
-      drawLatencyMode(ctx, width, height, now, windowMs, metricsHistory, channels, segmentBoundaries, events, elapsed);
+      drawLatencyMode(ctx, width, height, now, windowMs, metricsHistory, channels, segmentBoundaries, events, elapsed, feedbackMarkers);
     } else {
       // SOW-055: Pass rxMetrics and showRxOverlay to throughput mode
-      drawThroughputMode(ctx, width, height, now, windowMs, history, channels, yMin, yMax, ySteps, yUnit, segmentBoundaries, events, elapsed, rxMetrics, showRxOverlay);
+      // SOW-088: Pass targetBandwidths for target lines
+      drawThroughputMode(ctx, width, height, now, windowMs, history, channels, yMin, yMax, ySteps, yUnit, segmentBoundaries, events, elapsed, rxMetrics, showRxOverlay, feedbackMarkers, targetBandwidths);
     }
-  }, [history, metricsHistory, channels, yMin, yMax, ySteps, yUnit, windowSize, dimensions, mode, segmentBoundaries, isLidar, events, elapsed, rxMetrics, showRxOverlay]);
+  }, [history, metricsHistory, channels, yMin, yMax, ySteps, yUnit, windowSize, dimensions, mode, segmentBoundaries, isLidar, events, elapsed, rxMetrics, showRxOverlay, feedbackMarkers, targetBandwidths]);
 
   // Format window size for display
   const formatWindowSize = (seconds: number): string => {
@@ -382,7 +397,9 @@ function drawThroughputMode(
   events: TimelineEvent[],
   elapsed: number,
   rxMetrics?: Record<string, RxChannelMetrics>,  // SOW-055
-  showRxOverlay?: boolean  // SOW-055
+  showRxOverlay?: boolean,  // SOW-055
+  feedbackMarkers?: FeedbackMarker[],  // SOW-075
+  targetBandwidths?: Record<string, number>  // SOW-088
 ) {
   const plotWidth = width - THROUGHPUT_PLOT_PADDING.left - THROUGHPUT_PLOT_PADDING.right;
   const plotHeight = height - THROUGHPUT_PLOT_PADDING.top - THROUGHPUT_PLOT_PADDING.bottom;
@@ -429,6 +446,11 @@ function drawThroughputMode(
   // X-axis time labels
   drawXAxisLabels(ctx, plotWidth, plotHeight, windowMs / 1000);
 
+  // SOW-088: Draw target bandwidth lines for each channel
+  if (targetBandwidths) {
+    drawTargetLines(ctx, channels, targetBandwidths, plotWidth, plotHeight, yMin, yMax);
+  }
+
   // Draw each channel line - pass yMin for proper scaling
   channels.forEach((channel) => {
     const color = CHANNEL_COLORS[channel] || '#888888';
@@ -448,6 +470,11 @@ function drawThroughputMode(
 
   // SOW-054: Draw event markers (SOW-066: now uses wall-clock time)
   drawEventMarkers(ctx, events, plotWidth, plotHeight, windowMs, elapsed, now);
+
+  // SOW-075: Draw feedback markers
+  if (feedbackMarkers && feedbackMarkers.length > 0) {
+    drawFeedbackMarkers(ctx, feedbackMarkers, plotWidth, plotHeight, windowMs, elapsed, now);
+  }
 }
 
 // SOW-055: Draw RX overlay with dashed lines
@@ -544,7 +571,8 @@ function drawQualityMode(
   isLidar: boolean,
   segmentBoundaries: SegmentBoundary[],
   events: TimelineEvent[],
-  elapsed: number
+  elapsed: number,
+  feedbackMarkers?: FeedbackMarker[]  // SOW-075
 ) {
   const plotWidth = width - THROUGHPUT_PLOT_PADDING.left - THROUGHPUT_PLOT_PADDING.right;
   const fullPlotHeight = height - THROUGHPUT_PLOT_PADDING.top - THROUGHPUT_PLOT_PADDING.bottom;
@@ -619,6 +647,11 @@ function drawQualityMode(
 
   // SOW-054: Draw event markers (SOW-066: now uses wall-clock time)
   drawEventMarkers(ctx, events, plotWidth, fullPlotHeight, windowMs, elapsed, now);
+
+  // SOW-075: Draw feedback markers
+  if (feedbackMarkers && feedbackMarkers.length > 0) {
+    drawFeedbackMarkers(ctx, feedbackMarkers, plotWidth, fullPlotHeight, windowMs, elapsed, now);
+  }
 }
 
 function drawLatencyMode(
@@ -631,7 +664,8 @@ function drawLatencyMode(
   channels: string[],
   segmentBoundaries: SegmentBoundary[],
   events: TimelineEvent[],
-  elapsed: number
+  elapsed: number,
+  feedbackMarkers?: FeedbackMarker[]  // SOW-075
 ) {
   const plotWidth = width - THROUGHPUT_PLOT_PADDING.left - THROUGHPUT_PLOT_PADDING.right;
   const mainPlotHeight = height - THROUGHPUT_PLOT_PADDING.top - THROUGHPUT_PLOT_PADDING.bottom - 25; // Reserve space for success rate bar
@@ -788,11 +822,59 @@ function drawLatencyMode(
 
   // SOW-054: Draw event markers (SOW-066: now uses wall-clock time)
   drawEventMarkers(ctx, events, plotWidth, mainPlotHeight, windowMs, elapsed, now);
+
+  // SOW-075: Draw feedback markers
+  if (feedbackMarkers && feedbackMarkers.length > 0) {
+    drawFeedbackMarkers(ctx, feedbackMarkers, plotWidth, mainPlotHeight, windowMs, elapsed, now);
+  }
 }
 
 // ============================================================================
 // Helper Drawing Functions
 // ============================================================================
+
+// SOW-088: Draw horizontal target bandwidth lines for each channel
+function drawTargetLines(
+  ctx: CanvasRenderingContext2D,
+  channels: string[],
+  targetBandwidths: Record<string, number>,
+  plotWidth: number,
+  plotHeight: number,
+  yMin: number,
+  yMax: number
+) {
+  const yRange = yMax - yMin;
+  if (yRange <= 0) return;
+
+  channels.forEach((channel) => {
+    const target = targetBandwidths[channel];
+    // Skip if no target or target is 0 (MAX mode) or target is outside visible range
+    if (!target || target <= 0 || target < yMin || target > yMax) return;
+
+    const color = CHANNEL_COLORS[channel] || '#888888';
+
+    // Calculate Y position
+    const normalizedValue = (target - yMin) / yRange;
+    const y = THROUGHPUT_PLOT_PADDING.top + plotHeight - normalizedValue * plotHeight;
+
+    // Draw horizontal dashed line
+    ctx.strokeStyle = color + '80';  // 50% opacity
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([8, 4]);
+    ctx.beginPath();
+    ctx.moveTo(THROUGHPUT_PLOT_PADDING.left, y);
+    ctx.lineTo(THROUGHPUT_PLOT_PADDING.left + plotWidth, y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Draw target label on right side
+    ctx.fillStyle = color;
+    ctx.font = 'bold 10px monospace';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`${target} Mbps`, THROUGHPUT_PLOT_PADDING.left + plotWidth - 5, y - 8);
+  });
+}
 
 function drawSegmentBoundaries(
   ctx: CanvasRenderingContext2D,
@@ -1174,6 +1256,64 @@ function drawLineInRegion(
     ctx.beginPath();
     ctx.arc(x, clampedY, 2, 0, Math.PI * 2);
     ctx.fill();
+  });
+}
+
+// SOW-075 REQ-8: Draw feedback markers on the plot
+// Icons appear at top of plot with subtle vertical lines
+function drawFeedbackMarkers(
+  ctx: CanvasRenderingContext2D,
+  markers: FeedbackMarker[],
+  plotWidth: number,
+  plotHeight: number,
+  windowMs: number,
+  elapsed: number,
+  now: number
+) {
+  if (markers.length === 0 || elapsed <= 0) return;
+
+  // Calculate test start time from wall clock and elapsed seconds
+  const testStartTime = now - elapsed * 1000;
+  const windowStartTime = now - windowMs;
+
+  // Severity color map
+  const severityColors: Record<string, string> = {
+    info: '#22c55e',      // green
+    warning: '#eab308',   // yellow
+    critical: '#ef4444',  // red
+  };
+
+  // Filter markers to visible window
+  const visibleMarkers = markers.filter(m => {
+    const markerTime = testStartTime + m.elapsedSeconds * 1000;
+    return markerTime >= windowStartTime && markerTime <= now;
+  });
+
+  visibleMarkers.forEach(marker => {
+    const markerTime = testStartTime + marker.elapsedSeconds * 1000;
+    const x = THROUGHPUT_PLOT_PADDING.left + ((markerTime - windowStartTime) / windowMs) * plotWidth;
+
+    // Skip if outside plot bounds
+    if (x < THROUGHPUT_PLOT_PADDING.left || x > THROUGHPUT_PLOT_PADDING.left + plotWidth) return;
+
+    const color = severityColors[marker.severity] || '#6b7280';
+
+    // Draw marker icon at top of plot
+    ctx.fillStyle = color;
+    ctx.font = '14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText(marker.icon, x, THROUGHPUT_PLOT_PADDING.top + 5);
+
+    // Vertical dashed line (subtle)
+    ctx.strokeStyle = color + '60';  // 60% opacity
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 4]);
+    ctx.beginPath();
+    ctx.moveTo(x, THROUGHPUT_PLOT_PADDING.top + 20);
+    ctx.lineTo(x, THROUGHPUT_PLOT_PADDING.top + plotHeight);
+    ctx.stroke();
+    ctx.setLineDash([]);
   });
 }
 
