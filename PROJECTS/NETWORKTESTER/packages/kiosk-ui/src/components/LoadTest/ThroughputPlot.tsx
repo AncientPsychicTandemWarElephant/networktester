@@ -4,6 +4,7 @@
 // SOW-054: Added event markers with vertical dashed lines and rotated labels
 // SOW-055: Added RX data overlay with dashed lines for TX/RX comparison
 // SOW-075: Added feedback markers for interference test correlation
+// SOW-095: Canvas performance optimization with requestAnimationFrame throttling
 
 import { memo, useMemo, useRef, useEffect, useState, useCallback } from 'react';
 import type { ChannelMetrics, TimelineEvent } from './types';
@@ -40,7 +41,10 @@ import {
   THROUGHPUT_PLOT_HEIGHT,
   THROUGHPUT_PLOT_PADDING,
 } from './constants';
-import { getPlotModeLabel } from './plotUtils';
+import { getPlotModeLabel, drawStaticElements, StaticElementsConfig } from './plotUtils';
+
+// SOW-095: Performance optimization constants
+const MIN_DRAW_INTERVAL_MS = 50; // 20fps max (50ms between frames)
 
 // SOW-035: Mode-specific Y-axis configurations
 const MODE_Y_CONFIG = {
@@ -133,6 +137,12 @@ export const ThroughputPlot = memo(function ThroughputPlot({
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
   const [windowSize, setWindowSize] = useState(() => loadWindowSize());
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+
+  // SOW-095: Performance optimization refs
+  const frameRequestRef = useRef<number>();
+  const lastDrawTimeRef = useRef<number>(0);
+  const staticCanvasRef = useRef<OffscreenCanvas | null>(null);
+  const staticConfigRef = useRef<StaticElementsConfig | null>(null);
 
   // SOW-035: Mode-specific Y-axis configuration with adaptive scaling
   const yConfig = MODE_Y_CONFIG[mode];
@@ -259,8 +269,20 @@ export const ThroughputPlot = memo(function ThroughputPlot({
     return () => resizeObserver.disconnect();
   }, []);
 
-  // Draw the plot
-  useEffect(() => {
+  // SOW-095: Memoized static config for OffscreenCanvas invalidation
+  const staticConfig = useMemo((): StaticElementsConfig => ({
+    width: dimensions.width,
+    height: dimensions.height,
+    mode,
+    yMin,
+    yMax,
+    ySteps,
+    yUnit,
+    windowSeconds: windowSize,
+  }), [dimensions.width, dimensions.height, mode, yMin, yMax, ySteps, yUnit, windowSize]);
+
+  // SOW-095: Core drawing function
+  const drawCanvas = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas || dimensions.width === 0 || dimensions.height === 0) return;
 
@@ -277,17 +299,84 @@ export const ThroughputPlot = memo(function ThroughputPlot({
     const now = Date.now();
     const windowMs = windowSize * 1000;
 
+    // SOW-095: Use OffscreenCanvas for static elements (grid, axes) if config unchanged
+    const configChanged = !staticConfigRef.current ||
+      staticConfigRef.current.width !== staticConfig.width ||
+      staticConfigRef.current.height !== staticConfig.height ||
+      staticConfigRef.current.mode !== staticConfig.mode ||
+      staticConfigRef.current.yMin !== staticConfig.yMin ||
+      staticConfigRef.current.yMax !== staticConfig.yMax;
+
+    if (configChanged || !staticCanvasRef.current) {
+      // Re-render static elements to offscreen canvas
+      try {
+        staticCanvasRef.current = new OffscreenCanvas(width, height);
+        const staticCtx = staticCanvasRef.current.getContext('2d');
+        if (staticCtx) {
+          drawStaticElements(staticCtx, staticConfig);
+        }
+        staticConfigRef.current = staticConfig;
+      } catch {
+        // OffscreenCanvas not supported, skip caching
+        staticCanvasRef.current = null;
+      }
+    }
+
+    // SOW-095: Blit static elements from offscreen canvas
+    if (staticCanvasRef.current) {
+      ctx.drawImage(staticCanvasRef.current, 0, 0);
+    }
+
     // SOW-035: Quality mode uses split layout (two mini-plots)
     if (mode === 'quality') {
-      drawQualityMode(ctx, width, height, now, windowMs, metricsHistory, channels, isLidar, segmentBoundaries, events, elapsed, feedbackMarkers);
+      drawQualityMode(ctx, width, height, now, windowMs, metricsHistory, channels, isLidar, segmentBoundaries, events, elapsed, feedbackMarkers, !staticCanvasRef.current);
     } else if (mode === 'latency') {
-      drawLatencyMode(ctx, width, height, now, windowMs, metricsHistory, channels, segmentBoundaries, events, elapsed, feedbackMarkers);
+      drawLatencyMode(ctx, width, height, now, windowMs, metricsHistory, channels, segmentBoundaries, events, elapsed, feedbackMarkers, !staticCanvasRef.current);
     } else {
       // SOW-055: Pass rxMetrics and showRxOverlay to throughput mode
       // SOW-088: Pass targetBandwidths for target lines
-      drawThroughputMode(ctx, width, height, now, windowMs, history, channels, yMin, yMax, ySteps, yUnit, segmentBoundaries, events, elapsed, rxMetrics, showRxOverlay, feedbackMarkers, targetBandwidths);
+      // SOW-095: Pass skipStatic flag if static canvas was blitted
+      drawThroughputMode(ctx, width, height, now, windowMs, history, channels, yMin, yMax, ySteps, yUnit, segmentBoundaries, events, elapsed, rxMetrics, showRxOverlay, feedbackMarkers, targetBandwidths, !staticCanvasRef.current);
     }
-  }, [history, metricsHistory, channels, yMin, yMax, ySteps, yUnit, windowSize, dimensions, mode, segmentBoundaries, isLidar, events, elapsed, rxMetrics, showRxOverlay, feedbackMarkers, targetBandwidths]);
+  }, [dimensions, windowSize, mode, history, metricsHistory, channels, yMin, yMax, ySteps, yUnit, segmentBoundaries, isLidar, events, elapsed, rxMetrics, showRxOverlay, feedbackMarkers, targetBandwidths, staticConfig]);
+
+  // SOW-095: Throttled redraw scheduler using requestAnimationFrame
+  const scheduleRedraw = useCallback(() => {
+    if (frameRequestRef.current) return; // Already scheduled
+
+    frameRequestRef.current = requestAnimationFrame((timestamp) => {
+      frameRequestRef.current = undefined;
+
+      // Check if enough time has passed since last draw
+      if (timestamp - lastDrawTimeRef.current < MIN_DRAW_INTERVAL_MS) {
+        // Reschedule if too soon
+        scheduleRedraw();
+        return;
+      }
+
+      lastDrawTimeRef.current = timestamp;
+      drawCanvas();
+    });
+  }, [drawCanvas]);
+
+  // SOW-095: Cleanup animation frame on unmount
+  useEffect(() => {
+    return () => {
+      if (frameRequestRef.current) {
+        cancelAnimationFrame(frameRequestRef.current);
+      }
+    };
+  }, []);
+
+  // SOW-095: Static config changes trigger immediate redraw
+  useEffect(() => {
+    drawCanvas();
+  }, [dimensions, mode, yMin, yMax, ySteps, yUnit, windowSize]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // SOW-095: Dynamic data changes trigger throttled redraw
+  useEffect(() => {
+    scheduleRedraw();
+  }, [history, metricsHistory, elapsed, rxMetrics, feedbackMarkers, events, segmentBoundaries, scheduleRedraw]);
 
   // Format window size for display
   const formatWindowSize = (seconds: number): string => {
@@ -399,7 +488,8 @@ function drawThroughputMode(
   rxMetrics?: Record<string, RxChannelMetrics>,  // SOW-055
   showRxOverlay?: boolean,  // SOW-055
   feedbackMarkers?: FeedbackMarker[],  // SOW-075
-  targetBandwidths?: Record<string, number>  // SOW-088
+  targetBandwidths?: Record<string, number>,  // SOW-088
+  drawStatic: boolean = true  // SOW-095: Skip static elements if already blitted
 ) {
   const plotWidth = width - THROUGHPUT_PLOT_PADDING.left - THROUGHPUT_PLOT_PADDING.right;
   const plotHeight = height - THROUGHPUT_PLOT_PADDING.top - THROUGHPUT_PLOT_PADDING.bottom;
@@ -408,43 +498,46 @@ function drawThroughputMode(
   // Clear
   ctx.clearRect(0, 0, width, height);
 
-  // Background
-  ctx.fillStyle = '#1f2937';
-  ctx.fillRect(THROUGHPUT_PLOT_PADDING.left, THROUGHPUT_PLOT_PADDING.top, plotWidth, plotHeight);
+  // SOW-095: Only draw static elements if not already blitted from OffscreenCanvas
+  if (drawStatic) {
+    // Background
+    ctx.fillStyle = '#1f2937';
+    ctx.fillRect(THROUGHPUT_PLOT_PADDING.left, THROUGHPUT_PLOT_PADDING.top, plotWidth, plotHeight);
 
-  // Draw segment boundaries
-  drawSegmentBoundaries(ctx, segmentBoundaries, now, windowMs, plotWidth, plotHeight);
+    // Grid lines
+    ctx.strokeStyle = '#374151';
+    ctx.lineWidth = 1;
 
-  // Grid lines
-  ctx.strokeStyle = '#374151';
-  ctx.lineWidth = 1;
+    // Horizontal grid lines (Y-axis) - now using yMin to yMax range
+    for (let i = 0; i <= ySteps; i++) {
+      const y = THROUGHPUT_PLOT_PADDING.top + (plotHeight * i) / ySteps;
+      ctx.beginPath();
+      ctx.moveTo(THROUGHPUT_PLOT_PADDING.left, y);
+      ctx.lineTo(THROUGHPUT_PLOT_PADDING.left + plotWidth, y);
+      ctx.stroke();
 
-  // Horizontal grid lines (Y-axis) - now using yMin to yMax range
-  for (let i = 0; i <= ySteps; i++) {
-    const y = THROUGHPUT_PLOT_PADDING.top + (plotHeight * i) / ySteps;
-    ctx.beginPath();
-    ctx.moveTo(THROUGHPUT_PLOT_PADDING.left, y);
-    ctx.lineTo(THROUGHPUT_PLOT_PADDING.left + plotWidth, y);
-    ctx.stroke();
+      // Y-axis label - calculate value from yMax down to yMin
+      const value = yMax - (yRange * i) / ySteps;
+      ctx.fillStyle = '#9ca3af';
+      ctx.font = '12px monospace';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${Math.round(value)}`, THROUGHPUT_PLOT_PADDING.left - 8, y);
+    }
 
-    // Y-axis label - calculate value from yMax down to yMin
-    const value = yMax - (yRange * i) / ySteps;
+    // Y-axis unit label
     ctx.fillStyle = '#9ca3af';
-    ctx.font = '12px monospace';
+    ctx.font = '11px monospace';
     ctx.textAlign = 'right';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(`${Math.round(value)}`, THROUGHPUT_PLOT_PADDING.left - 8, y);
+    ctx.textBaseline = 'top';
+    ctx.fillText(yUnit, THROUGHPUT_PLOT_PADDING.left - 8, 2);
+
+    // X-axis time labels
+    drawXAxisLabels(ctx, plotWidth, plotHeight, windowMs / 1000);
   }
 
-  // Y-axis unit label
-  ctx.fillStyle = '#9ca3af';
-  ctx.font = '11px monospace';
-  ctx.textAlign = 'right';
-  ctx.textBaseline = 'top';
-  ctx.fillText(yUnit, THROUGHPUT_PLOT_PADDING.left - 8, 2);
-
-  // X-axis time labels
-  drawXAxisLabels(ctx, plotWidth, plotHeight, windowMs / 1000);
+  // Draw segment boundaries (dynamic - depends on current time)
+  drawSegmentBoundaries(ctx, segmentBoundaries, now, windowMs, plotWidth, plotHeight);
 
   // SOW-088: Draw target bandwidth lines for each channel
   if (targetBandwidths) {
@@ -572,7 +665,8 @@ function drawQualityMode(
   segmentBoundaries: SegmentBoundary[],
   events: TimelineEvent[],
   elapsed: number,
-  feedbackMarkers?: FeedbackMarker[]  // SOW-075
+  feedbackMarkers?: FeedbackMarker[],  // SOW-075
+  drawStatic: boolean = true  // SOW-095: Skip static elements if already blitted
 ) {
   const plotWidth = width - THROUGHPUT_PLOT_PADDING.left - THROUGHPUT_PLOT_PADDING.right;
   const fullPlotHeight = height - THROUGHPUT_PLOT_PADDING.top - THROUGHPUT_PLOT_PADDING.bottom;
@@ -587,17 +681,35 @@ function drawQualityMode(
   // Clear
   ctx.clearRect(0, 0, width, height);
 
-  // ---- TOP PLOT: Loss % ----
-  ctx.fillStyle = '#1f2937';
-  ctx.fillRect(THROUGHPUT_PLOT_PADDING.left, topPlotTop, plotWidth, miniPlotHeight);
+  // SOW-095: Only draw static elements if not already blitted from OffscreenCanvas
+  if (drawStatic) {
+    // ---- TOP PLOT: Loss % ----
+    ctx.fillStyle = '#1f2937';
+    ctx.fillRect(THROUGHPUT_PLOT_PADDING.left, topPlotTop, plotWidth, miniPlotHeight);
 
-  // Draw segment boundaries for top plot
+    // Top plot grid and labels
+    const lossMax = 10; // 0-10%
+    const lossSteps = 5;
+    drawMiniPlotGrid(ctx, topPlotTop, miniPlotHeight, plotWidth, lossMax, lossSteps, '%', 'Loss %');
+
+    // ---- BOTTOM PLOT background and grid ----
+    ctx.fillStyle = '#1f2937';
+    ctx.fillRect(THROUGHPUT_PLOT_PADDING.left, bottomPlotTop, plotWidth, miniPlotHeight);
+
+    // Bottom plot grid and labels
+    const secondaryMax = isLidar ? 5 : 20; // OoO 0-5% or Jitter 0-20ms
+    const secondaryUnit = isLidar ? 'OoO %' : 'Jitter ms';
+    drawMiniPlotGrid(ctx, bottomPlotTop, miniPlotHeight, plotWidth, secondaryMax, 5, isLidar ? '%' : 'ms', secondaryUnit);
+
+    // X-axis time labels at bottom
+    drawXAxisLabels(ctx, plotWidth, fullPlotHeight, windowMs / 1000);
+  }
+
+  // Draw segment boundaries for top plot (dynamic)
   drawSegmentBoundariesInRegion(ctx, segmentBoundaries, now, windowMs, plotWidth, miniPlotHeight, topPlotTop);
 
-  // Top plot grid and labels
-  const lossMax = 10; // 0-10%
-  const lossSteps = 5;
-  drawMiniPlotGrid(ctx, topPlotTop, miniPlotHeight, plotWidth, lossMax, lossSteps, '%', 'Loss %');
+  // Top plot loss data
+  const lossMax = 10;
 
   // Draw loss lines for each channel
   channels.forEach((channel) => {
@@ -615,19 +727,11 @@ function drawQualityMode(
     });
   });
 
-  // ---- BOTTOM PLOT: Jitter (ms) or Out-of-Order (%) ----
-  ctx.fillStyle = '#1f2937';
-  ctx.fillRect(THROUGHPUT_PLOT_PADDING.left, bottomPlotTop, plotWidth, miniPlotHeight);
-
-  // Draw segment boundaries for bottom plot
+  // Draw segment boundaries for bottom plot (dynamic)
   drawSegmentBoundariesInRegion(ctx, segmentBoundaries, now, windowMs, plotWidth, miniPlotHeight, bottomPlotTop);
 
-  // Bottom plot grid and labels
+  // Draw secondary metric lines (bottom plot data)
   const secondaryMax = isLidar ? 5 : 20; // OoO 0-5% or Jitter 0-20ms
-  const secondaryUnit = isLidar ? 'OoO %' : 'Jitter ms';
-  drawMiniPlotGrid(ctx, bottomPlotTop, miniPlotHeight, plotWidth, secondaryMax, 5, isLidar ? '%' : 'ms', secondaryUnit);
-
-  // Draw secondary metric lines
   channels.forEach((channel) => {
     const color = CHANNEL_COLORS[channel] || '#888888';
     const validPoints = metricsHistory.filter(
@@ -641,9 +745,6 @@ function drawQualityMode(
       return isLidar ? (ch?.outOfOrderPercent ?? 0) : (ch?.jitterMs ?? 0);
     });
   });
-
-  // X-axis time labels at bottom
-  drawXAxisLabels(ctx, plotWidth, fullPlotHeight, windowMs / 1000);
 
   // SOW-054: Draw event markers (SOW-066: now uses wall-clock time)
   drawEventMarkers(ctx, events, plotWidth, fullPlotHeight, windowMs, elapsed, now);
@@ -665,7 +766,8 @@ function drawLatencyMode(
   segmentBoundaries: SegmentBoundary[],
   events: TimelineEvent[],
   elapsed: number,
-  feedbackMarkers?: FeedbackMarker[]  // SOW-075
+  feedbackMarkers?: FeedbackMarker[],  // SOW-075
+  _drawStatic: boolean = true  // SOW-095: Not used for latency mode (Y-axis auto-scales)
 ) {
   const plotWidth = width - THROUGHPUT_PLOT_PADDING.left - THROUGHPUT_PLOT_PADDING.right;
   const mainPlotHeight = height - THROUGHPUT_PLOT_PADDING.top - THROUGHPUT_PLOT_PADDING.bottom - 25; // Reserve space for success rate bar

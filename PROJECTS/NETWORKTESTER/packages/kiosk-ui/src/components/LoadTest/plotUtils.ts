@@ -1,6 +1,175 @@
 // SOW-035: Plot Utilities for Adaptive Visualization
+// SOW-095: Added static elements rendering for OffscreenCanvas optimization
 
 import type { PlotMode } from '../../types/plotMetrics';
+import { THROUGHPUT_PLOT_PADDING } from './constants';
+
+// SOW-095: Configuration for static canvas elements
+export interface StaticElementsConfig {
+  width: number;
+  height: number;
+  mode: PlotMode;
+  yMin: number;
+  yMax: number;
+  ySteps: number;
+  yUnit: string;
+  windowSeconds: number;
+}
+
+/**
+ * SOW-095: Draw static plot elements (background, grid, axes) to a canvas context.
+ * Used for OffscreenCanvas caching to avoid redrawing on every frame.
+ */
+export function drawStaticElements(
+  ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D,
+  config: StaticElementsConfig
+): void {
+  const { width, height, mode, yMin, yMax, ySteps, yUnit, windowSeconds } = config;
+  const plotWidth = width - THROUGHPUT_PLOT_PADDING.left - THROUGHPUT_PLOT_PADDING.right;
+  const plotHeight = height - THROUGHPUT_PLOT_PADDING.top - THROUGHPUT_PLOT_PADDING.bottom;
+  const yRange = yMax - yMin;
+
+  // Clear canvas
+  ctx.clearRect(0, 0, width, height);
+
+  if (mode === 'quality') {
+    // Quality mode: split into two mini-plots
+    const gap = 10;
+    const miniPlotHeight = (plotHeight - gap) / 2;
+    const topPlotTop = THROUGHPUT_PLOT_PADDING.top;
+    const bottomPlotTop = THROUGHPUT_PLOT_PADDING.top + miniPlotHeight + gap;
+
+    // Top plot background
+    ctx.fillStyle = '#1f2937';
+    ctx.fillRect(THROUGHPUT_PLOT_PADDING.left, topPlotTop, plotWidth, miniPlotHeight);
+
+    // Top plot grid (Loss %)
+    drawMiniGrid(ctx, topPlotTop, miniPlotHeight, plotWidth, 10, 5, '%', 'Loss %');
+
+    // Bottom plot background
+    ctx.fillStyle = '#1f2937';
+    ctx.fillRect(THROUGHPUT_PLOT_PADDING.left, bottomPlotTop, plotWidth, miniPlotHeight);
+
+    // Bottom plot grid (Jitter ms or OoO %)
+    drawMiniGrid(ctx, bottomPlotTop, miniPlotHeight, plotWidth, 20, 5, 'ms', 'Jitter ms');
+
+    // X-axis labels
+    drawStaticXAxisLabels(ctx, plotWidth, plotHeight, windowSeconds);
+
+  } else if (mode === 'latency') {
+    // Latency mode: Y-axis auto-scales, so static elements are minimal
+    ctx.fillStyle = '#1f2937';
+    ctx.fillRect(THROUGHPUT_PLOT_PADDING.left, THROUGHPUT_PLOT_PADDING.top, plotWidth, plotHeight);
+
+    // X-axis labels only (Y-axis is dynamic)
+    drawStaticXAxisLabels(ctx, plotWidth, plotHeight, windowSeconds);
+
+  } else {
+    // Throughput mode: standard grid
+    ctx.fillStyle = '#1f2937';
+    ctx.fillRect(THROUGHPUT_PLOT_PADDING.left, THROUGHPUT_PLOT_PADDING.top, plotWidth, plotHeight);
+
+    // Grid lines
+    ctx.strokeStyle = '#374151';
+    ctx.lineWidth = 1;
+
+    for (let i = 0; i <= ySteps; i++) {
+      const y = THROUGHPUT_PLOT_PADDING.top + (plotHeight * i) / ySteps;
+      ctx.beginPath();
+      ctx.moveTo(THROUGHPUT_PLOT_PADDING.left, y);
+      ctx.lineTo(THROUGHPUT_PLOT_PADDING.left + plotWidth, y);
+      ctx.stroke();
+
+      // Y-axis labels
+      const value = yMax - (yRange * i) / ySteps;
+      ctx.fillStyle = '#9ca3af';
+      ctx.font = '12px monospace';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${Math.round(value)}`, THROUGHPUT_PLOT_PADDING.left - 8, y);
+    }
+
+    // Y-axis unit label
+    ctx.fillStyle = '#9ca3af';
+    ctx.font = '11px monospace';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'top';
+    ctx.fillText(yUnit, THROUGHPUT_PLOT_PADDING.left - 8, 2);
+
+    // X-axis labels
+    drawStaticXAxisLabels(ctx, plotWidth, plotHeight, windowSeconds);
+  }
+}
+
+/**
+ * SOW-095: Draw mini-plot grid for quality mode
+ */
+function drawMiniGrid(
+  ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D,
+  plotTop: number,
+  plotHeight: number,
+  plotWidth: number,
+  yMax: number,
+  ySteps: number,
+  _unit: string,  // Reserved for future use in axis label
+  label: string
+): void {
+  ctx.strokeStyle = '#374151';
+  ctx.lineWidth = 1;
+
+  for (let i = 0; i <= ySteps; i++) {
+    const y = plotTop + (plotHeight * i) / ySteps;
+    ctx.beginPath();
+    ctx.moveTo(THROUGHPUT_PLOT_PADDING.left, y);
+    ctx.lineTo(THROUGHPUT_PLOT_PADDING.left + plotWidth, y);
+    ctx.stroke();
+
+    const value = yMax - (yMax * i) / ySteps;
+    ctx.fillStyle = '#9ca3af';
+    ctx.font = '10px monospace';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`${value}`, THROUGHPUT_PLOT_PADDING.left - 5, y);
+  }
+
+  // Plot label
+  ctx.fillStyle = '#9ca3af';
+  ctx.font = '10px monospace';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText(label, THROUGHPUT_PLOT_PADDING.left + 5, plotTop + 3);
+}
+
+/**
+ * SOW-095: Draw X-axis time labels (static)
+ */
+function drawStaticXAxisLabels(
+  ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D,
+  plotWidth: number,
+  plotHeight: number,
+  windowSeconds: number
+): void {
+  const xSteps = 6;
+  for (let i = 0; i <= xSteps; i++) {
+    const x = THROUGHPUT_PLOT_PADDING.left + (plotWidth * i) / xSteps;
+    ctx.beginPath();
+    ctx.strokeStyle = '#374151';
+    ctx.moveTo(x, THROUGHPUT_PLOT_PADDING.top);
+    ctx.lineTo(x, THROUGHPUT_PLOT_PADDING.top + plotHeight);
+    ctx.stroke();
+
+    const secondsAgo = windowSeconds - (windowSeconds * i) / xSteps;
+    ctx.fillStyle = '#9ca3af';
+    ctx.font = '12px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText(
+      secondsAgo === 0 ? 'now' : `-${Math.round(secondsAgo)}s`,
+      x,
+      THROUGHPUT_PLOT_PADDING.top + plotHeight + 8
+    );
+  }
+}
 
 // Generic channel config type that works with both ProductionTest and profiles types
 interface GenericChannelConfig {
