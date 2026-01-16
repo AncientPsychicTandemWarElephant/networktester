@@ -2,30 +2,20 @@
  * SOW-101: React Query provider configuration.
  *
  * Provides centralized data fetching with caching, deduplication,
- * and automatic refetching.
+ * automatic refetching, and centralized error handling.
  */
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import type { ReactNode } from 'react';
+import { createQueryClient } from '../api/errorHandler';
 
 /**
- * Global query client with optimized defaults.
+ * Global query client with optimized defaults and centralized error handling.
+ *
+ * SOW-101 R5: Uses createQueryClient from errorHandler for consistent error handling.
  */
-export const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 5000, // 5 seconds before data is considered stale
-      gcTime: 300000, // 5 minutes garbage collection (was cacheTime)
-      retry: 2, // Retry failed queries twice
-      refetchOnWindowFocus: true, // Refetch when window regains focus
-      refetchOnReconnect: true, // Refetch on network reconnect
-    },
-    mutations: {
-      retry: 1, // Retry failed mutations once
-    },
-  },
-});
+export const queryClient = createQueryClient();
 
 export interface QueryProviderProps {
   children: ReactNode;
