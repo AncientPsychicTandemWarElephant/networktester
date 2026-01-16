@@ -5,6 +5,46 @@ from pydantic import BaseModel
 from typing import Optional
 
 from ..services import get_interface_manager, get_agent_client
+
+
+def is_valid_ipv4(ip: str) -> bool:
+    """Validate IPv4 address with proper octet range checking.
+
+    Args:
+        ip: String to validate as IPv4 address
+
+    Returns:
+        True if valid IPv4 address, False otherwise
+
+    Examples:
+        >>> is_valid_ipv4("192.168.1.1")
+        True
+        >>> is_valid_ipv4("256.1.1.1")
+        False
+        >>> is_valid_ipv4("01.02.03.04")
+        False  # Leading zeros rejected
+    """
+    parts = ip.split('.')
+    if len(parts) != 4:
+        return False
+    for part in parts:
+        # Check for empty parts
+        if not part:
+            return False
+        # Check for non-digit characters
+        if not part.isdigit():
+            return False
+        # Check for leading zeros (e.g., "01" is invalid)
+        if len(part) > 1 and part[0] == '0':
+            return False
+        # Check octet range
+        try:
+            num = int(part)
+            if num < 0 or num > 255:
+                return False
+        except ValueError:
+            return False
+    return True
 from ..services.agent_client import AgentClientError
 from ..services.device_detection import (
     get_device_scanner,
@@ -63,31 +103,87 @@ async def start_scan(request: Request, body: ScanRequest):
     return result.to_dict()
 
 
-@router.get("/devices/scan/{scan_id}")
+@router.get("/devices/scan/{target}")
 @limiter.limit("60/minute")
-async def get_scan_result(request: Request, scan_id: str):
-    """Get results from a previous scan.
+async def scan_single_device(request: Request, target: str):
+    """Scan a single device by IP address or get previous scan results.
+
+    If target looks like an IP address, scans that device.
+    Otherwise, treats it as a scan_id to retrieve previous results.
 
     Args:
         request: HTTP request (for rate limiting)
-        scan_id: Scan identifier
+        target: Device IP address or scan identifier
 
     Returns:
-        dict: Scan results
+        dict: Device status or scan results
 
     Raises:
         HTTPException: 404 if scan not found
     """
+    import subprocess
+
+    # Validate IP address format with proper octet range checking
+    if is_valid_ipv4(target):
+        # Scan single device by IP
+        try:
+            # Ping the device
+            result = subprocess.run(
+                ['ping', '-c', '1', '-W', '1', target],
+                capture_output=True,
+                timeout=2
+            )
+
+            if result.returncode == 0:
+                # Extract ping time from output
+                output = result.stdout.decode()
+                ping_ms = None
+                if 'time=' in output:
+                    import re as regex
+                    match = regex.search(r'time=(\d+\.?\d*)', output)
+                    if match:
+                        ping_ms = float(match.group(1))
+
+                return {
+                    "ip": target,
+                    "status": "online",
+                    "pingMs": ping_ms,
+                    "ports": []
+                }
+            else:
+                return {
+                    "ip": target,
+                    "status": "offline",
+                    "pingMs": None,
+                    "ports": []
+                }
+        except subprocess.TimeoutExpired:
+            return {
+                "ip": target,
+                "status": "offline",
+                "pingMs": None,
+                "ports": []
+            }
+        except Exception as e:
+            return {
+                "ip": target,
+                "status": "unknown",
+                "pingMs": None,
+                "ports": [],
+                "error": str(e)
+            }
+
+    # Otherwise treat as scan_id for previous results
     scanner = get_device_scanner()
-    result = scanner.get_scan_result(scan_id)
+    result = scanner.get_scan_result(target)
 
     if result is None:
         raise HTTPException(
             status_code=404,
             detail=create_error_response(
                 code="SCAN_NOT_FOUND",
-                message=f"Scan {scan_id} not found or expired",
-                details={"scan_id": scan_id},
+                message=f"Scan {target} not found or expired",
+                details={"scan_id": target},
             ),
         )
 
@@ -318,8 +414,8 @@ async def get_agent_status(request: Request):
         return {
             "connected": True,
             "ip": "10.42.0.51",
-            "ping_ms": round(ping_ms, 2),
-            "api_version": health.get("api_version"),
+            "pingMs": round(ping_ms, 2),
+            "apiVersion": health.get("api_version"),
             "status": health.get("status"),
             "iperf3": health.get("iperf3", {}),
         }
