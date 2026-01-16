@@ -312,16 +312,16 @@ def port_to_channel(port: str) -> str:
     """Convert backend port name to frontend channel format.
 
     Examples:
-        port1 -> ch1
-        port2 -> ch2
-        eth1 -> ch1 (legacy support)
+        port1 -> CH 1
+        port2 -> CH 2
+        eth1 -> CH 1 (legacy support)
     """
     if port.startswith("port"):
         num = port[4:]
-        return f"ch{num}"
+        return f"CH {num}"
     if port.startswith("eth"):
         num = port[3:]
-        return f"ch{num}"
+        return f"CH {num}"
     return port
 
 
@@ -352,7 +352,7 @@ async def run_load_test(session_id: str) -> None:
     INTERVAL_SECONDS = 5
     num_intervals = max(1, total_duration // INTERVAL_SECONDS)
 
-    port_metrics = {port: {"throughput_mbps": 0, "status": "pending"} for port in ports}
+    port_metrics = {port: {"throughputMbps": 0, "status": "pending"} for port in ports}
     cumulative_throughput = {port: [] for port in ports}  # Track all readings
 
     try:
@@ -380,13 +380,13 @@ async def run_load_test(session_id: str) -> None:
             async def run_port_interval(port: str, port_index: int) -> dict[str, Any]:
                 port_config = interface_manager.get_port_config(port)
                 if not port_config:
-                    return {"port": port, "throughput_mbps": 0, "status": "failed"}
+                    return {"port": port, "throughputMbps": 0, "status": "failed"}
 
                 # Validate interface is UP before running test
                 if not interface_manager.is_port_up(port):
                     interface_name = port_config.get("interface", port)
                     logger.warning(f"Skipping test on {port} - interface {interface_name} is DOWN")
-                    return {"port": port, "throughput_mbps": 0, "status": "disconnected"}
+                    return {"port": port, "throughputMbps": 0, "status": "disconnected"}
 
                 iperf3_port = 5201 + port_index
 
@@ -426,13 +426,13 @@ async def run_load_test(session_id: str) -> None:
 
                     return {
                         "port": port,
-                        "throughput_mbps": round(throughput, 2),
+                        "throughputMbps": round(throughput, 2),
                         "status": status,
                     }
 
                 except Iperf3RunnerError as e:
                     logger.error(f"Interval test failed for port {port}: {e}")
-                    return {"port": port, "throughput_mbps": 0, "status": "failed"}
+                    return {"port": port, "throughputMbps": 0, "status": "failed"}
 
             # Run all port tests concurrently for this interval
             tasks = [
@@ -466,14 +466,14 @@ async def run_load_test(session_id: str) -> None:
             # Update session results for live polling
             session.results = {
                 "aggregate": {
-                    "throughput_mbps": round(total_throughput, 2),
-                    "theoretical_max_mbps": theoretical_max,
-                    "efficiency_percent": round(efficiency, 2),
+                    "throughputMbps": round(total_throughput, 2),
+                    "theoreticalMaxMbps": theoretical_max,
+                    "efficiencyPercent": round(efficiency, 2),
                 },
                 "ports": current_port_metrics,
                 "metrics": {
                     "interval": interval + 1,
-                    "total_intervals": num_intervals,
+                    "totalIntervals": num_intervals,
                 },
             }
 
@@ -493,7 +493,7 @@ async def run_load_test(session_id: str) -> None:
                 status = "healthy" if avg_throughput > 800 else "degraded" if avg_throughput > 400 else "failed"
                 final_port_metrics.append({
                     "port": port,
-                    "throughput_mbps": round(avg_throughput, 2),
+                    "throughputMbps": round(avg_throughput, 2),
                     "status": status,
                 })
                 total_avg_throughput += avg_throughput
@@ -501,18 +501,19 @@ async def run_load_test(session_id: str) -> None:
         theoretical_max = len(ports) * 1000
         efficiency = (total_avg_throughput / theoretical_max * 100) if theoretical_max > 0 else 0
 
-        session_manager.complete_session({
+        # SOW-093: Await async session method
+        await session_manager.complete_session({
             "aggregate": {
-                "throughput_mbps": round(total_throughput, 2),
-                "theoretical_max_mbps": theoretical_max,
-                "efficiency_percent": round(efficiency, 2),
+                "throughputMbps": round(total_throughput, 2),
+                "theoreticalMaxMbps": theoretical_max,
+                "efficiencyPercent": round(efficiency, 2),
             },
             "ports": final_port_metrics,
             "metrics": {
-                "avg_latency_ms": 0,  # Would need to aggregate from results
-                "packet_loss_percent": 0,
+                "avgLatencyMs": 0,  # Would need to aggregate from results
+                "packetLossPercent": 0,
                 "retransmits": 0,
-                "jitter_ms": 0,
+                "jitterMs": 0,
             },
         })
 
@@ -534,7 +535,8 @@ async def run_load_test(session_id: str) -> None:
 
     except Exception as e:
         logger.exception(f"Load test failed: {e}")
-        session_manager.fail_session(str(e))
+        # SOW-093: Await async session method
+        await session_manager.fail_session(str(e))
 
 
 def channel_to_port(channel: str) -> str:
@@ -1154,7 +1156,7 @@ async def run_segment_tests(
             return {
                 "port": port,
                 "channel": port.replace("port", "CH "),
-                "throughput_mbps": 0,
+                "throughputMbps": 0,
                 "status": "disconnected",
                 "error": f"Interface {interface_name} is not connected",
             }
@@ -1336,7 +1338,7 @@ def calculate_final_results(segments: list) -> dict:
         return {"segments": segments, "aggregate": {}}
 
     total_throughput = sum(
-        s.get("aggregate", {}).get("throughput_mbps", 0)
+        s.get("aggregate", {}).get("throughputMbps", 0)
         for s in populated
     )
     avg_throughput = total_throughput / len(populated)
@@ -1344,9 +1346,9 @@ def calculate_final_results(segments: list) -> dict:
     return {
         "segments": segments,
         "aggregate": {
-            "avg_throughput_mbps": round(avg_throughput, 2),
-            "segments_completed": len(populated),
-            "segments_total": len(segments),
+            "avgThroughputMbps": round(avg_throughput, 2),
+            "segmentsCompleted": len(populated),
+            "segmentsTotal": len(segments),
         },
     }
 
@@ -1701,19 +1703,19 @@ async def run_event_chunked_test(session_id: str) -> None:
             # Store segment results (with RX metrics if available)
             session.results["segments"][i] = {
                 "index": i,
-                "event_name": segment["event_name"],
-                "start_time": segment["start_time"],
-                "end_time": segment["end_time"],
+                "eventName": segment["event_name"],
+                "startTime": segment["start_time"],
+                "endTime": segment["end_time"],
                 "state": segment_state,
                 "channels": port_results,
-                "skipped_channels": skipped_ports,  # Include skipped channels info
+                "skippedChannels": skipped_ports,  # Include skipped channels info
                 "aggregate": {
-                    "throughput_mbps": round(total_throughput, 2),
-                    "theoretical_max_mbps": theoretical_max,
-                    "efficiency_percent": round(efficiency, 2),
+                    "throughputMbps": round(total_throughput, 2),
+                    "theoreticalMaxMbps": theoretical_max,
+                    "efficiencyPercent": round(efficiency, 2),
                 },
                 # SOW-055: Include raw RX metrics for debugging
-                "rx_metrics_raw": rx_metrics if rx_metrics else None,
+                "rxMetricsRaw": rx_metrics if rx_metrics else None,
             }
 
             if any_failed and not all_failed:
@@ -1723,7 +1725,8 @@ async def run_event_chunked_test(session_id: str) -> None:
 
         # Mark session complete
         final_results = calculate_final_results(session.results["segments"])
-        session_manager.complete_session(final_results)
+        # SOW-093: Await async session method
+        await session_manager.complete_session(final_results)
 
         # Persist results to storage (same as run_load_test)
         try:
@@ -1768,7 +1771,8 @@ async def run_event_chunked_test(session_id: str) -> None:
 
     except Exception as e:
         logger.exception(f"Event-chunked test failed: {e}")
-        session_manager.fail_session(str(e))
+        # SOW-093: Await async session method
+        await session_manager.fail_session(str(e))
 
 
 @router.post("/load-test/start", status_code=201)
@@ -1805,8 +1809,9 @@ async def start_load_test(
         raise HTTPException(status_code=502, detail=error.model_dump())
 
     # Create session
+    # SOW-093: Await async session method
     try:
-        session = session_manager.create_session(
+        session = await session_manager.create_session(
             session_type="load",
             config={
                 "traffic_type": body.traffic_type,
@@ -1898,24 +1903,24 @@ async def get_load_test_metrics(
             ]
 
             return {
-                "session_id": session.session_id,
+                "sessionId": session.session_id,
                 "status": session.status,
-                "test_method": "event-chunked",
-                "elapsed_seconds": round(session.elapsed_seconds, 2),
-                "total_seconds": session.config.get("duration_seconds", 120),
-                "current_segment": current_segment,
+                "testMethod": "event-chunked",
+                "elapsedSeconds": round(session.elapsed_seconds, 2),
+                "totalSeconds": session.config.get("duration_seconds", 120),
+                "currentSegment": current_segment,
                 "segments": segments,
-                "live_metrics": live_channels,  # SOW-051: Real-time data
+                "liveMetrics": live_channels,  # SOW-051: Real-time data
                 "live": True,  # Flag indicating live data is present
             }
 
         response = {
-            "session_id": session.session_id,
+            "sessionId": session.session_id,
             "status": session.status,
-            "test_method": "event-chunked",
-            "elapsed_seconds": round(session.elapsed_seconds, 2),
-            "total_seconds": session.config.get("duration_seconds", 120),
-            "current_segment": current_segment,
+            "testMethod": "event-chunked",
+            "elapsedSeconds": round(session.elapsed_seconds, 2),
+            "totalSeconds": session.config.get("duration_seconds", 120),
+            "currentSegment": current_segment,
             "segments": segments,
         }
         # Include error if present (for debugging)
@@ -1924,28 +1929,28 @@ async def get_load_test_metrics(
         return response
 
     # Continuous method - existing format
-    # Build channels array for frontend compatibility (ch1, ch2, etc.)
+    # Build channels array for frontend compatibility (CH 1, CH 2, etc.)
     ports_data = results.get("ports", [])
     channels = [
         {
             "channel": port_to_channel(p.get("port", "")),
-            "throughputMbps": p.get("throughput_mbps", 0),
+            "throughputMbps": p.get("throughputMbps", 0),
             "status": "active" if p.get("status") == "healthy" else "idle",
         }
         for p in ports_data
     ]
 
     return {
-        "session_id": session.session_id,
+        "sessionId": session.session_id,
         "status": session.status,
-        "elapsed_seconds": round(session.elapsed_seconds, 2),
-        "total_seconds": session.config.get("duration_seconds", 120),
-        "test_method": "continuous",
-        "channels": channels,  # Frontend compatibility (ch1, ch2 format)
+        "elapsedSeconds": round(session.elapsed_seconds, 2),
+        "totalSeconds": session.config.get("duration_seconds", 120),
+        "testMethod": "continuous",
+        "channels": channels,  # Frontend compatibility (CH 1, CH 2 format)
         "aggregate": results.get("aggregate", {
-            "throughput_mbps": 0,
-            "theoretical_max_mbps": 0,
-            "efficiency_percent": 0,
+            "throughputMbps": 0,
+            "theoreticalMaxMbps": 0,
+            "efficiencyPercent": 0,
         }),
         "ports": ports_data,  # Keep for backwards compatibility
         "metrics": results.get("metrics", {}),
@@ -2027,7 +2032,8 @@ async def stop_load_test(
     lidar_simulator_service = get_lidar_simulator_service()
     lidar_simulator_service.stop_all_sessions()
 
-    results = session_manager.stop_session()
+    # SOW-093: Await async session method
+    results = await session_manager.stop_session()
 
     return {
         "session_id": session_id,

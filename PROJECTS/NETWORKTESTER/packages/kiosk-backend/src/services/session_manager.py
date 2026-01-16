@@ -195,6 +195,8 @@ class SessionManager:
 
     Ensures only one test runs at a time and tracks
     session state.
+
+    SOW-093: Thread-safe session operations with asyncio.Lock
     """
 
     # Session timeout configuration
@@ -210,6 +212,8 @@ class SessionManager:
         self._session_history: list[TestSession] = []
         self._max_history = self.MAX_STORED_SESSIONS
         self._watchdog_task: Optional[asyncio.Task] = None
+        # SOW-093: Lock for thread-safe session operations
+        self._session_lock = asyncio.Lock()
 
     @property
     def has_active_session(self) -> bool:
@@ -237,13 +241,15 @@ class SessionManager:
         suffix = secrets.token_hex(3)
         return f"{prefix}_{timestamp}_{suffix}"
 
-    def create_session(
+    async def create_session(
         self,
         session_type: str,
         config: dict[str, Any],
         prefix: str = "test",
     ) -> TestSession:
         """Create a new test session.
+
+        SOW-093: Thread-safe with asyncio.Lock
 
         Args:
             session_type: Type of test
@@ -256,19 +262,20 @@ class SessionManager:
         Raises:
             SessionExistsError: If a session is already running
         """
-        if self.has_active_session:
-            raise SessionExistsError(
-                f"Session {self._current_session.session_id} is already running"
-            )
+        async with self._session_lock:
+            if self.has_active_session:
+                raise SessionExistsError(
+                    f"Session {self._current_session.session_id} is already running"
+                )
 
-        session_id = self.generate_session_id(prefix)
-        session = TestSession(session_id, session_type, config)
-        self._current_session = session
+            session_id = self.generate_session_id(prefix)
+            session = TestSession(session_id, session_type, config)
+            self._current_session = session
 
-        # Start the session watchdog for timeout handling
-        self._start_watchdog(session_id)
+            # Start the session watchdog for timeout handling
+            self._start_watchdog(session_id)
 
-        return session
+            return session
 
     def _start_watchdog(self, session_id: str) -> None:
         """Start the session timeout watchdog.
@@ -367,43 +374,52 @@ class SessionManager:
 
         return None
 
-    def complete_session(self, results: dict[str, Any]) -> None:
+    async def complete_session(self, results: dict[str, Any]) -> None:
         """Complete the current session.
+
+        SOW-093: Thread-safe with asyncio.Lock
 
         Args:
             results: Test results
         """
-        if self._current_session is None:
-            return
+        async with self._session_lock:
+            if self._current_session is None:
+                return
 
-        self._current_session.complete(results)
-        self._archive_session()
+            self._current_session.complete(results)
+            self._archive_session()
 
-    def fail_session(self, error: str) -> None:
+    async def fail_session(self, error: str) -> None:
         """Fail the current session.
+
+        SOW-093: Thread-safe with asyncio.Lock
 
         Args:
             error: Error message
         """
-        if self._current_session is None:
-            return
+        async with self._session_lock:
+            if self._current_session is None:
+                return
 
-        self._current_session.fail(error)
-        self._archive_session()
+            self._current_session.fail(error)
+            self._archive_session()
 
-    def stop_session(self) -> Optional[dict[str, Any]]:
+    async def stop_session(self) -> Optional[dict[str, Any]]:
         """Stop the current session.
+
+        SOW-093: Thread-safe with asyncio.Lock
 
         Returns:
             dict: Session results or None
         """
-        if self._current_session is None:
-            return None
+        async with self._session_lock:
+            if self._current_session is None:
+                return None
 
-        self._current_session.stop()
-        results = self._current_session.to_dict()
-        self._archive_session()
-        return results
+            self._current_session.stop()
+            results = self._current_session.to_dict()
+            self._archive_session()
+            return results
 
     def _archive_session(self) -> None:
         """Archive current session to history."""

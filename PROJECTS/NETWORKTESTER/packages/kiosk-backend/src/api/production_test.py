@@ -19,7 +19,9 @@ from ..services import (
     get_agent_client,
     get_iperf3_runner,
     get_interface_manager,
+    get_config_service,
 )
+from ..services.results_storage import get_results_storage
 from ..services.session_manager import SessionExistsError
 from ..services.agent_client import AgentClientError
 from ..services.iperf3_runner import Iperf3RunnerError
@@ -94,8 +96,9 @@ async def run_production_test(session_id: str) -> None:
             await asyncio.sleep(0.5)
 
             # Run iperf3 client test
+            config_service = get_config_service()
             result = await iperf3_runner.run_tcp_test(
-                server_ip="10.42.0.51",
+                server_ip=config_service.get_agent_ip(),
                 port=iperf3_port,
                 duration=duration,
                 namespace=port_config.get("namespace"),
@@ -121,9 +124,9 @@ async def run_production_test(session_id: str) -> None:
 
             # Update progress with current metrics
             session.update_progress({
-                "current_metrics": {
-                    "throughput_mbps": round(throughput, 2),
-                    "elapsed_seconds": duration,
+                "currentMetrics": {
+                    "throughputMbps": round(throughput, 2),
+                    "elapsedSeconds": duration,
                 },
             })
 
@@ -138,11 +141,28 @@ async def run_production_test(session_id: str) -> None:
             overall_pass = False
 
     # Complete session with results
-    session_manager.complete_session({
-        "overall_pass": overall_pass,
-        "ports": [p.model_dump() for p in completed_ports],
-        "duration_seconds": session.elapsed_seconds,
+    # SOW-093: Await async session method
+    await session_manager.complete_session({
+        "overallPass": overall_pass,
+        "ports": [p.model_dump(by_alias=True) for p in completed_ports],
+        "durationSeconds": session.elapsed_seconds,
     })
+
+    # Persist results to storage
+    try:
+        storage = get_results_storage()
+        storage.save_test_result(
+            test_type="production",
+            started_at=session.started_at or datetime.utcnow(),
+            completed_at=datetime.utcnow(),
+            status="completed",
+            overall_result="pass" if overall_pass else "fail",
+            config=session.config,
+            port_results=[p.model_dump() for p in completed_ports],
+        )
+        logger.info(f"Saved production test results for session {session_id}")
+    except Exception as e:
+        logger.error(f"Failed to save test results: {e}")
 
 
 @router.post("/production-test/start", status_code=201)
@@ -174,8 +194,9 @@ async def start_production_test(
         raise HTTPException(status_code=502, detail=error.model_dump())
 
     # Create session
+    # SOW-093: Await async session method
     try:
-        session = session_manager.create_session(
+        session = await session_manager.create_session(
             session_type="production",
             config={
                 "ports": body.ports,
@@ -277,7 +298,8 @@ async def stop_production_test(
         raise HTTPException(status_code=404, detail=error.model_dump())
 
     # Stop the session
-    results = session_manager.stop_session()
+    # SOW-093: Await async session method
+    results = await session_manager.stop_session()
 
     return {
         "session_id": session_id,

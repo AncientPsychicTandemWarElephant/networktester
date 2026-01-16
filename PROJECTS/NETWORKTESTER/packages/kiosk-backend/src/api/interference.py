@@ -20,7 +20,9 @@ from ..services import (
     get_session_manager,
     get_agent_client,
     get_iperf3_runner,
+    get_config_service,
 )
+from ..services.results_storage import get_results_storage
 from ..services.session_manager import SessionExistsError
 from ..services.agent_client import AgentClientError
 from ..services.iperf3_runner import Iperf3RunnerError
@@ -60,8 +62,9 @@ async def start_interference(
         raise HTTPException(status_code=502, detail=error.model_dump())
 
     # Create session
+    # SOW-093: Await async session method
     try:
-        session = session_manager.create_session(
+        session = await session_manager.create_session(
             session_type="interference",
             config={
                 "level_percent": body.level_percent,
@@ -84,20 +87,22 @@ async def start_interference(
     try:
         await agent_client.start_iperf3_server(5201)
     except AgentClientError as e:
-        session_manager.fail_session(str(e))
+        # SOW-093: Await async session method
+        await session_manager.fail_session(str(e))
         raise HTTPException(status_code=502, detail=str(e))
 
     # Start continuous iperf3 stream if level > 0
     if bandwidth_mbps > 0:
         try:
             iperf3_runner.start_continuous_udp(
-                server_ip="10.42.0.51",
+                server_ip=get_config_service().get_agent_ip(),
                 port=5201,
                 bandwidth=f"{bandwidth_mbps}M",
                 test_id=session.session_id,
             )
         except Iperf3RunnerError as e:
-            session_manager.fail_session(str(e))
+            # SOW-093: Await async session method
+            await session_manager.fail_session(str(e))
             raise HTTPException(status_code=500, detail=str(e))
 
     session.update_progress({
@@ -159,7 +164,7 @@ async def adjust_interference_level(
     if bandwidth_mbps > 0:
         try:
             iperf3_runner.start_continuous_udp(
-                server_ip="10.42.0.51",
+                server_ip=get_config_service().get_agent_ip(),
                 port=5201,
                 bandwidth=f"{bandwidth_mbps}M",
                 test_id=session_id,
@@ -229,14 +234,26 @@ async def log_interference_feedback(
         "level_at_time": current_level,
     })
 
+    # SOW-049: Updated feedback categorization to match frontend types
+    # Warning-level feedback (degraded but usable)
+    WARNING_FEEDBACK = {"video_choppy", "ctrl_lag", "audio_issues", "audio_dropout", "latency_spike"}
+    # Critical-level feedback (unusable)
+    CRITICAL_FEEDBACK = {"video_frozen", "ctrl_lost", "lost_conn", "complete_loss"}
+    # Positive feedback
+    POSITIVE_FEEDBACK = {"all_good"}
+
     # Track first warning/critical levels
-    if body.type in ("video_choppy", "audio_dropout", "latency_spike"):
+    if body.type in WARNING_FEEDBACK:
         if session.progress.get("first_warning_level") is None:
             session.update_progress({"first_warning_level": current_level})
 
-    if body.type == "complete_loss":
+    if body.type in CRITICAL_FEEDBACK:
         if session.progress.get("first_critical_level") is None:
             session.update_progress({"first_critical_level": current_level})
+
+    # Track positive feedback (useful for analysis)
+    if body.type in POSITIVE_FEEDBACK:
+        session.update_progress({"last_all_good_level": current_level})
 
     return {
         "logged": True,
@@ -299,7 +316,27 @@ async def stop_interference(
         "headroom_percent": headroom,
     }
 
-    session_manager.complete_session({"summary": summary})
+    # SOW-093: Await async session method
+    await session_manager.complete_session({"summary": summary})
+
+    # Persist results to storage
+    try:
+        storage = get_results_storage()
+        storage.save_test_result(
+            test_type="interference",
+            started_at=session.started_at or datetime.utcnow(),
+            completed_at=datetime.utcnow(),
+            status="completed",
+            overall_result="pass" if headroom is not None and headroom >= 20 else "fail",
+            config=session.config,
+            port_results=[{
+                "summary": summary,
+                "events": session.events,
+            }],
+        )
+        logger.info(f"Saved interference test results for session {session_id}")
+    except Exception as e:
+        logger.error(f"Failed to save test results: {e}")
 
     return {
         "session_id": session_id,
