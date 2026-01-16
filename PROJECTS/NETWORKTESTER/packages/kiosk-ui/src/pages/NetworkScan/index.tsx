@@ -1,6 +1,9 @@
-// SOW-007 + SOW-022: Network Scan Page with Watch Mode
+// SOW-007 + SOW-030: Network Scan Page with Live Ping (optimized)
+// SOW-043: Now uses centralized KNOWN_DEVICES from constants
+// SOW-098: Parallel batch processing for faster scans
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { processBatch } from '../../utils/concurrency';
 import { useNavigate } from 'react-router-dom';
 import { useAgentStatus } from '../../hooks/useAgentStatus';
 import { usePingWatcher } from '../../hooks/usePingWatcher';
@@ -8,34 +11,40 @@ import { PageLayout } from '../../components/layout/PageLayout';
 import {
   DeviceTable,
   ProgressBar,
-  WatchStatus,
-  SummaryBar,
-  WatchViewPopup,
+  LivePingPopup,
+  WarningBanner,
   type DeviceResult,
   type DeviceStatus,
+  type ScanMode,
 } from '../../components/NetworkScan';
 import { api } from '../../api/kiosk-backend';
+import { KNOWN_DEVICES as KNOWN_DEVICES_BASE } from '../../constants';
 
-type ScanState = 'idle' | 'scanning' | 'watching';
+// SOW-030: Simplified scan state (removed 'watching')
+type ScanState = 'idle' | 'scanning';
 
-const KNOWN_DEVICES: Omit<DeviceResult, 'status' | 'pingMs'>[] = [
-  { ip: '10.42.0.1', name: 'Controller PC', type: 'controller', ports: [] },
-  { ip: '10.42.0.10', name: 'Robot TCP-RS485', type: 'serial', ports: [{ port: 1002, open: true }, { port: 1003, open: true }] },
-  { ip: '10.42.0.11', name: 'Front Camera', type: 'camera', ports: [{ port: 554, open: true }, { port: 8554, open: true }] },
-  { ip: '10.42.0.12', name: 'Payload Camera', type: 'camera', ports: [{ port: 554, open: true }] },
-  { ip: '10.42.0.13', name: 'Rear Camera', type: 'camera', ports: [{ port: 554, open: true }] },
-  { ip: '10.42.0.20', name: 'Auxiliary TCP-Serial', type: 'serial', ports: [{ port: 1002, open: true }] },
-  { ip: '10.42.0.50', name: 'Kiosk Pi', type: 'kiosk', ports: [{ port: 3001, open: true }] },
-  { ip: '10.42.0.51', name: 'Agent Pi', type: 'agent', ports: [{ port: 8080, open: true }] },
-  { ip: '10.42.0.100', name: 'Magneto (LattePanda)', type: 'compute', ports: [] },
-  { ip: '10.42.0.101', name: 'Magneto Femto', type: 'camera', ports: [] },
-  { ip: '10.42.0.111', name: 'Scope 4K Femto', type: 'camera', ports: [{ port: 1002, open: true }, { port: 1003, open: true }] },
-  { ip: '10.42.0.113', name: 'Monic PWM PCB', type: 'control', ports: [{ port: 1002, open: true }] },
-  { ip: '10.42.0.201', name: 'Argus Lidar', type: 'lidar', ports: [{ port: 2368, open: true }, { port: 56300, open: true }] },
-  { ip: '10.42.0.202', name: 'Argus TCP2Serial/IMU', type: 'serial', ports: [{ port: 1002, open: true }, { port: 1003, open: true }] },
-  { ip: '10.42.0.205', name: 'Sonobotics UT Module', type: 'sensor', ports: [] },
-  { ip: '10.42.0.206', name: 'Thornetix UT Module', type: 'sensor', ports: [{ port: 3134, open: true }] },
-];
+// SOW-043: Derive device list from centralized constants with device type mapping
+// Port information is enhanced with actual service ports
+const KNOWN_DEVICES: Omit<DeviceResult, 'status' | 'pingMs'>[] = KNOWN_DEVICES_BASE.map(device => {
+  // Parse ports string to port objects
+  const ports = device.ports
+    ? device.ports.split(',').map(p => ({ port: parseInt(p.trim()), open: true }))
+    : [];
+
+  // Determine device type from name
+  let type: DeviceResult['type'] = 'sensor';
+  const nameLower = device.name.toLowerCase();
+  if (nameLower.includes('controller') || nameLower.includes('pc')) type = 'controller';
+  else if (nameLower.includes('camera') || nameLower.includes('femto') || nameLower.includes('scope')) type = 'camera';
+  else if (nameLower.includes('serial') || nameLower.includes('rs485') || nameLower.includes('tcp2serial')) type = 'serial';
+  else if (nameLower.includes('lidar')) type = 'lidar';
+  else if (nameLower.includes('kiosk') || nameLower.includes('tester controller')) type = 'kiosk';
+  else if (nameLower.includes('agent')) type = 'agent';
+  else if (nameLower.includes('magneto') || nameLower.includes('lattepanda')) type = 'compute';
+  else if (nameLower.includes('pwm') || nameLower.includes('pcb')) type = 'control';
+
+  return { ip: device.ip, name: device.name, type, ports };
+});
 
 function initializeDevices(): DeviceResult[] {
   return KNOWN_DEVICES.map((d) => ({
@@ -54,12 +63,12 @@ export default function NetworkScan() {
   const [selectedIp, setSelectedIp] = useState<string | null>(null);
   const [scanProgress, setScanProgress] = useState({ current: 0, total: 0 });
   const [lastScanTime, setLastScanTime] = useState<string | null>(null);
-  const [watchPollCount, setWatchPollCount] = useState(0);
-  const [watchLastResult, setWatchLastResult] = useState<DeviceStatus | null>(null);
-  const [watchSecondsAgo, setWatchSecondsAgo] = useState(0);
   const [showOnlineOnly, setShowOnlineOnly] = useState(true);
 
-  // SOW-022: Watch mode hook
+  // SOW-030: Scan mode state
+  const [scanMode, setScanMode] = useState<ScanMode>('known');
+
+  // Watch mode hook with SOW-030 new controls
   const {
     watchedDevices,
     watchedIds,
@@ -68,25 +77,23 @@ export default function NetworkScan() {
     openWatchView,
     closeWatchView,
     clearHistory,
+    // SOW-030: New controls
+    pingRate,
+    setPingRate,
+    windowSize,
+    setWindowSize,
+    yAxisState,
+    setYAxisState,
   } = usePingWatcher();
 
   const stopRequestedRef = useRef(false);
-  const watchIntervalRef = useRef<number | null>(null);
+  // SOW-098: AbortController for cancelling parallel scans
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   const isAgentConnected = agentStatus?.status === 'connected';
 
-  useEffect(() => {
-    return () => {
-      if (watchIntervalRef.current) {
-        clearInterval(watchIntervalRef.current);
-      }
-    };
-  }, []);
-
   const updateDevice = useCallback((ip: string, updates: Partial<DeviceResult>) => {
-    setDevices((prev) =>
-      prev.map((d) => (d.ip === ip ? { ...d, ...updates } : d))
-    );
+    setDevices((prev) => prev.map((d) => (d.ip === ip ? { ...d, ...updates } : d)));
   }, []);
 
   const scanDevice = useCallback(async (device: DeviceResult): Promise<DeviceResult> => {
@@ -102,7 +109,6 @@ export default function NetworkScan() {
         ports: data.ports || device.ports,
       };
     } catch {
-      // Device unreachable or scan failed
       return {
         ...device,
         status: 'offline',
@@ -111,19 +117,43 @@ export default function NetworkScan() {
     }
   }, []);
 
+  // SOW-098: Parallel batch processing for 4-5x faster scans
   const scanAll = useCallback(async () => {
+    // Cancel any existing scan
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = new AbortController();
+    const signal = abortControllerRef.current.signal;
+
     setScanState('scanning');
     stopRequestedRef.current = false;
     setScanProgress({ current: 0, total: devices.length });
 
-    for (let i = 0; i < devices.length; i++) {
-      if (stopRequestedRef.current) break;
-
-      setScanProgress({ current: i + 1, total: devices.length });
-      const result = await scanDevice(devices[i]);
-      updateDevice(result.ip, result);
-
-      await new Promise((resolve) => setTimeout(resolve, 100));
+    try {
+      // Process devices in parallel with concurrency limit of 5
+      // Each device has a 2000ms timeout
+      await processBatch(
+        devices,
+        scanDevice,
+        {
+          concurrency: 5,
+          itemTimeout: 2500, // 2.5s per device (includes some buffer)
+          signal,
+          onProgress: (current, total) => {
+            setScanProgress({ current, total });
+          },
+          onResult: (result) => {
+            // Update device as soon as result is available (streaming)
+            updateDevice(result.ip, result);
+          },
+        }
+      );
+    } catch (error) {
+      // Ignore abort errors (user cancelled)
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        // Scan was cancelled
+      } else {
+        console.error('Scan error:', error);
+      }
     }
 
     setScanState('idle');
@@ -147,70 +177,32 @@ export default function NetworkScan() {
     setLastScanTime(new Date().toLocaleTimeString());
   }, [selectedIp, devices, scanDevice, updateDevice]);
 
-  const startWatch = useCallback(async () => {
-    if (!selectedIp) return;
-
-    setScanState('watching');
-    stopRequestedRef.current = false;
-    setWatchPollCount(0);
-    setWatchSecondsAgo(0);
-
-    const device = devices.find((d) => d.ip === selectedIp);
-    if (!device) return;
-
-    const pollDevice = async () => {
-      if (stopRequestedRef.current) return;
-
-      const result = await scanDevice(device);
-      updateDevice(result.ip, result);
-      setWatchLastResult(result.status);
-      setWatchPollCount((c) => c + 1);
-      setWatchSecondsAgo(0);
-    };
-
-    await pollDevice();
-
-    watchIntervalRef.current = window.setInterval(async () => {
-      if (stopRequestedRef.current) {
-        if (watchIntervalRef.current) {
-          clearInterval(watchIntervalRef.current);
-        }
-        setScanState('idle');
-        return;
-      }
-      await pollDevice();
-    }, 1500);
-
-    const timeTracker = window.setInterval(() => {
-      if (stopRequestedRef.current) {
-        clearInterval(timeTracker);
-        return;
-      }
-      setWatchSecondsAgo((s) => s + 0.1);
-    }, 100);
-  }, [selectedIp, devices, scanDevice, updateDevice]);
-
-  const stopScan = useCallback(() => {
+  // SOW-098: Cancel scan using AbortController
+  const cancelScan = useCallback(() => {
     stopRequestedRef.current = true;
-    if (watchIntervalRef.current) {
-      clearInterval(watchIntervalRef.current);
-      watchIntervalRef.current = null;
-    }
+    abortControllerRef.current?.abort();
     setScanState('idle');
   }, []);
 
+  // Handle escape key to cancel scan
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && scanState === 'scanning') {
+        cancelScan();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [scanState, cancelScan]);
+
   const handleBack = () => {
-    stopScan();
+    cancelScan();
     navigate('/');
   };
 
-  const selectedDevice = devices.find((d) => d.ip === selectedIp);
   const summary = {
-    online: devices.filter((d) => d.status === 'online').length,
-    degraded: devices.filter((d) => d.status === 'degraded').length,
+    online: devices.filter((d) => d.status === 'online' || d.status === 'degraded').length,
     offline: devices.filter((d) => d.status === 'offline').length,
-    unknown: devices.filter((d) => d.status === 'unknown').length,
-    total: devices.length,
   };
 
   // Filter devices based on toggle
@@ -218,7 +210,11 @@ export default function NetworkScan() {
     ? devices.filter((d) => d.status === 'online' || d.status === 'degraded')
     : devices;
 
-  const watchCount = watchedIds.size;
+  // SOW-030: Check if any watched device has a warning
+  const hasLatencyWarning = watchedDevices.some((d) => d.stats.hasWarning);
+
+  // Available devices for Live Ping popup
+  const availableDevices = devices.filter((d) => d.status === 'online' || d.status === 'degraded');
 
   return (
     <PageLayout title="Network Scan - Network Tester">
@@ -236,11 +232,15 @@ export default function NetworkScan() {
 
         <h1 className="text-xl font-bold">NETWORK SCAN</h1>
 
-        <div className="flex items-center gap-2 min-w-[250px] justify-end">
-          <span className="text-gray-400">Agent:</span>
-          <span className={isAgentConnected ? 'text-green-500' : 'text-red-500'}>
-            ● {isAgentConnected ? 'CONNECTED' : 'DISCONNECTED'}
-          </span>
+        <div className="flex items-center gap-4 min-w-[350px] justify-end">
+          <WarningBanner visible={hasLatencyWarning} />
+
+          <div className="flex items-center gap-2">
+            <span className="text-gray-400">Agent:</span>
+            <span className={isAgentConnected ? 'text-green-500' : 'text-red-500'}>
+              ● {isAgentConnected ? 'CONNECTED' : 'DISCONNECTED'}
+            </span>
+          </div>
         </div>
       </header>
 
@@ -260,9 +260,7 @@ export default function NetworkScan() {
             className={`
               px-4 py-2 rounded-lg font-medium text-sm
               transition-all focus-ring
-              ${showOnlineOnly
-                ? 'bg-green-600 text-white'
-                : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}
+              ${showOnlineOnly ? 'bg-green-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}
             `}
             aria-pressed={showOnlineOnly}
             data-testid="online-only-toggle"
@@ -271,125 +269,133 @@ export default function NetworkScan() {
           </button>
         </div>
 
+        {/* SOW-030: DeviceTable with summary footer (no watch column) */}
         <DeviceTable
           devices={filteredDevices}
           selectedIp={selectedIp}
           onSelect={setSelectedIp}
           scanning={scanState === 'scanning'}
-          watchedIds={watchedIds}
-          onToggleWatch={toggleWatch}
+          summary={summary}
         />
-
-        <WatchStatus
-          visible={scanState === 'watching'}
-          deviceIp={selectedIp}
-          deviceName={selectedDevice?.name || null}
-          pollCount={watchPollCount}
-          lastResult={watchLastResult}
-          secondsAgo={watchSecondsAgo}
-        />
-
-        <SummaryBar {...summary} />
-
-        {/* SOW-022: Watch count indicator */}
-        {watchCount > 0 && (
-          <div className="text-sm text-gray-400" data-testid="watch-count">
-            {watchCount} device{watchCount !== 1 ? 's' : ''} being watched
-          </div>
-        )}
       </main>
 
-      <footer className="h-[80px] border-t border-card-border px-6 flex items-center justify-end gap-4">
-        {/* SOW-022: Open Watch View Button */}
-        <button
-          type="button"
-          onClick={openWatchView}
-          disabled={watchCount === 0}
-          className={`
-            w-[220px] h-[60px] rounded-xl font-bold text-lg
-            transition-all focus-ring btn-press
-            ${watchCount === 0
-              ? 'bg-gray-700 text-gray-400 opacity-50 cursor-not-allowed'
-              : 'bg-blue-600 hover:bg-blue-700'}
-          `}
-          aria-label={`Open watch view with ${watchCount} devices`}
-          data-testid="open-watch-view-button"
+      <footer className="h-[80px] border-t border-card-border px-6 flex items-center justify-between">
+        {/* Left: Scan Mode Toggle */}
+        <div
+          className="flex gap-2"
+          role="radiogroup"
+          aria-label="Scan mode"
+          data-testid="scan-mode-toggle"
         >
-          OPEN WATCH VIEW{watchCount > 0 ? ` (${watchCount})` : ''}
-        </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={scanMode === 'known'}
+            onClick={() => setScanMode('known')}
+            disabled={scanState === 'scanning'}
+            className={`
+              px-4 py-2 rounded-lg min-h-[44px] flex flex-col items-center
+              transition-all focus-ring
+              ${scanState === 'scanning' ? 'opacity-50 cursor-not-allowed' : ''}
+              ${scanMode === 'known' ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}
+            `}
+            data-testid="scan-mode-known"
+          >
+            <span className="font-bold">KNOWN</span>
+            <span className="text-xs opacity-80">{KNOWN_DEVICES.length} devices</span>
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={scanMode === 'wide'}
+            onClick={() => setScanMode('wide')}
+            disabled={scanState === 'scanning'}
+            className={`
+              px-4 py-2 rounded-lg min-h-[44px] flex flex-col items-center
+              transition-all focus-ring
+              ${scanState === 'scanning' ? 'opacity-50 cursor-not-allowed' : ''}
+              ${scanMode === 'wide' ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}
+            `}
+            data-testid="scan-mode-wide"
+          >
+            <span className="font-bold">WIDE</span>
+            <span className="text-xs opacity-80">10.42.0.1-255</span>
+          </button>
+        </div>
 
-        <button
-          type="button"
-          onClick={stopScan}
-          disabled={scanState === 'idle'}
-          className={`
-            w-[120px] h-[60px] rounded-xl font-bold text-lg
-            transition-all focus-ring btn-press
-            ${scanState === 'idle' ? 'bg-gray-700 text-gray-400 cursor-not-allowed' : 'bg-red-600 hover:bg-red-700'}
-          `}
-          aria-label="Stop scan"
-          data-testid="stop-button"
-        >
-          STOP
-        </button>
+        {/* Right: Action Buttons */}
+        <div className="flex items-center gap-4">
+          <button
+            type="button"
+            onClick={repollSelected}
+            disabled={scanState !== 'idle' || !selectedIp}
+            className={`
+              w-[140px] h-[60px] rounded-xl font-bold text-lg
+              transition-all focus-ring btn-press
+              ${scanState !== 'idle' || !selectedIp ? 'bg-gray-700 text-gray-400 opacity-50 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700'}
+            `}
+            aria-label="Re-poll selected device"
+            data-testid="repoll-button"
+          >
+            RE-POLL
+          </button>
 
-        <button
-          type="button"
-          onClick={scanState === 'watching' ? stopScan : startWatch}
-          disabled={!selectedIp && scanState !== 'watching'}
-          aria-pressed={scanState === 'watching'}
-          className={`
-            w-[140px] h-[60px] rounded-xl font-bold text-lg
-            transition-all focus-ring btn-press
-            ${!selectedIp && scanState !== 'watching'
-              ? 'bg-gray-700 text-gray-400 cursor-not-allowed'
-              : scanState === 'watching'
-                ? 'bg-green-600 hover:bg-green-700'
-                : 'bg-purple-600 hover:bg-purple-700'}
-          `}
-          aria-label={scanState === 'watching' ? 'Stop watching' : 'Watch selected device'}
-          data-testid="watch-button"
-        >
-          {scanState === 'watching' ? 'WATCHING' : 'WATCH'}
-        </button>
+          {/* SOW-030: LIVE PING button (renamed from OPEN WATCH VIEW) */}
+          <button
+            type="button"
+            onClick={openWatchView}
+            disabled={scanState === 'scanning'}
+            className={`
+              w-[160px] h-[60px] rounded-xl font-bold text-lg
+              transition-all focus-ring btn-press
+              ${scanState === 'scanning' ? 'bg-gray-700 text-gray-400 opacity-50 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700'}
+            `}
+            aria-label="Open Live Ping monitor"
+            data-testid="live-ping-button"
+          >
+            LIVE PING
+          </button>
 
-        <button
-          type="button"
-          onClick={repollSelected}
-          disabled={scanState !== 'idle' || !selectedIp}
-          className={`
-            w-[140px] h-[60px] rounded-xl font-bold text-lg
-            transition-all focus-ring btn-press
-            ${scanState !== 'idle' || !selectedIp ? 'bg-gray-700 text-gray-400 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700'}
-          `}
-          aria-label="Re-poll selected device"
-          data-testid="repoll-button"
-        >
-          RE-POLL
-        </button>
-
-        <button
-          type="button"
-          onClick={scanAll}
-          disabled={scanState !== 'idle'}
-          className={`
-            w-[160px] h-[60px] rounded-xl font-bold text-lg
-            transition-all focus-ring btn-press
-            ${scanState !== 'idle' ? 'bg-gray-700 text-gray-400 cursor-not-allowed' : 'bg-green-600 hover:bg-green-700'}
-          `}
-          aria-label="Scan all devices"
-          data-testid="scan-all-button"
-        >
-          SCAN ALL
-        </button>
+          {/* SCAN ALL / CANCEL button */}
+          {scanState === 'scanning' ? (
+            <button
+              type="button"
+              onClick={cancelScan}
+              className="w-[160px] h-[60px] rounded-xl font-bold text-lg bg-red-600 hover:bg-red-700 transition-all focus-ring btn-press"
+              aria-label="Cancel scan"
+              data-testid="cancel-scan-button"
+            >
+              CANCEL
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={scanAll}
+              className="w-[160px] h-[60px] rounded-xl font-bold text-lg bg-green-600 hover:bg-green-700 transition-all focus-ring btn-press"
+              aria-label="Scan all devices"
+              data-testid="scan-all-button"
+            >
+              SCAN ALL
+            </button>
+          )}
+        </div>
       </footer>
 
-      {/* SOW-022: Watch View Popup */}
-      <WatchViewPopup
+      {/* SOW-030: Live Ping Popup with configurable controls */}
+      <LivePingPopup
         isOpen={isWatchViewOpen}
         watchedDevices={watchedDevices}
+        availableDevices={availableDevices}
+        watchedIds={watchedIds}
+        onToggleWatch={toggleWatch}
         onClearHistory={clearHistory}
         onClose={closeWatchView}
+        pingRate={pingRate}
+        onPingRateChange={setPingRate}
+        windowSize={windowSize}
+        onWindowSizeChange={setWindowSize}
+        yAxisState={yAxisState}
+        onYAxisChange={setYAxisState}
       />
     </PageLayout>
   );
