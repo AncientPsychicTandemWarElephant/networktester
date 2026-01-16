@@ -7,6 +7,8 @@ import { EmergencyStop } from './components/EmergencyStop';
 import { BootLoader } from './components/BootLoader';
 // SOW-092: Error boundary for graceful error handling
 import { ErrorBoundary } from './components/common';
+// SOW-101: React Query provider
+import { QueryProvider } from './providers';
 
 // Target kiosk resolution
 const KIOSK_WIDTH = 1920;
@@ -176,11 +178,14 @@ function App() {
         console.error('Component Stack:', errorInfo.componentStack);
       }}
     >
-      <ThemeProvider>
-        <TestStateProvider>
-          <AppContent />
-        </TestStateProvider>
-      </ThemeProvider>
+      {/* SOW-101: QueryProvider for data fetching */}
+      <QueryProvider>
+        <ThemeProvider>
+          <TestStateProvider>
+            <AppContent />
+          </TestStateProvider>
+        </ThemeProvider>
+      </QueryProvider>
     </ErrorBoundary>
   );
 }
