@@ -1,0 +1,5 @@
+DOM Capture Summary for Test: real_browser_test_local
+============================================================
+Total Snapshots: 0
+Storage: Samba Share
+

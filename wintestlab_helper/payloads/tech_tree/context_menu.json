@@ -1,0 +1,39 @@
+{
+  "type": "execute_deep_test",
+  "test_id": "tech_tree_context_menu",
+  "headless": false,
+  "stream_feedback": true,
+  "config": {
+    "test_type": "actions",
+    "url": "http://10.0.0.24:4004/tech-tree.html",
+    "browser": "chromium",
+    "headless": false,
+    "timeout": 180,
+    "hold_after": 10,
+    "actions": [
+      {"type": "navigate", "value": "http://10.0.0.24:4004/tech-tree.html"},
+      {"type": "wait", "value": 3.0},
+      {"type": "hover", "target": "svg g.node"},
+      {"type": "wait", "value": 0.5},
+      {"type": "click", "target": "svg g.node", "options": {"button": "right"}},
+      {"type": "wait", "value": 0.6},
+      {"type": "hover", "target": ".context-menu li:first-child"},
+      {"type": "wait", "value": 0.3},
+      {"type": "click", "target": ".context-menu li:first-child"},
+      {"type": "wait", "value": 0.8},
+      {"type": "press", "target": "body", "value": "Alt+h"},
+      {"type": "wait", "value": 0.5},
+      {"type": "press", "target": "body", "value": "Shift+c"},
+      {"type": "wait", "value": 2.0},
+      {"type": "screenshot", "options": {"path": "tech_tree_context_menu.png", "full_page": true}},
+      {"type": "wait", "value": 3.0}
+    ],
+    "diagnostics": {
+      "capture_console": true,
+      "capture_network": true,
+      "capture_dom": true,
+      "capture_performance": true,
+      "capture_screenshots": true
+    }
+  }
+}

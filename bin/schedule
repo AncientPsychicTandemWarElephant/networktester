@@ -1,0 +1,57 @@
+#!/bin/bash
+# schedule - Human-readable schedule view
+# Usage: schedule PROJECT_ID PERIOD
+#   PROJECT_ID: Project ID or alias (SpaceX, Magneto)
+#   PERIOD: today, this-week, next-week, this-month (default: this-month)
+#
+# Output: Formatted human-readable schedule
+
+PROJECT="${1:-PRO-271}"
+PERIOD="${2:-this-month}"
+
+# Resolve project aliases
+case "$PROJECT" in
+  SpaceX|spacex) PROJECT="PRO-271" ;;
+  Magneto|magneto) PROJECT="PRO-200" ;;
+esac
+
+# Fetch from Canvas API
+curl -s "http://localhost:3001/api/canvas/view?projectId=${PROJECT}&period=${PERIOD}" | \
+  node -e "
+    let data = '';
+    process.stdin.on('data', chunk => data += chunk);
+    process.stdin.on('end', () => {
+      try {
+        const json = JSON.parse(data);
+        if (json.error) {
+          console.error('Error:', json.message || json.error);
+          process.exit(1);
+        }
+        const tasks = json.tasks || [];
+        const period = '${PERIOD}';
+        const project = '${PROJECT}';
+
+        console.log(\`\\nSchedule for \${project} (\${period})\\n\${'-'.repeat(50)}\`);
+
+        if (tasks.length === 0) {
+          console.log('No tasks found for this period.');
+        } else {
+          tasks.forEach((t, i) => {
+            const dateRange = t.start && t.end ? \`\${t.start} → \${t.end}\` : 'No dates';
+            const progress = typeof t.progress === 'number' ? \`[\${t.progress}%]\` : '';
+            console.log(\`\\n\${i + 1}. \${t.name} \${progress}\`);
+            console.log(\`   Dates: \${dateRange}\`);
+            if (t.assignedTo && t.assignedTo.length > 0) {
+              console.log(\`   Assigned: \${t.assignedTo.join(', ')}\`);
+            }
+          });
+        }
+
+        console.log(\`\\n\${'-'.repeat(50)}\`);
+        console.log(\`Total: \${tasks.length} tasks\\n\`);
+      } catch (e) {
+        console.error('Failed to parse response:', e.message);
+        process.exit(1);
+      }
+    });
+  "

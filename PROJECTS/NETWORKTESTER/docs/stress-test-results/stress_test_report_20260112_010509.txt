@@ -1,0 +1,60 @@
+======================================================================
+SOW-041 DEFERRED VIDEO ANALYSIS - STRESS TEST REPORT
+Generated: 2026-01-12T01:05:09.928179
+======================================================================
+
+SYSTEM INFORMATION
+----------------------------------------
+Hostname:    NickPi4AGENT
+Platform:    Linux-6.12.47+rpt-rpi-v8-aarch64-with-glibc2.41
+CPU:          (4 cores)
+Memory:      1846 MB
+Storage:     0 MB ()
+FFmpeg:      
+
+SUMMARY
+----------------------------------------
+Total Tests:          21
+Passed:               21
+Failed:               0
+Pass Rate:            100.0%
+
+KEY FINDINGS
+----------------------------------------
+Max Successful Duration:    300s
+Max Concurrent 4K Streams:  4
+Average Decode Speed:       2.697x realtime
+Average Write Speed:        12.0 Mbps
+
+RECOMMENDED LIMITS
+----------------------------------------
+Max Event Duration:         300s (with safety margin: 240s)
+Max Concurrent 4K Streams:  4
+Buffer Size Limit:          1875 MB per stream
+
+DETAILED RESULTS
+----------------------------------------
+Test Name                      Profile      Dur    Streams  Status   Analysis    
+----------------------------------------------------------------------------
+duration_scaling               video-4k30   10     1        PASS     6.8s
+duration_scaling               video-4k30   30     1        PASS     11.4s
+duration_scaling               video-4k30   60     1        PASS     22.0s
+duration_scaling               video-4k30   120    1        PASS     43.1s
+duration_scaling               video-4k30   180    1        PASS     65.0s
+duration_scaling               video-4k30   300    1        PASS     109.6s
+concurrent_streams             video-4k30   30     1        PASS     11.7s
+concurrent_streams             video-4k30   30     2        PASS     23.2s
+concurrent_streams             video-4k30   30     3        PASS     34.3s
+concurrent_streams             video-4k30   30     4        PASS     46.1s
+profile_comparison             video-hd     30     1        PASS     6.2s
+profile_comparison             video-4k30   30     1        PASS     11.7s
+profile_comparison             video-4k60   30     1        PASS     22.2s
+storage_25pct                  video-4k30   120    1        PASS     43.5s
+storage_50pct                  video-4k30   120    1        PASS     43.2s
+storage_75pct                  video-4k30   120    1        PASS     42.7s
+write_speed_25_Mbps            video-hd     30     1        PASS     6.3s
+write_speed_50_Mbps            video-4k30   30     1        PASS     11.6s
+write_speed_100_Mbps           video-4k30   30     2        PASS     23.1s
+write_speed_100_Mbps           video-4k60   30     1        PASS     22.1s
+endurance                      video-4k30   300    1        PASS     110.5s
+

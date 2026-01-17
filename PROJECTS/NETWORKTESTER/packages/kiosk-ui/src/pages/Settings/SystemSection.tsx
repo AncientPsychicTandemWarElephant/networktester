@@ -23,7 +23,7 @@ export function SystemSection({ systemInfo, onRefresh, isLoading = false }: Syst
       {/* Software */}
       <div>
         <h4 className="font-bold text-gray-400 mb-2">SOFTWARE</h4>
-        <div className="space-y-1 text-sm">
+        <div className="space-y-1 text-base">
           <div className="flex justify-between">
             <span>Kiosk Version:</span>
             <span className="font-mono">{systemInfo.kioskVersion}</span>
@@ -42,7 +42,7 @@ export function SystemSection({ systemInfo, onRefresh, isLoading = false }: Syst
       {/* System */}
       <div>
         <h4 className="font-bold text-gray-400 mb-2">SYSTEM</h4>
-        <div className="space-y-1 text-sm">
+        <div className="space-y-1 text-base">
           <div className="flex justify-between">
             <span>Hostname:</span>
             <span className="font-mono">{systemInfo.hostname}</span>
@@ -79,7 +79,7 @@ export function SystemSection({ systemInfo, onRefresh, isLoading = false }: Syst
       {/* Network */}
       <div>
         <h4 className="font-bold text-gray-400 mb-2">NETWORK</h4>
-        <div className="space-y-1 text-sm">
+        <div className="space-y-1 text-base">
           <div className="flex justify-between">
             <span>Kiosk IP:</span>
             <span className="font-mono">{systemInfo.kioskIp}</span>

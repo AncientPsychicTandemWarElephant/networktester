@@ -1,0 +1,266 @@
+CELOXIS PROJECT ANALYTICS - UX/UI ASCII MOCKUPS
+=============================================
+
+DESIGN PRINCIPLES:
+- Executive-focused: Clean, uncluttered, data-forward
+- Progressive disclosure: Show key metrics first, details on demand
+- Status visibility: Always show data freshness and sync status
+- Scalable: Design accommodates future report types
+- Responsive: Works on desktop and mobile devices
+
+================================================================================
+MOCKUP 1: MAIN DASHBOARD VIEW (PROJECT SELECTED)
+================================================================================
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ CELOXIS ANALYTICS                                    [🔔] [?] [User Profile] │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                             │
+│  PROJECT: Website Redesign 2024 ▼           Last Sync: 2 mins ago [Refresh] │
+│  ─────────────────────────────────                    ──────────────────── │
+│                                                                             │
+│  ┌─────────────────┬────────────────┬─────────────────┬─────────────────┐ │
+│  │ COMPLETION      │ SCHEDULE       │ BUDGET          │ RISK SCORE      │ │
+│  │ 68%            │ On Track       │ $124K / $180K   │ Low             │ │
+│  │ ████████░░     │ ● Green        │ ████████░░░░    │ ●●○○○           │ │
+│  └─────────────────┴────────────────┴─────────────────┴─────────────────┘ │
+│                                                                             │
+│  ┌─[ Burndown ]─┬─[ Velocity ]─┬─[ Resources ]─┬─[ Risks ]─┬─[ + ]────┐   │
+│  │                                                                      │   │
+│  │  BURNDOWN CHART WITH PREDICTIVE FORECAST                [⚙] [⤢] [📥] │   │
+│  │  ───────────────────────────────────────                            │   │
+│  │                                                                      │   │
+│  │  200 │     ╲                          Ideal ─────                   │   │
+│  │      │      ╲____                     Actual ━━━━                   │   │
+│  │  150 │       ╲   ╲___                 Forecast ┅┅┅                  │   │
+│  │      │        ╲      ╲___                                           │   │
+│  │  100 │         ╲         ╲____    ┌──────────┐                     │   │
+│  │      │          ╲             ╲___│ FORECAST │___┅┅┅┅┅             │   │
+│  │   50 │           ╲                │  CONE    │       ┅┅┅           │   │
+│  │      │            ╲               └──────────┘          ┅┅┅         │   │
+│  │    0 └─────────────╲───────────────────────────────────────┅┅┅──    │   │
+│  │      Sprint 1    2    3    4    5    6    7    8    9   10   11     │   │
+│  │                                                                      │   │
+│  │  KEY INSIGHTS:                                                       │   │
+│  │  • Project trending 2 sprints behind schedule                       │   │
+│  │  • 80% confidence of completion by Sprint 11 (2 weeks late)        │   │
+│  │  • Velocity improvement needed: Current 15 pts/sprint, Need 18     │   │
+│  │                                                                      │   │
+│  └──────────────────────────────────────────────────────────────────────┘ │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+DESIGN ANNOTATIONS:
+- Top KPI cards provide executive summary at a glance
+- Tab navigation allows switching between report types
+- Chart area maximized with minimal chrome
+- Key insights auto-generated based on data trends
+- Export controls (settings, fullscreen, download) in top-right of report area
+- Color coding: Green (on track), Yellow (at risk), Red (delayed)
+
+================================================================================
+MOCKUP 2: PROJECT SELECTION INTERFACE
+================================================================================
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ CELOXIS ANALYTICS                                    [🔔] [?] [User Profile] │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                             │
+│                          SELECT A PROJECT                                   │
+│                          ────────────────                                   │
+│                                                                             │
+│    ┌────────────────────────────────────────────────────────────┐         │
+│    │ 🔍 Search projects...                                      │         │
+│    └────────────────────────────────────────────────────────────┘         │
+│                                                                             │
+│    RECENT PROJECTS                              FAVORITES ⭐               │
+│    ───────────────                              ──────────                 │
+│                                                                             │
+│    ┌─────────────────────────────────┐  ┌─────────────────────────────┐  │
+│    │ Website Redesign 2024        ⭐ │  │ Mobile App Phase 2      ⭐ │  │
+│    │ Last viewed: 2 hours ago        │  │ Last viewed: Yesterday      │  │
+│    │ 68% Complete • On Track         │  │ 45% Complete • At Risk      │  │
+│    │                                 │  │                             │  │
+│    │ Team: 12 • Budget: $180K       │  │ Team: 8 • Budget: $250K     │  │
+│    └─────────────────────────────────┘  └─────────────────────────────┘  │
+│                                                                             │
+│    ┌─────────────────────────────────┐  ┌─────────────────────────────┐  │
+│    │ Q4 Marketing Campaign           │  │ Infrastructure Upgrade      │  │
+│    │ Last viewed: 3 days ago         │  │ Last viewed: 1 week ago     │  │
+│    │ 23% Complete • On Track         │  │ 90% Complete • On Track     │  │
+│    │                                 │  │                             │  │
+│    │ Team: 6 • Budget: $75K          │  │ Team: 15 • Budget: $500K    │  │
+│    └─────────────────────────────────┘  └─────────────────────────────┘  │
+│                                                                             │
+│    ALL PROJECTS (42)                    [View All →]                       │
+│    ─────────────────                                                       │
+│                                                                             │
+│    ┌────────────────────────────────────────────────────────────────┐     │
+│    │ Name                    Status      Progress   Team   Budget   │     │
+│    ├────────────────────────────────────────────────────────────────┤     │
+│    │ API Integration        ● On Track    85%       4     $45K     │     │
+│    │ Customer Portal       ● At Risk     34%       10    $120K    │     │
+│    │ Data Migration        ● Delayed     12%       6     $80K     │     │
+│    └────────────────────────────────────────────────────────────────┘     │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+DESIGN ANNOTATIONS:
+- Search bar prominent for quick project access
+- Card-based layout for recent/favorite projects shows key metrics
+- Visual status indicators (color dots) for quick scanning
+- Sortable table view for comprehensive project list
+- Progressive disclosure: Show most relevant projects first
+
+================================================================================
+MOCKUP 3: FULL-SCREEN REPORT VIEW
+================================================================================
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ Website Redesign 2024 - Burndown Analysis            [◱ Exit] [📥 Export]  │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                             │
+│  SPRINT BURNDOWN WITH PREDICTIVE FORECAST                                  │
+│  ────────────────────────────────────────                                  │
+│                                                                             │
+│  300 │                                                                      │
+│      │ ╲                                                                    │
+│      │  ╲                              Legend:                              │
+│  250 │   ╲____                         ─────── Ideal Burndown              │
+│      │    ╲   ╲___                     ━━━━━━ Actual Progress              │
+│      │     ╲      ╲___                 ┅┅┅┅┅┅ Forecast (80% confidence)   │
+│  200 │      ╲         ╲___                    ░░░░░░ Uncertainty Cone      │
+│      │       ╲            ╲____                                             │
+│      │        ╲                ╲___     ┌────────────────┐                 │
+│  150 │         ╲                   ╲___ │                │                 │
+│      │          ╲                      ╲│   PREDICTION   │░░░░             │
+│      │           ╲                      │      CONE      │░░░░░░           │
+│  100 │            ╲                     │                │░░░░░░░░         │
+│      │             ╲                    └────────────────┘░░░░░░░░░░       │
+│      │              ╲                                      ░░░░░░░░░░░░     │
+│   50 │               ╲                                       ░░░░░░░░░░░░   │
+│      │                ╲                                        ┅┅┅┅┅┅┅┅┅┅┅  │
+│      │                 ╲                                           ┅┅┅┅┅┅┅  │
+│    0 └──────────────────╲─────────────────────────────────────────────┅┅┅─ │
+│      S1   S2   S3   S4   S5   S6   S7   S8   S9   S10   S11   S12   S13   │
+│                                                                             │
+│  ┌─────────────────────┬─────────────────────┬──────────────────────────┐ │
+│  │ VELOCITY TREND      │ COMPLETION FORECAST │ KEY METRICS              │ │
+│  │ 20│  ┌┐ ┌┐         │ Best Case:  Sprint 10│ Remaining Work: 132 pts │ │
+│  │ 15│ ┌┘└┐│└┐        │ Likely:     Sprint 11│ Current Velocity: 15    │ │
+│  │ 10│┌┘  └┘ └┐       │ Worst Case: Sprint 13│ Required Velocity: 18   │ │
+│  │  5││        └───    │ Confidence: 80%      │ Team Capacity: 85%      │ │
+│  │  0└────────────     │                      │ Sprint Length: 2 weeks  │ │
+│  └─────────────────────┴─────────────────────┴──────────────────────────┘ │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+DESIGN ANNOTATIONS:
+- Maximized chart area for presentation mode
+- Clear legend integrated into chart
+- Supporting metrics below main visualization
+- Minimal UI chrome - focus on data
+- Export button prominent for PDF generation
+- High contrast design for projector compatibility
+
+================================================================================
+MOCKUP 4: MOBILE/RESPONSIVE VIEW (PORTRAIT)
+================================================================================
+
+┌─────────────────────────┐
+│ ☰  CELOXIS         [👤] │
+├─────────────────────────┤
+│                         │
+│ PROJECT                 │
+│ Website Redesign 2024 ▼ │
+│                         │
+│ Last sync: 2 mins ago   │
+│        [↻ Refresh]      │
+│ ─────────────────────── │
+│                         │
+│ ┌─────────────────────┐ │
+│ │ COMPLETION     68%  │ │
+│ │ ████████████░░░░░  │ │
+│ ├─────────────────────┤ │
+│ │ STATUS    On Track  │ │
+│ │ ● Green            │ │
+│ ├─────────────────────┤ │
+│ │ BUDGET USED   69%  │ │
+│ │ $124K of $180K     │ │
+│ └─────────────────────┘ │
+│                         │
+│ [Burndown] [Velocity]   │
+│ [Resources] [Risks]     │
+│ ─────────────────────── │
+│                         │
+│ BURNDOWN CHART          │
+│                [⤢] [📥] │
+│ ┌─────────────────────┐ │
+│ │ 200│ ╲              │ │
+│ │    │  ╲___          │ │
+│ │ 100│     ╲____      │ │
+│ │    │         ╲___░░ │ │
+│ │   0└─────────────╲─ │ │
+│ │    1  3  5  7  9 11 │ │
+│ └─────────────────────┘ │
+│                         │
+│ KEY INSIGHTS:           │
+│ • 2 sprints behind     │
+│ • Need 18 pts/sprint   │
+│ • 80% confidence S11   │
+│                         │
+│ [View Full Report →]    │
+│                         │
+└─────────────────────────┘
+
+DESIGN ANNOTATIONS:
+- Stack layout for mobile portrait
+- Swipeable KPI cards
+- Simplified chart for small screens
+- Tab buttons become grid layout
+- "View Full Report" for detailed view
+- Touch-friendly button sizing (44px min)
+- Collapsible sections for space saving
+
+================================================================================
+DESIGN SYSTEM NOTES
+================================================================================
+
+TYPOGRAPHY HIERARCHY:
+- Page Title: UPPERCASE, bordered
+- Section Headers: Title Case with underline
+- Metrics: Large numbers with labels below
+- Body Text: Sentence case
+
+COLOR SYSTEM (ASCII Representation):
+- Success/On Track: ● (filled circle)
+- Warning/At Risk: ◐ (half circle) 
+- Error/Delayed: ○ (empty circle)
+- Primary Actions: [Solid Border]
+- Secondary Actions: [Text Only]
+
+SPACING RULES:
+- Component padding: 1 character
+- Section spacing: 1 blank line
+- Related items: No spacing
+- Unrelated items: 2 blank lines
+
+INTERACTION PATTERNS:
+- Dropdowns: ▼ indicator
+- Tabs: Connected borders show active
+- Cards: Hover state with border highlight
+- Charts: Hover tooltips with exact values
+
+ACCESSIBILITY CONSIDERATIONS:
+- High contrast borders and text
+- Clear visual hierarchy
+- Keyboard navigation indicators
+- Status conveyed through text + symbols
+- Mobile touch targets minimum 44px
+
+FUTURE EXTENSIBILITY:
+- Tab system allows unlimited report types
+- Card-based metrics scale horizontally
+- Export menu can add multiple formats
+- Settings panel for customization
+- Multi-project dashboard view possible

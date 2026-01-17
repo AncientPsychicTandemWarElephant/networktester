@@ -62,6 +62,12 @@ export interface ChannelConfig {
    * Valid range: 1-10000.
    */
   bandwidthMbps?: number;
+  /**
+   * SOW-107 REQ-5: Optional bandwidth as percentage of link speed.
+   * Use for portable profiles that adapt to link speed.
+   * Valid range: 1-100. Takes precedence if bandwidthMbps is not set.
+   */
+  bandwidthPercent?: number;
   bulkTcpConfig?: BulkTcpConfig;
   customConfig?: CustomConfig;
 }

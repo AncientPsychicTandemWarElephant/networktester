@@ -1,0 +1,23 @@
+{
+  "name": "RS485 Fast Array",
+  "description": "2-minute high-speed RS485-fast (921600 baud) array test",
+  "version": "1.0",
+  "durationSeconds": 120,
+  "eventCount": 2,
+  "events": [
+    {
+      "time": 0,
+      "name": "Start Fast RS485",
+      "channelConfigs": [
+        {"channel": "CH 1", "trafficType": "rs485-fast"},
+        {"channel": "CH 3", "trafficType": "rs485-fast"},
+        {"channel": "CH 4", "trafficType": "rs485-fast"}
+      ]
+    },
+    {
+      "time": 115,
+      "name": "Complete",
+      "channelConfigs": []
+    }
+  ]
+}

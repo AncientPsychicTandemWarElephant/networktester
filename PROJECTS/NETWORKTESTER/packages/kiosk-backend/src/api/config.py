@@ -1,4 +1,7 @@
-"""Configuration and preset management endpoints."""
+"""Configuration and preset management endpoints.
+
+SOW-105: Added deployment config endpoints for centralized configuration.
+"""
 
 from fastapi import APIRouter, HTTPException, Request
 
@@ -7,8 +10,66 @@ from ..models.errors import create_error_response, CONFIG_ERROR
 from ..services import get_config_service
 from ..services.config_service import ConfigError
 from ..middleware import limiter
+from ..config.loader import (
+    load_config,
+    reload_config,
+    get_known_devices,
+    get_systems_under_test,
+)
 
 router = APIRouter()
+
+
+# =============================================================================
+# SOW-105: Deployment Configuration Endpoints
+# =============================================================================
+
+@router.get("/deployment-config")
+@limiter.limit("100/minute")
+async def get_deployment_config(request: Request):
+    """Get deployment configuration for frontend.
+
+    Returns deployment-specific settings from config.json including
+    known devices, systems under test, and default values.
+
+    Args:
+        request: HTTP request (for rate limiting)
+
+    Returns:
+        dict: Deployment configuration
+    """
+    config = load_config()
+    return {
+        "knownDevices": get_known_devices(),
+        "systemsUnderTest": get_systems_under_test(),
+        "defaults": config.get("defaults", {}),
+    }
+
+
+@router.post("/deployment-config/reload")
+@limiter.limit("10/minute")
+async def reload_deployment_config(request: Request):
+    """Force reload deployment config from disk.
+
+    Use after editing config.json to apply changes without restart.
+
+    Args:
+        request: HTTP request (for rate limiting)
+
+    Returns:
+        dict: Reload status with config version
+    """
+    config = reload_config()
+    return {
+        "status": "reloaded",
+        "configVersion": config.get("configVersion", "unknown"),
+        "agentIp": config.get("network", {}).get("agent", {}).get("ip"),
+    }
+
+
+# =============================================================================
+# User Configuration Endpoints (existing)
+# =============================================================================
 
 
 @router.get("/config")

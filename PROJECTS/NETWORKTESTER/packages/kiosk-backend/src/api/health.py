@@ -13,7 +13,17 @@ from fastapi import APIRouter, Request
 
 logger = logging.getLogger(__name__)
 
-from ..services import get_agent_client, get_interface_manager, get_config_service, get_iperf3_runner, get_route_manager
+from ..services import (
+    get_agent_client,
+    get_interface_manager,
+    get_config_service,
+    get_iperf3_runner,
+    get_route_manager,
+    check_udp_buffers,
+    check_storage_for_video_test,
+    check_memory_pressure,
+    get_interface_link_speed,
+)
 from ..services.agent_client import AgentClientError
 from ..services.iperf3_runner import Iperf3RunnerError
 from ..middleware import limiter
@@ -101,6 +111,7 @@ def get_kiosk_info() -> dict:
         "cpu_percent": psutil.cpu_percent(interval=0.1),
         "memory_percent": psutil.virtual_memory().percent,
         "disk_percent": psutil.disk_usage("/").percent,
+        "cpu_temp": round(get_cpu_temperature(), 1),
     }
 
 
@@ -146,13 +157,17 @@ async def health_check(request: Request):
     }
 
     try:
-        ping_ms = await agent_client.ping()
+        # SOW-104: Use get_agent_ping_ms() which measures actual round-trip time
+        # agent_client.ping() returns bool, not milliseconds
+        ping_ms = await get_agent_ping_ms()
+        if ping_ms is None:
+            raise AgentClientError("Agent unreachable")
         agent_health = await agent_client.health_check()
 
         agent_status = {
             "status": "connected",
             "ip": agent_ip,
-            "pingMs": round(ping_ms, 2),
+            "pingMs": round(ping_ms, 1),
             "lastSeen": datetime.utcnow().isoformat() + "Z",
             "apiVersion": agent_health.get("api_version", "unknown"),
             "routeInterface": route_status.get('route_interface'),  # SOW-070
@@ -163,6 +178,16 @@ async def health_check(request: Request):
 
     # Get interface status
     interfaces = interface_manager.get_all_interfaces()
+
+    # SOW-106 R3.3: Check UDP buffers
+    udp_check = check_udp_buffers()
+    udp_buffer_status = {
+        "status": "ok" if udp_check["passed"] else "warning",
+        "rmem_max": udp_check["rmem_max"],
+        "rmem_default": udp_check["rmem_default"],
+        "message": udp_check["message"],
+        "remediation": udp_check.get("remediation"),
+    }
 
     # Determine overall health
     status = "healthy"
@@ -181,6 +206,9 @@ async def health_check(request: Request):
         "kiosk": kiosk_info,
         "agent": agent_status,
         "interfaces": interfaces,
+        "checks": {
+            "udp_buffers": udp_buffer_status,  # SOW-106 R3.3
+        },
     }
 
 
@@ -292,13 +320,18 @@ async def get_system_info(request: Request):
 
 @router.get("/preflight")
 @limiter.limit("10/minute")
-async def preflight_check(request: Request):
+async def preflight_check(
+    request: Request,
+    extended: bool = False,
+):
     """Run comprehensive preflight checks before testing.
 
     SOW-096: Parallelized preflight checks for faster startup.
+    SOW-107 REQ-17: Extended checks with storage, UDP buffer, link speed, thermal.
 
     Phase 1 (parallel): Agent connectivity + Network interfaces
     Phase 2 (parallel): iperf3 availability + Connectivity test (if agent ok)
+    Phase 3 (if extended): Storage, UDP buffer, link speed, thermal checks
 
     Performs system checks to verify:
     - Backend API is responsive
@@ -306,9 +339,14 @@ async def preflight_check(request: Request):
     - Network interfaces are available
     - iperf3 servers can be started
     - Data can be transmitted between Kiosk and Agent
+    - [extended] Storage space for video tests
+    - [extended] UDP buffer configuration for Lidar tests
+    - [extended] Link speed detection
+    - [extended] Thermal status
 
     Args:
         request: HTTP request (for rate limiting)
+        extended: If True, run additional SOW-106 system checks
 
     Returns:
         dict: Preflight check results with pass/fail for each check
@@ -336,7 +374,10 @@ async def preflight_check(request: Request):
     async def check_agent_connectivity() -> dict[str, Any]:
         """Check agent connectivity."""
         try:
-            ping_ms = await agent_client.ping()
+            # SOW-104: Use get_agent_ping_ms() which measures actual round-trip time
+            ping_ms = await get_agent_ping_ms()
+            if ping_ms is None:
+                raise AgentClientError("Agent unreachable")
             agent_health = await agent_client.health_check()
             return {
                 "name": "Agent Connection",
@@ -538,9 +579,107 @@ async def preflight_check(request: Request):
     if connectivity_result["status"] in ("fail", "skip"):
         all_passed = False
 
-    return {
+    # SOW-107 REQ-17: Phase 3 - Extended checks (if requested)
+    warnings = []
+    if extended:
+        # Check storage space
+        storage_check = await check_storage_for_video_test(
+            events=[{"channelConfigs": [{"trafficType": "video-hd"}]}],  # Worst-case estimate
+            duration_seconds=300,  # 5 min test
+        )
+        checks["storage_space"] = {
+            "name": "Storage Space",
+            "status": "pass" if storage_check["passed"] else "warn",
+            "message": storage_check["message"],
+            "details": {
+                "availableGb": round(storage_check["available_gb"], 1),
+                "requiredGb": round(storage_check["required_gb"], 1),
+            },
+        }
+        if not storage_check["passed"]:
+            warnings.append("Storage space may be insufficient for video tests")
+
+        # Check UDP buffers
+        udp_check = check_udp_buffers()
+        checks["udp_buffer"] = {
+            "name": "UDP Buffer Size",
+            "status": "pass" if udp_check["passed"] else "warn",
+            "message": udp_check["message"],
+            "details": {
+                "rmemMax": udp_check["rmem_max"],
+                "rmemDefault": udp_check["rmem_default"],
+                "required": 8388608,  # 8MB
+            },
+            "remediation": udp_check.get("remediation"),
+        }
+        if not udp_check["passed"]:
+            warnings.append("UDP buffers may cause Lidar packet loss")
+
+        # Check link speed detection
+        link_speeds = {}
+        for port in ["port1", "port2", "port3", "port4"]:
+            iface = interface_manager.get_interface_for_port(port)
+            if iface:
+                speed = get_interface_link_speed(iface)
+                link_speeds[port] = speed if speed > 0 else "unknown"
+            else:
+                link_speeds[port] = "not_configured"
+
+        detected_count = sum(1 for s in link_speeds.values() if isinstance(s, int) and s > 0)
+        checks["link_speed"] = {
+            "name": "Link Speed Detection",
+            "status": "pass" if detected_count > 0 else "warn",
+            "message": f"Detected link speed on {detected_count} channel(s)",
+            "details": link_speeds,
+        }
+
+        # Check thermal status
+        cpu_temp = get_cpu_temperature()
+        thermal_status = "pass"
+        thermal_message = f"CPU: {cpu_temp:.0f}°C (OK)"
+        if cpu_temp > 80:
+            thermal_status = "fail"
+            thermal_message = f"CPU: {cpu_temp:.0f}°C (CRITICAL - throttling likely)"
+            all_passed = False
+        elif cpu_temp > 70:
+            thermal_status = "warn"
+            thermal_message = f"CPU: {cpu_temp:.0f}°C (warm - monitor during tests)"
+            warnings.append("CPU temperature elevated")
+
+        checks["thermal_status"] = {
+            "name": "Thermal Status",
+            "status": thermal_status,
+            "message": thermal_message,
+            "details": {
+                "cpuTemp": round(cpu_temp, 1),
+                "warningThreshold": 70,
+                "criticalThreshold": 80,
+            },
+        }
+
+        # Check memory pressure
+        memory_check = check_memory_pressure()
+        checks["memory_pressure"] = {
+            "name": "Memory Pressure",
+            "status": "pass" if memory_check["passed"] else "warn",
+            "message": memory_check["message"],
+            "details": {
+                "usedPercent": memory_check["used_percent"],
+                "availableMb": memory_check["available_mb"],
+            },
+        }
+        if not memory_check["passed"]:
+            warnings.append("Memory usage is high")
+
+    response = {
         "overall": "pass" if all_passed else "fail",
         "timestamp": datetime.utcnow().isoformat() + "Z",
         "checks": checks,
         "ready_to_test": all_passed,
     }
+
+    if extended and warnings:
+        response["warnings"] = warnings
+        response["warningCount"] = len(warnings)
+
+    return response

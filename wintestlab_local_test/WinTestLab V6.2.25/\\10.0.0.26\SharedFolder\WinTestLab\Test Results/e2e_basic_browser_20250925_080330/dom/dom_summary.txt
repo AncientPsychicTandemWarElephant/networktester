@@ -1,0 +1,5 @@
+DOM Capture Summary for Test: e2e_basic_browser
+============================================================
+Total Snapshots: 0
+Storage: Samba Share
+

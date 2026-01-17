@@ -25,6 +25,11 @@ from ..services import (
     get_rs485_command_service,
     get_lidar_simulator_service,
     TRAFFIC_PROFILES,
+    # SOW-106: System checks
+    check_storage_for_video_test,
+    check_udp_buffers,
+    has_video_events,
+    has_lidar_events,
 )
 from ..services.results_storage import get_results_storage
 from ..services.session_manager import SessionExistsError
@@ -34,6 +39,7 @@ from ..services.video_stream import VideoStreamError
 from ..services.rs485_command import RS485CommandError
 from ..services.lidar_simulator import LidarSimulatorError, LIDAR_PROFILES
 from ..middleware import limiter
+from ..utils.sanitize import sanitize_event_name
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -269,6 +275,34 @@ def validate_load_test_request(body: LoadTestStartRequest) -> tuple[bool, dict]:
                                 constraint="max_value",
                                 value=bandwidth_mbps,
                                 limit=MAX_BANDWIDTH_MBPS,
+                            )
+
+                    # SOW-107 REQ-7: Validate bandwidthPercent if provided
+                    bandwidth_percent = cc.get("bandwidthPercent")
+                    if bandwidth_percent is not None:
+                        if not isinstance(bandwidth_percent, (int, float)):
+                            return False, create_validation_error(
+                                f"bandwidthPercent must be a number, got {type(bandwidth_percent).__name__}",
+                                field=f"events[{i}].channelConfigs[{j}].bandwidthPercent",
+                                constraint="type",
+                                value=bandwidth_percent,
+                                limit="number",
+                            )
+                        if bandwidth_percent < 1:
+                            return False, create_validation_error(
+                                f"bandwidthPercent must be at least 1%",
+                                field=f"events[{i}].channelConfigs[{j}].bandwidthPercent",
+                                constraint="min_value",
+                                value=bandwidth_percent,
+                                limit=1,
+                            )
+                        if bandwidth_percent > 100:
+                            return False, create_validation_error(
+                                f"bandwidthPercent cannot exceed 100%",
+                                field=f"events[{i}].channelConfigs[{j}].bandwidthPercent",
+                                constraint="max_value",
+                                value=bandwidth_percent,
+                                limit=100,
                             )
 
         # SOW-038 F004: Check for duplicate event times
@@ -589,8 +623,10 @@ def build_segments(events: list, total_duration: int, default_configs: list) -> 
         else:
             end_time = total_duration
 
+        # SOW-106 R5: Sanitize event names to prevent XSS/injection
+        raw_name = event.get("name", f"Event {i}")
         segments.append({
-            "event_name": event.get("name", f"Event {i}"),
+            "event_name": sanitize_event_name(raw_name),
             "start_time": start_time,
             "end_time": end_time,
             "channel_configs": event.get("channelConfigs", default_configs),
@@ -1488,17 +1524,29 @@ async def run_event_chunked_test(session_id: str) -> None:
 
             # Build a map of what channels the EVENT wants to run
             # SOW-067: Store both traffic_type and optional bandwidthMbps
+            # SOW-107 REQ-7: Resolve bandwidthPercent to bandwidthMbps using link speed
             event_channel_map = {}
             for cc in seg_channels:
                 port = channel_to_port(cc.get("channel", ""))
                 traffic_type = cc.get("trafficType", "off")
                 bandwidth_mbps = cc.get("bandwidthMbps")  # SOW-067: Optional bandwidth override
+                bandwidth_percent = cc.get("bandwidthPercent")  # SOW-107: Percentage override
+
+                # SOW-107 REQ-7: Resolve bandwidthPercent to Mbps if specified
+                if bandwidth_mbps is None and bandwidth_percent is not None and bandwidth_percent > 0:
+                    link_speed_info = interface_manager.get_port_link_speed(port)
+                    link_speed = link_speed_info.get("link_speed_mbps", 1000)
+                    if link_speed <= 0:
+                        link_speed = 1000  # Default to 1 Gbps if detection fails
+                    bandwidth_mbps = (bandwidth_percent / 100) * link_speed
+                    logger.info(f"[{port}] SOW-107: Resolved {bandwidth_percent}% of {link_speed}Mbps = {bandwidth_mbps:.0f}Mbps")
+
                 if traffic_type and traffic_type != "off":
                     # SOW-053: Only include if port is allowed by channel table (or if no table provided)
                     if not use_channel_table_filter or port in allowed_ports:
                         event_channel_map[port] = {
                             "traffic_type": traffic_type,
-                            "bandwidth_mbps": bandwidth_mbps,  # SOW-067: May be None (use profile default)
+                            "bandwidth_mbps": bandwidth_mbps,  # SOW-067/107: May be None (use profile default)
                         }
                     else:
                         logger.info(f"Filtering out {port}: disabled in channel table (source of truth)")
@@ -1807,6 +1855,47 @@ async def start_load_test(
             f"Cannot connect to Agent: {e}",
         )
         raise HTTPException(status_code=502, detail=error.model_dump())
+
+    # SOW-106 R1: Check storage for video tests
+    events = body.events or []
+    if has_video_events(events):
+        storage_check = await check_storage_for_video_test(events, body.duration_seconds)
+        if not storage_check["passed"]:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "error": {
+                        "code": "INSUFFICIENT_STORAGE",
+                        "message": storage_check["message"],
+                        "details": {
+                            "available_mb": storage_check["available_mb"],
+                            "required_mb": storage_check["required_mb"],
+                            "required_with_margin_mb": storage_check["required_with_margin_mb"],
+                            "safety_factor": 2,
+                        }
+                    }
+                }
+            )
+
+    # SOW-106 R3: Check UDP buffers for Lidar tests (BLOCKING)
+    if has_lidar_events(events):
+        udp_check = check_udp_buffers(block_for_lidar=True)
+        if not udp_check["passed"]:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "error": {
+                        "code": "UDP_BUFFER_MISCONFIGURED",
+                        "message": udp_check["message"],
+                        "remediation": udp_check.get("remediation"),
+                        "details": {
+                            "rmem_max": udp_check["rmem_max"],
+                            "rmem_default": udp_check["rmem_default"],
+                            "required_rmem_max": 8388608,
+                        }
+                    }
+                }
+            )
 
     # Create session
     # SOW-093: Await async session method

@@ -1,0 +1,22 @@
+{
+  "name": "Dual HD Camera",
+  "description": "5-minute dual 1080p30 HD camera simulation",
+  "version": "1.0",
+  "durationSeconds": 300,
+  "eventCount": 2,
+  "events": [
+    {
+      "time": 0,
+      "name": "Start Cameras",
+      "channelConfigs": [
+        {"channel": "CH 1", "trafficType": "video-1080p30"},
+        {"channel": "CH 3", "trafficType": "video-1080p30"}
+      ]
+    },
+    {
+      "time": 295,
+      "name": "Complete",
+      "channelConfigs": []
+    }
+  ]
+}

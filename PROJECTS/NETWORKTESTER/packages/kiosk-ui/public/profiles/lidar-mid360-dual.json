@@ -1,0 +1,22 @@
+{
+  "name": "MID-360 Dual",
+  "description": "2-minute dual Livox MID-360 lidar test",
+  "version": "1.0",
+  "durationSeconds": 120,
+  "eventCount": 2,
+  "events": [
+    {
+      "time": 0,
+      "name": "Start Dual MID-360",
+      "channelConfigs": [
+        {"channel": "CH 1", "trafficType": "lidar-mid360"},
+        {"channel": "CH 3", "trafficType": "lidar-mid360"}
+      ]
+    },
+    {
+      "time": 115,
+      "name": "Complete",
+      "channelConfigs": []
+    }
+  ]
+}

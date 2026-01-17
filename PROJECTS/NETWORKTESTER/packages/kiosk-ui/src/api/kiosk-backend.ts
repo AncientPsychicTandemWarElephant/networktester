@@ -17,11 +17,17 @@ export interface AgentStatusResult {
   status: AgentStatus;
   ip?: string;
   pingMs?: number;
+  cpuTemp?: number;
+  cpuPercent?: number;
   errorMessage?: string;
 }
 
 export interface HealthResponse {
   status: string;
+  kiosk?: {
+    cpu_temp?: number;
+    cpu_percent?: number;
+  };
   agent?: {
     status: string;
     ip: string;
@@ -43,14 +49,19 @@ export async function getAgentStatus(): Promise<AgentStatusResult> {
       timeout: 2000,
     });
 
+    const cpuTemp = response.data.kiosk?.cpu_temp;
+    const cpuPercent = response.data.kiosk?.cpu_percent;
+
     if (response.data.agent?.status === 'connected') {
       return {
         status: 'connected',
         ip: response.data.agent.ip,
         pingMs: response.data.agent.ping_ms,  // Use backend's actual ping value
+        cpuTemp,
+        cpuPercent,
       };
     }
-    return { status: 'disconnected' };
+    return { status: 'disconnected', cpuTemp, cpuPercent };
   } catch (error) {
     if (axios.isAxiosError(error)) {
       if (error.code === 'ECONNABORTED') {

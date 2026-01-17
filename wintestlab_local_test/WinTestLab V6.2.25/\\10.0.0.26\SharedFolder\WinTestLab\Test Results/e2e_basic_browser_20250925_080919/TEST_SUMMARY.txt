@@ -1,0 +1,35 @@
+Test Data Capture Summary
+================================================================================
+
+Test ID: e2e_basic_browser
+Start Time: 2025-09-25 08:09:13.655646
+End Time: 2025-09-25 08:09:19.334379
+Duration: 5.68 seconds
+Storage: SAMBA
+
+Data Captured:
+----------------------------------------
+Console:
+  - Total messages: 0
+  - Errors: 0
+  - Warnings: 0
+
+Network:
+  - Total requests: 0
+  - Failed requests: 0
+  - Failure rate: 0.0%
+
+DOM:
+  - Snapshots captured: 0
+
+Performance:
+  - Score: 100/100 (Good)
+
+File Locations:
+----------------------------------------
+Base Directory: \\10.0.0.26\SharedFolder\WinTestLab\Test Results/e2e_basic_browser_20250925_080919
+  /console/     - Console logs and errors
+  /network/     - HAR files and API responses
+  /dom/         - HTML snapshots and state
+  /performance/ - Metrics and analysis
+  index.json    - Master index file

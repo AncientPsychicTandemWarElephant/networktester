@@ -1,0 +1,26 @@
+{
+  "users": [
+    {
+      "email": "integration.test@claudetechmap.com",
+      "password": "IntegrationTest123!",
+      "firstName": "Integration",
+      "lastName": "Tester"
+    },
+    {
+      "email": "e2e.test@claudetechmap.com",
+      "password": "E2ETest123!",
+      "firstName": "E2E",
+      "lastName": "Tester"
+    }
+  ],
+  "projects": [
+    {
+      "name": "Integration Test Project",
+      "description": "Project for integration testing",
+      "technologies": [
+        "React",
+        "Node.js"
+      ]
+    }
+  ]
+}

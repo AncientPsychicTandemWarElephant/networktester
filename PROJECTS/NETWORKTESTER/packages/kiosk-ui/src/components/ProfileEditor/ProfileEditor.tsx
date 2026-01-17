@@ -72,11 +72,13 @@ export const ProfileEditor = memo(function ProfileEditor({
 
       {/* Tabs */}
       <div className="border-b border-card-border">
-        <div className="flex gap-2 px-6 py-2">
+        <div className="flex gap-2 px-6 py-2" role="tablist" aria-label="Profile editor sections">
           {tabs.map((tab) => (
             <button
               key={tab.id}
               type="button"
+              role="tab"
+              aria-selected={activeTab === tab.id}
               onClick={() => setActiveTab(tab.id)}
               className={`
                 px-6 py-3 rounded-t-lg font-medium transition-colors focus-ring
@@ -122,7 +124,9 @@ export const ProfileEditor = memo(function ProfileEditor({
         <button
           type="button"
           onClick={onCancel}
-          className="w-[140px] h-[56px] rounded-xl font-bold text-lg bg-gray-700 hover:bg-gray-600 focus-ring btn-press"
+          className="w-[140px] h-[60px] rounded-xl font-bold text-lg bg-gray-700 hover:bg-gray-600 focus-ring btn-press"
+          aria-label="Cancel editing profile"
+          data-testid="cancel-button"
         >
           CANCEL
         </button>
@@ -131,11 +135,13 @@ export const ProfileEditor = memo(function ProfileEditor({
           onClick={handleSave}
           disabled={!hasChanges}
           className={`
-            w-[140px] h-[56px] rounded-xl font-bold text-lg focus-ring btn-press
+            w-[140px] h-[60px] rounded-xl font-bold text-lg focus-ring btn-press
             ${hasChanges
               ? 'bg-blue-600 hover:bg-blue-700'
               : 'bg-gray-700 text-gray-400 cursor-not-allowed'}
           `}
+          aria-label="Apply profile changes"
+          data-testid="apply-button"
         >
           APPLY
         </button>

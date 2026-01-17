@@ -228,11 +228,23 @@ export function useInitialization() {
     }
 
     if (abortRef.current) return;
+
+    // Step 2: Configure interfaces FIRST (sets up IPs and agent route)
+    setBootState('detecting');
+    newStatus.currentStep = 'Configuring interfaces...';
+    setStatus(prev => ({ ...prev, currentStep: newStatus.currentStep }));
+
+    const configured = await configureInterfaces();
+    newStatus.interfacesConfigured = configured;
+    setStatus(prev => ({ ...prev, ...newStatus, overallProgress: calculateProgress(newStatus) }));
+
+    if (abortRef.current) return;
+
+    // Step 3: Check adapters and agent
     setBootState('connecting');
     newStatus.currentStep = 'Connecting to agent...';
     setStatus(prev => ({ ...prev, currentStep: newStatus.currentStep }));
 
-    // Step 2: Check adapters and agent in parallel, configure interfaces
     let adaptersReady = false;
     let agentReady = false;
     let attempts = 0;
@@ -255,29 +267,18 @@ export function useInitialization() {
         newStatus.agentReady = agentReady;
       }
 
-      // If adapters are ready but agent isn't, try configuring interfaces
-      if (adaptersReady && !agentReady) {
-        setBootState('detecting');
-        newStatus.currentStep = 'Configuring interfaces...';
-        setStatus(prev => ({ ...prev, currentStep: newStatus.currentStep }));
-
-        const configured = await configureInterfaces();
-        if (configured) {
-          newStatus.interfacesConfigured = true;
-          // Recheck agent after configuration
-          agentReady = await checkAgent();
-          newStatus.agentReady = agentReady;
-        }
-      }
-
       // Update progress
       setStatus(prev => ({ ...prev, ...newStatus, overallProgress: calculateProgress(newStatus) }));
 
       // Exit if all checks pass
       if (adaptersReady && agentReady) {
-        newStatus.interfacesConfigured = true;
         updateCheck('interfaces', { status: 'pass', message: 'Ready' });
         break;
+      }
+
+      // If agent still not reachable, try reconfiguring
+      if (adaptersReady && !agentReady && attempts > 0 && attempts % 3 === 0) {
+        await configureInterfaces();
       }
 
       attempts++;

@@ -1,5 +1,8 @@
 // SOW-043: Known devices on the robotics network
 // Source: CLAUDE.md § Standard Robotics IP Addresses
+//
+// @deprecated SOW-105: Use useDeploymentConfig() hook with FALLBACK_KNOWN_DEVICES instead.
+// This file is kept for backwards compatibility but may be removed in future versions.
 
 export interface KnownDevice {
   ip: string;

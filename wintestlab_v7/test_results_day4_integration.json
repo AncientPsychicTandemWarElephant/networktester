@@ -1,0 +1,58 @@
+{
+  "total_tests": 9,
+  "passed": 1,
+  "failed": 8,
+  "success_rate": 11.11111111111111,
+  "duration_seconds": 0.14606,
+  "results": [
+    {
+      "test": "API Health Check",
+      "success": true,
+      "details": "Server status: healthy",
+      "timestamp": "2025-09-14T13:11:23.664515"
+    },
+    {
+      "test": "Database Connection",
+      "success": false,
+      "details": "Found tables: ",
+      "timestamp": "2025-09-14T13:11:23.670487"
+    },
+    {
+      "test": "Authentication",
+      "success": false,
+      "details": "Status: 503",
+      "timestamp": "2025-09-14T13:11:23.689931"
+    },
+    {
+      "test": "Reports API - List",
+      "success": false,
+      "details": "Status: 503",
+      "timestamp": "2025-09-14T13:11:23.707361"
+    },
+    {
+      "test": "Analytics API - Execution Summary",
+      "success": false,
+      "details": "Status: 404",
+      "timestamp": "2025-09-14T13:11:23.727679"
+    },
+    {
+      "test": "Dashboard API - Overview",
+      "success": false,
+      "details": "Status: 404",
+      "timestamp": "2025-09-14T13:11:23.744690"
+    },
+    {
+      "test": "Export API - Bulk Export",
+      "success": false,
+      "details": "Status: 404",
+      "timestamp": "2025-09-14T13:11:23.760955"
+    },
+    {
+      "test": "E2E Workflow - Create Report",
+      "success": false,
+      "details": "Status: 405",
+      "timestamp": "2025-09-14T13:11:23.794221"
+    }
+  ],
+  "timestamp": "2025-09-14T13:11:23.794725"
+}

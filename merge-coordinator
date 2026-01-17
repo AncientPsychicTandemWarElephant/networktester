@@ -1,0 +1,4 @@
+#!/bin/bash
+# Global helper - start merge coordinator from anywhere
+cd /home/nicktrevean/PROJECTS/FMEASTUDIO
+./.orchestrator/merge-coordinator.sh

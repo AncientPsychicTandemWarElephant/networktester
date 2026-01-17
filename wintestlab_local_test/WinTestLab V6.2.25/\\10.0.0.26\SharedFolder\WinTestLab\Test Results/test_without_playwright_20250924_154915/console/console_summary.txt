@@ -1,0 +1,10 @@
+Console Capture Summary for Test: test_without_playwright
+============================================================
+Timestamp: 20250924_154915
+Total Messages: 0
+Errors: 0
+Warnings: 0
+Info: 0
+Debug: 0
+
+Storage: Samba Share

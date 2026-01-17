@@ -1,4 +1,5 @@
 // SOW-019: Channel Control Popup with mode selection and level slider
+// SOW-027: Added AUTO RAMP mode
 
 import { useState, useEffect, useCallback } from 'react';
 import type { ChannelState, ChannelMode } from './types';
@@ -8,6 +9,8 @@ export interface ChannelControlPopupProps {
   isOpen: boolean;
   channels: ChannelState[];
   onApplyMode: (channels: string[], mode: ChannelMode, level?: number) => void;
+  onStartAutoRamp?: (channels: string[]) => void;  // SOW-027
+  isAutoRamping?: boolean;  // SOW-027
   onClose: () => void;
 }
 
@@ -15,10 +18,12 @@ export function ChannelControlPopup({
   isOpen,
   channels,
   onApplyMode,
+  onStartAutoRamp,
+  isAutoRamping = false,
   onClose,
 }: ChannelControlPopupProps) {
   const [selectedChannels, setSelectedChannels] = useState<Set<string>>(new Set());
-  const [selectedMode, setSelectedMode] = useState<ChannelMode | 'stop'>('10s');
+  const [selectedMode, setSelectedMode] = useState<ChannelMode | 'stop' | 'auto'>('10s');
   const [constLevel, setConstLevel] = useState(50);
 
   // Reset selection when popup opens
@@ -61,12 +66,21 @@ export function ChannelControlPopup({
       return;
     }
 
+    // SOW-027: Handle AUTO RAMP mode
+    if (selectedMode === 'auto') {
+      if (onStartAutoRamp) {
+        onStartAutoRamp(Array.from(selectedChannels));
+      }
+      onClose();
+      return;
+    }
+
     const mode: ChannelMode = selectedMode === 'stop' ? 'idle' : selectedMode;
     const level = selectedMode === 'const' ? constLevel : undefined;
 
     onApplyMode(Array.from(selectedChannels), mode, level);
     onClose();
-  }, [selectedChannels, selectedMode, constLevel, onApplyMode, onClose]);
+  }, [selectedChannels, selectedMode, constLevel, onApplyMode, onStartAutoRamp, onClose]);
 
   // Get channel state by name
   const getChannel = (name: string): ChannelState | undefined => {
@@ -167,6 +181,26 @@ export function ChannelControlPopup({
                   {label}
                 </button>
               ))}
+              {/* SOW-027: AUTO RAMP button */}
+              {onStartAutoRamp && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedMode('auto')}
+                  disabled={isAutoRamping}
+                  className={`px-4 h-[60px] min-w-[100px] rounded-lg font-bold text-sm transition-all focus-ring
+                    ${selectedMode === 'auto'
+                      ? 'bg-blue-600 text-white'
+                      : isAutoRamping
+                        ? 'bg-blue-800 text-blue-300 cursor-not-allowed'
+                        : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                    }
+                  `}
+                  aria-label="Set mode to auto ramp"
+                  data-testid="mode-auto"
+                >
+                  {isAutoRamping ? 'RAMPING...' : 'AUTO RAMP'}
+                </button>
+              )}
             </div>
           </div>
 

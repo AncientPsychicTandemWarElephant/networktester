@@ -138,3 +138,47 @@ export function getTimeTicks(duration: number): number[] {
   }
   return ticks;
 }
+
+// SOW-082: Video plot metrics (frame timing for sparkline)
+// Note: Different from VideoMetricsData which is per-test summary
+export interface VideoPlotMetrics {
+  frameCount: number;
+  frameTimings: number[];      // Inter-frame intervals in ms (for sparkline)
+  avgJitterMs: number;
+  maxJitterMs: number;
+  droppedFrames: number;
+  targetIntervalMs: number;    // 33.3 for 30fps, 16.7 for 60fps
+}
+
+// SOW-082: Lidar plot metrics (scan timing for sparkline)
+// Note: Different from LidarMetricsData which is per-test summary
+export interface LidarPlotMetrics {
+  scanCount: number;
+  expectedScans: number;
+  scanTimings: number[];       // Interval between scan completions (for sparkline)
+  avgIntervalMs: number;
+  packetsReceived: number;
+  packetsExpected: number;
+  packetsLost: number;
+  lossPercent: number;
+}
+
+// SOW-082: RS485 plot metrics (RTT timeline for sparkline)
+// Note: Different from Rs485MetricsData which is per-test summary
+export interface Rs485PlotMetrics {
+  commandCount: number;
+  successCount: number;
+  failCount: number;
+  rttValues: number[];         // RTT for each command in ms (for sparkline)
+  medianRttMs: number;
+  p95RttMs: number;
+  maxRttMs: number;
+  avgRttMs: number;
+}
+
+// SOW-082: Union type for segment plot data
+export type SegmentPlotData =
+  | { type: 'video'; metrics: VideoPlotMetrics }
+  | { type: 'lidar'; metrics: LidarPlotMetrics }
+  | { type: 'rs485'; metrics: Rs485PlotMetrics }
+  | { type: 'bulk'; metrics: null };

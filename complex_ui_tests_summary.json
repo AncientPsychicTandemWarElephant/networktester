@@ -1,0 +1,56 @@
+{
+  "created_at": "2025-07-21T00:06:43.032905",
+  "total_tests": 10,
+  "created": 6,
+  "failed": 4,
+  "tests": [
+    {
+      "test_id": "complex_workflow_1753056397_1",
+      "test_name": "Multi-Agent Collaboration Workflow Test",
+      "priority": "critical",
+      "file": "/home/nicktrevean/roadmap-app/planner-interface/tests/complex_workflow_1753056397_1.js"
+    },
+    {
+      "test_id": "complex_workflow_1753056398_2",
+      "test_name": "UI Stress & Performance Test",
+      "priority": "critical",
+      "file": "/home/nicktrevean/roadmap-app/planner-interface/tests/complex_workflow_1753056398_2.js"
+    },
+    {
+      "test_id": "complex_workflow_1753056399_4",
+      "test_name": "Real-time Synchronization Test",
+      "priority": "critical",
+      "file": "/home/nicktrevean/roadmap-app/planner-interface/tests/complex_workflow_1753056399_4.js"
+    },
+    {
+      "test_id": "complex_workflow_1753056400_6",
+      "test_name": "Cross-Feature Integration Test",
+      "priority": "high",
+      "file": "/home/nicktrevean/roadmap-app/planner-interface/tests/complex_workflow_1753056400_6.js"
+    },
+    {
+      "test_id": "complex_workflow_1753056401_8",
+      "test_name": "Notification & Alert System Test",
+      "priority": "high",
+      "file": "/home/nicktrevean/roadmap-app/planner-interface/tests/complex_workflow_1753056401_8.js"
+    },
+    {
+      "test_id": "complex_workflow_1753056402_10",
+      "test_name": "Session & State Management Test",
+      "priority": "high",
+      "file": "/home/nicktrevean/roadmap-app/planner-interface/tests/complex_workflow_1753056402_10.js"
+    }
+  ],
+  "test_descriptions": {
+    "Multi-Agent Collaboration Workflow Test": "Tests complex scenarios where multiple agents collaborate on interconnected tasks, share information via chat, update progress simultaneously, and handle task dependencies. Validates UI updates across all components.",
+    "UI Stress & Performance Test": "Stress tests UI with extreme data volumes: 50+ agents, 500+ tasks, 1000+ activity logs, 100+ tests running. Monitors rendering performance, scroll behavior, memory usage, and responsiveness.",
+    "Error Recovery & Resilience Test": "Tests UI behavior during various failure scenarios: network disconnections, API errors, WebSocket failures, invalid data, and recovery mechanisms. Validates graceful degradation and error messaging.",
+    "Real-time Synchronization Test": "Tests real-time updates across multiple browser sessions, ensuring all users see consistent data when agents update status, tasks change, tests complete, and chat messages arrive.",
+    "Complex Search & Filter Test": "Tests advanced search functionality across all UI components: agents, tasks, tests, wiki, activity logs. Includes multi-criteria filters, date ranges, regex patterns, and cross-component search.",
+    "Cross-Feature Integration Test": "Tests complex interactions between different features: Wiki links in tasks, task references in chat, test results affecting task status, agent avatars reflecting current activity across all views.",
+    "Data Import/Export Workflow Test": "Tests complete data portability workflows: exporting projects, tasks, test results, and configurations; importing from various formats; backup/restore functionality; data migration scenarios.",
+    "Notification & Alert System Test": "Tests all notification scenarios: task assignments, test completions, agent disconnections, system alerts, @mentions in chat, threshold warnings, and notification preferences.",
+    "Theme & Accessibility Test": "Tests UI across different themes (light/dark/high-contrast), screen readers, keyboard navigation, color blind modes, zoom levels, and responsive breakpoints.",
+    "Session & State Management Test": "Tests complex session scenarios: multiple browser tabs, session persistence, state recovery after crashes, undo/redo functionality, and concurrent user actions."
+  }
+}

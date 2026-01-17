@@ -1,0 +1,33 @@
+{
+  "type": "execute_deep_test",
+  "test_id": "tech_tree_keyboard_shortcuts",
+  "headless": false,
+  "stream_feedback": true,
+  "config": {
+    "test_type": "actions",
+    "url": "http://10.0.0.24:4004/tech-tree.html",
+    "browser": "chromium",
+    "headless": false,
+    "timeout": 160,
+    "hold_after": 8,
+    "actions": [
+      {"type": "navigate", "value": "http://10.0.0.24:4004/tech-tree.html"},
+      {"type": "wait", "value": 2.5},
+      {"type": "press", "target": "body", "value": "Alt+s"},
+      {"type": "wait", "value": 0.5},
+      {"type": "press", "target": "body", "value": "Ctrl+z"},
+      {"type": "wait", "value": 0.6},
+      {"type": "press", "target": "body", "value": "Shift+c"},
+      {"type": "wait", "value": 1.0},
+      {"type": "screenshot", "options": {"path": "tech_tree_keyboard_shortcuts.png", "full_page": true}},
+      {"type": "wait", "value": 3.0}
+    ],
+    "diagnostics": {
+      "capture_console": true,
+      "capture_network": true,
+      "capture_dom": true,
+      "capture_performance": true,
+      "capture_screenshots": true
+    }
+  }
+}

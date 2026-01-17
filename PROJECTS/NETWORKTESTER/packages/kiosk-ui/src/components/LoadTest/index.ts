@@ -14,6 +14,9 @@ export { AggregateDisplay, type AggregateDisplayProps } from './AggregateDisplay
 // SOW-031: Throughput Plot
 export { ThroughputPlot, type ThroughputPlotProps, type ThroughputYAxisState, type ThroughputDataPoint } from './ThroughputPlot';
 
+// SOW-106 R4: Analysis Time Estimate
+export { AnalysisTimeEstimate, type AnalysisTimeEstimateProps } from './AnalysisTimeEstimate';
+
 // SOW-025: Profile Management
 export { ProfileMenu, type ProfileMenuProps } from './ProfileMenu';
 export { ProfileSettingsPanel, type ProfileSettingsPanelProps } from './ProfileSettingsPanel';
@@ -47,6 +50,7 @@ export {
   createDefaultPlan,
   BUILT_IN_PRESETS,  // SOW-027
   getPresetById,     // SOW-027
+  calculatePlanAnalysisTime,  // SOW-106 R4
 } from './types';
 
 // SOW-031: Plot constants

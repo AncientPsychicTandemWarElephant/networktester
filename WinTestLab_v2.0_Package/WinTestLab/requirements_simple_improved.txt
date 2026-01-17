@@ -1,0 +1,29 @@
+# WinTestLab Simple Requirements - Improved Version
+# Python 3.9+ required (3.10+ recommended)
+# Windows 10 1803+ recommended for Playwright
+
+# GUI Framework
+PyQt6>=6.6.0
+PyQt6-sip>=13.6.0
+PyQt6-Qt6>=6.6.0
+qasync>=0.27.0  # Required for async operations in Qt
+
+# WebSocket Communication
+websockets>=12.0
+
+# Testing Framework
+playwright>=1.40.0
+
+# Windows-specific
+pywin32>=305  # Windows API access
+colorama>=0.4.6  # Terminal colors on Windows
+
+# Network utilities
+netifaces>=0.11.0  # Network interface detection
+
+# Basic utilities
+python-dotenv>=1.0.0
+python-json-logger>=2.0.7  # Structured logging
+
+# Optional but recommended
+psutil>=5.9.0  # System monitoring

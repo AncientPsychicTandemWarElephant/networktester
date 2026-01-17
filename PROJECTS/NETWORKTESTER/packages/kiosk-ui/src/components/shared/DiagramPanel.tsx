@@ -10,15 +10,18 @@ export interface DiagramPanelProps {
   tetherStatus: TetherStatus;
   activeColor?: 'green' | 'orange';
   statusLabelOverride?: string;
-  // Agent visualization
-  showAgent?: boolean;
-  agentConnected?: boolean;
+  // Tester visualization (the device being tested)
+  showTester?: boolean;
+  testerConnected?: boolean;
   // Channel count control (arrow-based)
   channelCount?: number;
   maxChannels?: number;
   onIncrementChannels?: () => void;
   onDecrementChannels?: () => void;
   canEditChannels?: boolean;
+  // Auto-detect channels
+  onAutoDetect?: () => void;
+  isAutoDetecting?: boolean;
 }
 
 // Max channels constant
@@ -108,13 +111,15 @@ export function DiagramPanel({
   tetherStatus,
   activeColor = 'green',
   statusLabelOverride,
-  showAgent = true,
-  agentConnected = true,
+  showTester = true,
+  testerConnected = true,
   channelCount = MAX_CHANNELS,
   maxChannels = MAX_CHANNELS,
   onIncrementChannels,
   onDecrementChannels,
   canEditChannels = true,
+  onAutoDetect,
+  isAutoDetecting = false,
 }: DiagramPanelProps) {
   const tetherConfig = TETHER_CONFIG[tetherStatus];
   const activeCount = channels.filter((c) => c.isActive).length;
@@ -194,15 +199,14 @@ export function DiagramPanel({
     >
       {/* Horizontal layout: Network Tester - Tether - BRIX/Agent stack */}
       <div className="flex items-start justify-center gap-4 h-full">
-        {/* Network Tester Box - 2 lines, smaller text, taller box */}
-        <div className="w-[120px] h-[110px] border-2 border-blue-500 rounded-lg flex flex-col items-center justify-center bg-blue-500/10 flex-shrink-0 mt-4">
-          <span className="text-2xl mb-1">🖥️</span>
-          <span className="font-bold text-xs text-center leading-tight">NETWORK</span>
-          <span className="font-bold text-xs text-center leading-tight">TESTER</span>
+        {/* Agent Box (Kiosk/Pi that runs tests) */}
+        <div className="w-[100px] h-[90px] border-2 border-blue-500 rounded-lg flex flex-col items-center justify-center bg-blue-500/10 flex-shrink-0 mt-1">
+          <span className="text-xl mb-0.5">🖥️</span>
+          <span className="font-bold text-xs text-center leading-tight">AGENT</span>
         </div>
 
         {/* Tether Connection Line */}
-        <div className="flex flex-col items-center flex-shrink-0 mt-10" data-testid="tether-connection">
+        <div className="flex flex-col items-center flex-shrink-0 mt-6" data-testid="tether-connection">
           <div className="flex items-center">
             <div className={`w-10 h-1 ${tetherLineColor}`} />
             <span className={`text-xs px-2 py-1 rounded font-medium ${tetherLabelBg}`}>TETHER</span>
@@ -213,8 +217,8 @@ export function DiagramPanel({
           </span>
         </div>
 
-        {/* Right side: BRIX + Connection Lines + Agent (vertical stack) */}
-        <div className="flex flex-col items-center mt-4">
+        {/* Right side: BRIX + Connection Lines + Tester (vertical stack) */}
+        <div className="flex flex-col items-center mt-1">
           {/* BRIX Module with Arrow Controls */}
           <div className="flex items-center gap-2">
             {/* Left Arrow - Decrease Channels */}
@@ -226,7 +230,7 @@ export function DiagramPanel({
 
             {/* BRIX Box */}
             <div
-              className={`w-[200px] h-[90px] border-2 rounded-lg p-2 ${currentColors.border} ${currentColors.bg}`}
+              className={`w-[200px] h-[80px] border-2 rounded-lg p-1.5 ${currentColors.border} ${currentColors.bg}`}
               aria-label={`BRIX Module: ${activeCount} channels active`}
               data-testid="brix-module"
             >
@@ -241,9 +245,30 @@ export function DiagramPanel({
             />
           </div>
 
-          {/* Connection Lines between BRIX and Agent - uses flex to align with channel icons */}
-          {showAgent && (
-            <div className="flex gap-1.5 justify-center h-[30px]" data-testid="connection-lines">
+          {/* Auto-detect Button */}
+          {canEditChannels && onAutoDetect && (
+            <button
+              type="button"
+              onClick={onAutoDetect}
+              disabled={isAutoDetecting}
+              className={`mt-0.5 px-2 py-1 rounded text-[11px] font-medium transition-all focus-ring
+                flex items-center gap-1 mx-auto
+                ${isAutoDetecting
+                  ? 'bg-gray-700/50 text-gray-400 cursor-wait'
+                  : 'bg-purple-600/80 hover:bg-purple-500 text-white active:scale-95'
+                }
+              `}
+              aria-label="Auto-detect connected channels"
+              data-testid="auto-detect-btn"
+            >
+              <span className="text-xs">{isAutoDetecting ? '⏳' : '🔍'}</span>
+              <span>{isAutoDetecting ? 'Detecting...' : 'Auto-detect'}</span>
+            </button>
+          )}
+
+          {/* Connection Lines between BRIX and Tester - uses flex to align with channel icons */}
+          {showTester && (
+            <div className="flex gap-1.5 justify-center h-[20px]" data-testid="connection-lines">
               {channels.slice(0, MAX_CHANNELS).map((ch, idx) => (
                 <div
                   key={`line-${ch.channel}`}
@@ -259,17 +284,17 @@ export function DiagramPanel({
             </div>
           )}
 
-          {/* Agent Box */}
-          {showAgent && (
+          {/* Tester Box (device under test) */}
+          {showTester && (
             <div
-              className="w-[200px] h-[80px] border-2 border-gray-500 rounded-lg p-2 bg-gray-500/10 flex flex-col items-center justify-center"
-              aria-label={`Agent: ${agentConnected ? 'connected' : 'offline'}`}
-              data-testid="agent-box"
+              className="w-[200px] h-[60px] border-2 border-gray-500 rounded-lg p-1 bg-gray-500/10 flex flex-col items-center justify-center"
+              aria-label={`Tester: ${testerConnected ? 'connected' : 'offline'}`}
+              data-testid="tester-box"
             >
-              <span className="font-bold text-sm block text-center mb-1 whitespace-nowrap">
-                AGENT{!agentConnected && ' (OFFLINE)'}
+              <span className="font-bold text-xs block text-center mb-0.5 whitespace-nowrap">
+                TESTER{!testerConnected && ' (OFFLINE)'}
               </span>
-              {renderChannelGrid('agent')}
+              {renderChannelGrid('tester')}
             </div>
           )}
         </div>

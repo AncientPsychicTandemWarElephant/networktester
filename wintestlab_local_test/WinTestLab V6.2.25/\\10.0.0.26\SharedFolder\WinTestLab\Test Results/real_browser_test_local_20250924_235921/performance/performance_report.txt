@@ -1,0 +1,13 @@
+Performance Report for Test: real_browser_test_local
+============================================================
+
+Performance Score: 100/100 (Good)
+
+Core Web Vitals:
+  LCP: Nonems
+  FID: Nonems
+  CLS: None
+  FCP: 1196ms
+  TTFB: 490.5ms
+
+Storage: Samba Share

@@ -1,0 +1,184 @@
+{
+  "summary": {},
+  "suites": {
+    "integration": {
+      "name": "integration",
+      "startTime": 1757977429305,
+      "endTime": 1757977462097,
+      "passed": 0,
+      "failed": 0,
+      "skipped": 0,
+      "duration": 32792,
+      "tests": [
+        {
+          "file": "./integration-test-plan.js",
+          "passed": 0,
+          "failed": 0,
+          "skipped": 0,
+          "duration": 0,
+          "output": "",
+          "errors": "npm warn exec The following package was not found and will be installed: jest@30.1.3\nnpm warn deprecated inflight@1.0.6: This module is not supported, and leaks memory. Do not use it. Check out lru-cache if you want a good and tested way to coalesce async requests by a key value, which is much more comprehensive and powerful.\nnpm warn deprecated glob@7.2.3: Glob versions prior to v9 are no longer supported\nError: Could not resolve a module for a custom reporter.\n  Module name: jest-html-reporters\n    at /home/nicktrevean/.npm/_npx/b8d86e6551a4f492/node_modules/jest-config/build/index.js:1551:15\n    at Array.map (<anonymous>)\n    at normalizeReporters (/home/nicktrevean/.npm/_npx/b8d86e6551a4f492/node_modules/jest-config/build/index.js:1539:20)\n    at /home/nicktrevean/.npm/_npx/b8d86e6551a4f492/node_modules/jest-config/build/index.js:1760:17\n    at Array.reduce (<anonymous>)\n    at normalize (/home/nicktrevean/.npm/_npx/b8d86e6551a4f492/node_modules/jest-config/build/index.js:1658:14)\n    at readConfig (/home/nicktrevean/.npm/_npx/b8d86e6551a4f492/node_modules/jest-config/build/index.js:928:36)\n    at async readConfigs (/home/nicktrevean/.npm/_npx/b8d86e6551a4f492/node_modules/jest-config/build/index.js:1168:26)\n    at async runCLI (/home/nicktrevean/.npm/_npx/b8d86e6551a4f492/node_modules/@jest/core/build/index.js:1397:7)\n    at async Object.run (/home/nicktrevean/.npm/_npx/b8d86e6551a4f492/node_modules/jest-cli/build/index.js:656:9)\n",
+          "exitCode": 1
+        },
+        {
+          "file": "./cross-module-integration-tests.js",
+          "passed": 0,
+          "failed": 0,
+          "skipped": 0,
+          "duration": 0,
+          "output": "",
+          "errors": "Error: Could not resolve a module for a custom reporter.\n  Module name: jest-html-reporters\n    at /home/nicktrevean/.npm/_npx/b8d86e6551a4f492/node_modules/jest-config/build/index.js:1551:15\n    at Array.map (<anonymous>)\n    at normalizeReporters (/home/nicktrevean/.npm/_npx/b8d86e6551a4f492/node_modules/jest-config/build/index.js:1539:20)\n    at /home/nicktrevean/.npm/_npx/b8d86e6551a4f492/node_modules/jest-config/build/index.js:1760:17\n    at Array.reduce (<anonymous>)\n    at normalize (/home/nicktrevean/.npm/_npx/b8d86e6551a4f492/node_modules/jest-config/build/index.js:1658:14)\n    at readConfig (/home/nicktrevean/.npm/_npx/b8d86e6551a4f492/node_modules/jest-config/build/index.js:928:36)\n    at async readConfigs (/home/nicktrevean/.npm/_npx/b8d86e6551a4f492/node_modules/jest-config/build/index.js:1168:26)\n    at async runCLI (/home/nicktrevean/.npm/_npx/b8d86e6551a4f492/node_modules/@jest/core/build/index.js:1397:7)\n    at async Object.run (/home/nicktrevean/.npm/_npx/b8d86e6551a4f492/node_modules/jest-cli/build/index.js:656:9)\n",
+          "exitCode": 1
+        }
+      ]
+    },
+    "e2e": {
+      "name": "e2e",
+      "startTime": 1757977462111,
+      "endTime": 1757977464999,
+      "passed": 0,
+      "failed": 0,
+      "skipped": 0,
+      "duration": 2888,
+      "tests": [
+        {
+          "file": "./e2e-user-workflows-tests.js",
+          "passed": 0,
+          "failed": 0,
+          "skipped": 0,
+          "duration": 0,
+          "output": "",
+          "errors": "Error: Could not resolve a module for a custom reporter.\n  Module name: jest-html-reporters\n    at /home/nicktrevean/.npm/_npx/b8d86e6551a4f492/node_modules/jest-config/build/index.js:1551:15\n    at Array.map (<anonymous>)\n    at normalizeReporters (/home/nicktrevean/.npm/_npx/b8d86e6551a4f492/node_modules/jest-config/build/index.js:1539:20)\n    at /home/nicktrevean/.npm/_npx/b8d86e6551a4f492/node_modules/jest-config/build/index.js:1760:17\n    at Array.reduce (<anonymous>)\n    at normalize (/home/nicktrevean/.npm/_npx/b8d86e6551a4f492/node_modules/jest-config/build/index.js:1658:14)\n    at readConfig (/home/nicktrevean/.npm/_npx/b8d86e6551a4f492/node_modules/jest-config/build/index.js:928:36)\n    at async readConfigs (/home/nicktrevean/.npm/_npx/b8d86e6551a4f492/node_modules/jest-config/build/index.js:1168:26)\n    at async runCLI (/home/nicktrevean/.npm/_npx/b8d86e6551a4f492/node_modules/@jest/core/build/index.js:1397:7)\n    at async Object.run (/home/nicktrevean/.npm/_npx/b8d86e6551a4f492/node_modules/jest-cli/build/index.js:656:9)\n",
+          "exitCode": 1
+        }
+      ]
+    },
+    "performance": {
+      "name": "performance",
+      "startTime": 1757977465000,
+      "endTime": 1757977468057,
+      "passed": 0,
+      "failed": 0,
+      "skipped": 0,
+      "duration": 3057,
+      "tests": [
+        {
+          "file": "./performance-integration-tests.js",
+          "passed": 0,
+          "failed": 0,
+          "skipped": 0,
+          "duration": 0,
+          "output": "",
+          "errors": "Error: Could not resolve a module for a custom reporter.\n  Module name: jest-html-reporters\n    at /home/nicktrevean/.npm/_npx/b8d86e6551a4f492/node_modules/jest-config/build/index.js:1551:15\n    at Array.map (<anonymous>)\n    at normalizeReporters (/home/nicktrevean/.npm/_npx/b8d86e6551a4f492/node_modules/jest-config/build/index.js:1539:20)\n    at /home/nicktrevean/.npm/_npx/b8d86e6551a4f492/node_modules/jest-config/build/index.js:1760:17\n    at Array.reduce (<anonymous>)\n    at normalize (/home/nicktrevean/.npm/_npx/b8d86e6551a4f492/node_modules/jest-config/build/index.js:1658:14)\n    at readConfig (/home/nicktrevean/.npm/_npx/b8d86e6551a4f492/node_modules/jest-config/build/index.js:928:36)\n    at async readConfigs (/home/nicktrevean/.npm/_npx/b8d86e6551a4f492/node_modules/jest-config/build/index.js:1168:26)\n    at async runCLI (/home/nicktrevean/.npm/_npx/b8d86e6551a4f492/node_modules/@jest/core/build/index.js:1397:7)\n    at async Object.run (/home/nicktrevean/.npm/_npx/b8d86e6551a4f492/node_modules/jest-cli/build/index.js:656:9)\n",
+          "exitCode": 1
+        }
+      ]
+    }
+  },
+  "startTime": 1757977429085,
+  "endTime": 1757977468057,
+  "environment": "development",
+  "config": {
+    "environments": {
+      "development": {
+        "api": "http://localhost:3001",
+        "frontend": "http://localhost:3000",
+        "database": "claudetechmap_dev_test",
+        "websocket": "ws://localhost:3001/ws"
+      },
+      "staging": {
+        "api": "https://staging-api.claudetechmap.com",
+        "frontend": "https://staging.claudetechmap.com",
+        "database": "claudetechmap_staging_test",
+        "websocket": "wss://staging-api.claudetechmap.com/ws"
+      },
+      "production": {
+        "api": "https://api.claudetechmap.com",
+        "frontend": "https://claudetechmap.com",
+        "database": "claudetechmap_prod_test",
+        "websocket": "wss://api.claudetechmap.com/ws"
+      }
+    },
+    "testSuites": {
+      "integration": {
+        "files": [
+          "./integration-test-plan.js",
+          "./cross-module-integration-tests.js"
+        ],
+        "timeout": 300000,
+        "retries": 2,
+        "parallel": true,
+        "maxWorkers": 4
+      },
+      "e2e": {
+        "files": [
+          "./e2e-user-workflows-tests.js"
+        ],
+        "timeout": 600000,
+        "retries": 1,
+        "parallel": false,
+        "maxWorkers": 1,
+        "browser": {
+          "headless": true,
+          "viewport": {
+            "width": 1920,
+            "height": 1080
+          },
+          "slowMo": 0
+        }
+      },
+      "performance": {
+        "files": [
+          "./performance-integration-tests.js"
+        ],
+        "timeout": 1800000,
+        "retries": 0,
+        "parallel": false,
+        "maxWorkers": 1
+      }
+    },
+    "reporting": {
+      "formats": [
+        "json",
+        "html",
+        "junit"
+      ],
+      "outputDir": "./test-results",
+      "coverage": {
+        "enabled": true,
+        "threshold": {
+          "global": 80,
+          "functions": 75,
+          "lines": 80,
+          "branches": 70
+        }
+      },
+      "screenshots": {
+        "onFailure": true,
+        "onSuccess": false,
+        "path": "./test-results/screenshots"
+      }
+    },
+    "cicd": {
+      "jenkins": {
+        "pipeline": "claudetechmap-tests",
+        "triggers": [
+          "push",
+          "pull_request"
+        ],
+        "artifacts": [
+          "test-results/**/*",
+          "coverage/**/*"
+        ]
+      },
+      "github": {
+        "workflow": ".github/workflows/test-automation.yml",
+        "statusChecks": [
+          "integration-tests",
+          "e2e-tests",
+          "performance-tests"
+        ]
+      }
+    }
+  }
+}

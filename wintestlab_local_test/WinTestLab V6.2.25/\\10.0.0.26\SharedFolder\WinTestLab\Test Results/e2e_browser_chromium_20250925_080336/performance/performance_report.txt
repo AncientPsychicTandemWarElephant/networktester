@@ -1,0 +1,13 @@
+Performance Report for Test: e2e_browser_chromium
+============================================================
+
+Performance Score: 100/100 (Good)
+
+Core Web Vitals:
+  LCP: Nonems
+  FID: Nonems
+  CLS: None
+  FCP: 72ms
+  TTFB: Nonems
+
+Storage: Samba Share

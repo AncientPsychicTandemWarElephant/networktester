@@ -30,12 +30,25 @@ export const TestPageFooter = memo(function TestPageFooter({
   const isRunning = testState === 'running';
   const isPaused = testState === 'paused';
   const isCompleted = testState === 'completed';
+  // SOW-055: Cooldown state for RX metrics collection
+  const isCooldown = testState === 'cooldown';
 
   return (
-    <footer className="h-[80px] border-t border-card-border px-6 flex items-center justify-between">
-      {/* Left side - Profile indicator for production mode */}
+    <footer className="h-[80px] flex-shrink-0 border-t border-card-border px-6 flex items-center justify-between">
+      {/* Left side - Profile indicator or Cooldown indicator */}
       <div className="flex gap-3 items-center">
-        {config.mode === 'production' && profile && (
+        {/* SOW-055: Cooldown indicator */}
+        {isCooldown && (
+          <div
+            className="px-4 py-2 rounded-xl bg-blue-900/50 border border-blue-500
+              flex items-center gap-2 text-blue-300 animate-pulse"
+            data-testid="cooldown-indicator"
+          >
+            <span className="text-blue-400">⏳</span>
+            <span>Cooldown - Fetching RX Metrics...</span>
+          </div>
+        )}
+        {config.mode === 'production' && profile && !isCooldown && (
           <div
             className="px-4 py-2 rounded-xl bg-gray-800 border border-gray-600
               flex items-center gap-2 text-gray-300"
@@ -69,7 +82,8 @@ export const TestPageFooter = memo(function TestPageFooter({
           </button>
         )}
 
-        {isRunning && (
+        {/* SOW-055: Show STOP button during running OR cooldown state */}
+        {(isRunning || isCooldown) && (
           <button
             type="button"
             onClick={onStopTest}

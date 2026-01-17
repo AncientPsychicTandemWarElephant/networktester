@@ -1,0 +1,115 @@
+{
+  "schemaVersion": "1.0",
+  "description": "SOW-107 REQ-12: Test categories for automated suite testing",
+  "categories": {
+    "A": {
+      "id": "A",
+      "name": "Single Channel iPerf3 TCP",
+      "description": "Basic TCP throughput on single channel",
+      "profiles": ["single-ch-tcp-1", "single-ch-tcp-2", "single-ch-tcp-3"],
+      "channels": [1],
+      "estimatedDuration": 15,
+      "prerequisites": []
+    },
+    "B": {
+      "id": "B",
+      "name": "Single Channel iPerf3 UDP",
+      "description": "UDP throughput on single channel",
+      "profiles": ["single-ch-udp-1", "single-ch-udp-2"],
+      "channels": [1],
+      "estimatedDuration": 10,
+      "prerequisites": ["A"]
+    },
+    "C": {
+      "id": "C",
+      "name": "Multi-Channel TCP",
+      "description": "TCP throughput across multiple channels",
+      "profiles": ["multi-ch-tcp-2", "multi-ch-tcp-3", "multi-ch-tcp-4"],
+      "channels": [1, 2, 3, 4],
+      "estimatedDuration": 20,
+      "prerequisites": ["A", "B"]
+    },
+    "D": {
+      "id": "D",
+      "name": "Multi-Channel UDP",
+      "description": "UDP throughput across multiple channels",
+      "profiles": ["multi-ch-udp-2", "multi-ch-udp-4"],
+      "channels": [1, 2, 3, 4],
+      "estimatedDuration": 15,
+      "prerequisites": ["C"]
+    },
+    "E": {
+      "id": "E",
+      "name": "RS485 Serial",
+      "description": "RS485 serial communication tests",
+      "profiles": ["rs485-basic", "rs485-stress"],
+      "channels": [1],
+      "estimatedDuration": 10,
+      "prerequisites": ["A"]
+    },
+    "F": {
+      "id": "F",
+      "name": "Lidar VLP-16",
+      "description": "Velodyne VLP-16 Lidar simulation",
+      "profiles": ["lidar-vlp16-basic", "lidar-vlp16-stress"],
+      "channels": [1],
+      "estimatedDuration": 15,
+      "prerequisites": ["B"]
+    },
+    "G": {
+      "id": "G",
+      "name": "Lidar MID-360",
+      "description": "Livox MID-360 Lidar simulation",
+      "profiles": ["lidar-mid360-basic", "lidar-mid360-stress"],
+      "channels": [1],
+      "estimatedDuration": 15,
+      "prerequisites": ["F"]
+    },
+    "H": {
+      "id": "H",
+      "name": "Video SD",
+      "description": "SD video streaming tests",
+      "profiles": ["video-sd-single", "video-sd-multi"],
+      "channels": [1, 2],
+      "estimatedDuration": 20,
+      "prerequisites": ["C"]
+    },
+    "I": {
+      "id": "I",
+      "name": "Video HD",
+      "description": "HD video streaming tests",
+      "profiles": ["video-hd-single", "video-hd-multi"],
+      "channels": [1, 2],
+      "estimatedDuration": 25,
+      "prerequisites": ["H"]
+    },
+    "J": {
+      "id": "J",
+      "name": "Video 4K",
+      "description": "4K video streaming tests",
+      "profiles": ["video-4k-single"],
+      "channels": [1],
+      "estimatedDuration": 30,
+      "prerequisites": ["I"]
+    },
+    "K": {
+      "id": "K",
+      "name": "Mixed Traffic",
+      "description": "Combined traffic types",
+      "profiles": ["mixed-video-rs485", "mixed-lidar-tcp", "mixed-all"],
+      "channels": [1, 2, 3, 4],
+      "estimatedDuration": 30,
+      "prerequisites": ["D", "E", "G"]
+    },
+    "L": {
+      "id": "L",
+      "name": "Stress Testing",
+      "description": "Extended duration stress tests",
+      "profiles": ["stress-30min", "stress-60min"],
+      "channels": [1, 2, 3, 4],
+      "estimatedDuration": 120,
+      "prerequisites": ["K"]
+    }
+  },
+  "suiteOrder": ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L"]
+}

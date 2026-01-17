@@ -1,0 +1,17 @@
+WinTestLab v1.2.0 - Viewport Fix Release
+=========================================
+Release Date: 2025-09-07
+
+CRITICAL FIX:
+- Fixed browser viewport sizing issue
+- Browser now displays full 1920x1080 resolution
+- Previously only showed top-left quarter of page
+
+IMPROVEMENTS:
+- All UI elements now accessible
+- No more "element outside viewport" errors  
+- Storyboard button clickable
+- Expected test pass rate: 80%+ (was 0%)
+
+Files Updated:
+- simple_main_fixed.py (lines 109-122)

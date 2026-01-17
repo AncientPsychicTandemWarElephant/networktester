@@ -1,0 +1,22 @@
+#!/bin/bash
+# canvas-gantt - Show Gantt chart
+# Usage: canvas-gantt "Title" '[{"id":"1","name":"Task","start":"2025-01-01","end":"2025-01-05","status":"new"}]'
+
+TITLE="${1:-Gantt Preview}"
+
+if [ -n "$2" ]; then
+    TASKS="$2"
+else
+    TASKS=$(cat)
+fi
+
+cat << EOF
+<<<CANVAS
+{
+  "type": "gantt",
+  "title": "$TITLE",
+  "showConfirm": true,
+  "tasks": $TASKS
+}
+CANVAS>>>
+EOF

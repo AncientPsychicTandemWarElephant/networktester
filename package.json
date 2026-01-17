@@ -1,0 +1,109 @@
+{
+  "name": "nexxistechmap-d3-integration-tests",
+  "version": "1.0.0",
+  "description": "Comprehensive D3.js integration test suite for NEXXISTECHMAP project",
+  "main": "src/index.ts",
+  "scripts": {
+    "test": "jest",
+    "test:d3": "jest --config=tests/config/jest.d3.config.js",
+    "test:d3:watch": "jest --config=tests/config/jest.d3.config.js --watch",
+    "test:d3:coverage": "jest --config=tests/config/jest.d3.config.js --coverage",
+    "test:d3:performance": "NODE_OPTIONS=\"--expose-gc --max-old-space-size=4096\" jest --config=tests/config/jest.d3.config.js --detectOpenHandles --logHeapUsage",
+    "test:d3:ci": "NODE_OPTIONS=\"--expose-gc --max-old-space-size=4096\" jest --config=tests/config/jest.d3.config.js --ci --coverage --maxWorkers=2",
+    "test:debug": "node --inspect-brk node_modules/.bin/jest --config=tests/config/jest.d3.config.js --runInBand",
+    "build": "tsc",
+    "build:watch": "tsc --watch",
+    "lint": "eslint src tests --ext .ts,.tsx",
+    "lint:fix": "eslint src tests --ext .ts,.tsx --fix",
+    "typecheck": "tsc --noEmit",
+    "clean": "rimraf dist coverage test-reports",
+    "dev": "ts-node-dev --respawn --transpile-only src/index.ts"
+  },
+  "dependencies": {
+    "d3": "^7.8.5"
+  },
+  "devDependencies": {
+    "@types/d3": "^7.4.3",
+    "@types/jest": "^29.5.12",
+    "@types/node": "^20.11.24",
+    "@typescript-eslint/eslint-plugin": "^7.1.1",
+    "@typescript-eslint/parser": "^7.1.1",
+    "canvas": "^2.11.2",
+    "eslint": "^8.57.0",
+    "eslint-plugin-jest": "^27.9.0",
+    "jest": "^29.7.0",
+    "jest-canvas-mock": "^2.5.2",
+    "jest-environment-jsdom": "^29.7.0",
+    "jest-html-reporters": "^3.1.7",
+    "jest-junit": "^16.0.0",
+    "jsdom": "^24.0.0",
+    "playwright": "^1.56.0",
+    "rimraf": "^5.0.5",
+    "ts-jest": "^29.1.2",
+    "ts-node": "^10.9.2",
+    "ts-node-dev": "^2.0.0",
+    "typescript": "^5.4.2"
+  },
+  "engines": {
+    "node": ">=16.0.0",
+    "npm": ">=8.0.0"
+  },
+  "keywords": [
+    "d3",
+    "visualization",
+    "testing",
+    "integration-tests",
+    "performance",
+    "canvas",
+    "svg",
+    "animation",
+    "force-simulation",
+    "scaling",
+    "interactions"
+  ],
+  "author": "NEXXISTECHMAP Team",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nexxistechmap/d3-integration-tests.git"
+  },
+  "bugs": {
+    "url": "https://github.com/nexxistechmap/d3-integration-tests/issues"
+  },
+  "homepage": "https://github.com/nexxistechmap/d3-integration-tests#readme",
+  "jest": {
+    "preset": "ts-jest",
+    "testEnvironment": "node"
+  },
+  "eslintConfig": {
+    "parser": "@typescript-eslint/parser",
+    "plugins": [
+      "@typescript-eslint",
+      "jest"
+    ],
+    "extends": [
+      "eslint:recommended",
+      "@typescript-eslint/recommended",
+      "plugin:jest/recommended"
+    ],
+    "parserOptions": {
+      "ecmaVersion": 2022,
+      "sourceType": "module"
+    },
+    "env": {
+      "node": true,
+      "jest": true,
+      "es2022": true
+    },
+    "rules": {
+      "@typescript-eslint/no-explicit-any": "warn",
+      "@typescript-eslint/no-unused-vars": "error",
+      "jest/expect-expect": "error",
+      "jest/no-disabled-tests": "warn",
+      "jest/no-focused-tests": "error"
+    }
+  },
+  "typescript": {
+    "definition": "dist/index.d.ts"
+  }
+}

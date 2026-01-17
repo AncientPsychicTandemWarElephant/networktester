@@ -1,6 +1,8 @@
+// SOW-090: Updated with TouchNumberInput for touchscreen accessibility
 import { useState } from 'react';
 import type { InterferenceTestConfig } from '../../components/InterferenceTest';
 import { PageLayout } from '../../components/layout/PageLayout';
+import { TouchNumberInput } from '../../components/common';
 
 export interface ConfigScreenProps {
   config: InterferenceTestConfig;
@@ -44,25 +46,23 @@ export function ConfigScreen({ config, onSave, onCancel }: ConfigScreenProps) {
         <h1 className="text-xl font-bold">INTERFERENCE TEST - CONFIGURE</h1>
       </header>
 
-      <main className="flex-1 p-4 overflow-auto">
+      <main className="flex-1 min-h-0 p-4 overflow-auto touch-scroll">
         <div className="grid grid-cols-2 gap-4">
           {/* Link Speed */}
           <div className="bg-card border border-card-border rounded-lg p-4">
             <h3 className="font-bold mb-3 border-b border-gray-700 pb-2">LINK SPEED</h3>
-            <p className="text-sm text-gray-400 mb-3">
+            <p className="text-base text-gray-400 mb-3">
               Baseline link speed for percentage calculations:
             </p>
-            <div className="flex items-center gap-2">
-              <input
-                type="number"
-                value={draft.linkSpeedMbps}
-                onChange={(e) => updateDraft({ linkSpeedMbps: parseInt(e.target.value, 10) || 1000 })}
-                className="flex-1 min-h-[44px] px-4 bg-gray-700 rounded-lg text-lg font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
-                aria-label="Link speed in Mbps"
-                data-testid="link-speed-input"
-              />
-              <span className="text-gray-400">Mbps</span>
-            </div>
+            <TouchNumberInput
+              value={draft.linkSpeedMbps}
+              onChange={(value) => updateDraft({ linkSpeedMbps: value })}
+              min={1}
+              max={10000}
+              step={100}
+              unit="Mbps"
+              size="md"
+            />
           </div>
 
           {/* Traffic Type */}
@@ -95,62 +95,52 @@ export function ConfigScreen({ config, onSave, onCancel }: ConfigScreenProps) {
             <h3 className="font-bold mb-3 border-b border-gray-700 pb-2">AUTO RAMP SETTINGS</h3>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-sm text-gray-400">Start at:</label>
-                <div className="flex items-center gap-1">
-                  <input
-                    type="number"
-                    value={draft.autoRamp.startPercent}
-                    onChange={(e) => updateAutoRamp({ startPercent: parseInt(e.target.value, 10) || 0 })}
-                    className="w-20 min-h-[44px] px-3 bg-gray-700 rounded-lg font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    aria-label="Start percentage"
-                    data-testid="start-percent-input"
-                  />
-                  <span>%</span>
-                </div>
+                <span className="text-base text-gray-400 block mb-1">Start at:</span>
+                <TouchNumberInput
+                  value={draft.autoRamp.startPercent}
+                  onChange={(value) => updateAutoRamp({ startPercent: value })}
+                  min={0}
+                  max={100}
+                  step={5}
+                  unit="%"
+                  size="sm"
+                />
               </div>
               <div>
-                <label className="text-sm text-gray-400">End at:</label>
-                <div className="flex items-center gap-1">
-                  <input
-                    type="number"
-                    value={draft.autoRamp.endPercent}
-                    onChange={(e) => updateAutoRamp({ endPercent: parseInt(e.target.value, 10) || 100 })}
-                    className="w-20 min-h-[44px] px-3 bg-gray-700 rounded-lg font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    aria-label="End percentage"
-                    data-testid="end-percent-input"
-                  />
-                  <span>%</span>
-                </div>
+                <span className="text-base text-gray-400 block mb-1">End at:</span>
+                <TouchNumberInput
+                  value={draft.autoRamp.endPercent}
+                  onChange={(value) => updateAutoRamp({ endPercent: value })}
+                  min={0}
+                  max={100}
+                  step={5}
+                  unit="%"
+                  size="sm"
+                />
               </div>
               <div>
-                <label className="text-sm text-gray-400">Step size:</label>
-                <div className="flex items-center gap-1">
-                  <input
-                    type="number"
-                    value={draft.autoRamp.stepPercent}
-                    onChange={(e) => updateAutoRamp({ stepPercent: parseInt(e.target.value, 10) || 10 })}
-                    className="w-20 min-h-[44px] px-3 bg-gray-700 rounded-lg font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    aria-label="Step size percentage"
-                    data-testid="step-percent-input"
-                  />
-                  <span>%</span>
-                </div>
+                <span className="text-base text-gray-400 block mb-1">Step size:</span>
+                <TouchNumberInput
+                  value={draft.autoRamp.stepPercent}
+                  onChange={(value) => updateAutoRamp({ stepPercent: value })}
+                  min={1}
+                  max={50}
+                  step={1}
+                  unit="%"
+                  size="sm"
+                />
               </div>
               <div>
-                <label className="text-sm text-gray-400">Interval:</label>
-                <div className="flex items-center gap-1">
-                  <input
-                    type="number"
-                    value={draft.autoRamp.intervalSeconds}
-                    onChange={(e) =>
-                      updateAutoRamp({ intervalSeconds: parseInt(e.target.value, 10) || 30 })
-                    }
-                    className="w-20 min-h-[44px] px-3 bg-gray-700 rounded-lg font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    aria-label="Interval in seconds"
-                    data-testid="interval-input"
-                  />
-                  <span>sec</span>
-                </div>
+                <span className="text-base text-gray-400 block mb-1">Interval:</span>
+                <TouchNumberInput
+                  value={draft.autoRamp.intervalSeconds}
+                  onChange={(value) => updateAutoRamp({ intervalSeconds: value })}
+                  min={1}
+                  max={60}
+                  step={1}
+                  unit="s"
+                  size="sm"
+                />
               </div>
             </div>
           </div>
@@ -220,12 +210,12 @@ export function ConfigScreen({ config, onSave, onCancel }: ConfigScreenProps) {
             </div>
             <div className="flex flex-wrap gap-2">
               <span className="text-gray-400">Built-in:</span>
-              <span className="px-2 py-1 bg-green-600 rounded text-sm">ALL GOOD</span>
-              <span className="px-2 py-1 bg-yellow-600 rounded text-sm">VIDEO CHOPPY</span>
-              <span className="px-2 py-1 bg-yellow-600 rounded text-sm">CONTROL LAG</span>
-              <span className="px-2 py-1 bg-red-600 rounded text-sm">LOST CONNECTION</span>
+              <span className="px-2 py-1 bg-green-600 rounded text-base">ALL GOOD</span>
+              <span className="px-2 py-1 bg-yellow-600 rounded text-base">VIDEO CHOPPY</span>
+              <span className="px-2 py-1 bg-yellow-600 rounded text-base">CONTROL LAG</span>
+              <span className="px-2 py-1 bg-red-600 rounded text-base">LOST CONNECTION</span>
               {draft.customFeedbackOptions.map((label) => (
-                <span key={label} className="px-2 py-1 bg-purple-600 rounded text-sm flex items-center gap-1">
+                <span key={label} className="px-2 py-1 bg-purple-600 rounded text-base flex items-center gap-1">
                   {label}
                   <button
                     type="button"
@@ -242,11 +232,11 @@ export function ConfigScreen({ config, onSave, onCancel }: ConfigScreenProps) {
         </div>
       </main>
 
-      <footer className="h-[100px] border-t border-card-border px-6 flex items-center justify-center gap-4">
+      <footer className="h-[120px] border-t border-card-border px-6 flex items-center justify-center gap-4">
         <button
           type="button"
           onClick={() => onSave(draft)}
-          className="w-[200px] h-[70px] rounded-xl font-bold text-lg bg-green-600 hover:bg-green-700 focus-ring btn-press"
+          className="w-[240px] h-[85px] rounded-xl font-bold text-lg bg-green-600 hover:bg-green-700 focus-ring btn-press"
           aria-label="Save configuration"
           data-testid="save-button"
         >
@@ -255,7 +245,7 @@ export function ConfigScreen({ config, onSave, onCancel }: ConfigScreenProps) {
         <button
           type="button"
           onClick={onCancel}
-          className="w-[150px] h-[70px] rounded-xl font-bold text-lg bg-gray-700 hover:bg-gray-600 focus-ring btn-press"
+          className="w-[180px] h-[85px] rounded-xl font-bold text-lg bg-gray-700 hover:bg-gray-600 focus-ring btn-press"
           aria-label="Cancel configuration"
           data-testid="cancel-button"
         >

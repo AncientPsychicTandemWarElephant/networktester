@@ -1,0 +1,311 @@
+{
+  "name": "Matrix Sweep - 100Mbps",
+  "description": "Comprehensive stress test to find performance limits on 100 Mbps link (video capped at 75 Mbps)",
+  "version": "1.1",
+  "targetLinkSpeedMbps": 100,
+  "durationSeconds": 4800,
+  "eventCount": 72,
+  "events": [
+    {"time": 0, "name": "CH1 @ 25%", "channelConfigs": [{"channel": "CH 1", "trafficType": "bulk-tcp", "bandwidthMbps": 25}]},
+    {"time": 60, "name": "CH1 @ 50%", "channelConfigs": [{"channel": "CH 1", "trafficType": "bulk-tcp", "bandwidthMbps": 50}]},
+    {"time": 120, "name": "CH1 @ 75%", "channelConfigs": [{"channel": "CH 1", "trafficType": "bulk-tcp", "bandwidthMbps": 75}]},
+    {"time": 180, "name": "CH1 @ 100%", "channelConfigs": [{"channel": "CH 1", "trafficType": "bulk-tcp", "bandwidthMbps": 100}]},
+
+    {"time": 240, "name": "CH2 @ 25%", "channelConfigs": [{"channel": "CH 2", "trafficType": "bulk-tcp", "bandwidthMbps": 25}]},
+    {"time": 300, "name": "CH2 @ 50%", "channelConfigs": [{"channel": "CH 2", "trafficType": "bulk-tcp", "bandwidthMbps": 50}]},
+    {"time": 360, "name": "CH2 @ 75%", "channelConfigs": [{"channel": "CH 2", "trafficType": "bulk-tcp", "bandwidthMbps": 75}]},
+    {"time": 420, "name": "CH2 @ 100%", "channelConfigs": [{"channel": "CH 2", "trafficType": "bulk-tcp", "bandwidthMbps": 100}]},
+
+    {"time": 480, "name": "CH3 @ 25%", "channelConfigs": [{"channel": "CH 3", "trafficType": "bulk-tcp", "bandwidthMbps": 25}]},
+    {"time": 540, "name": "CH3 @ 50%", "channelConfigs": [{"channel": "CH 3", "trafficType": "bulk-tcp", "bandwidthMbps": 50}]},
+    {"time": 600, "name": "CH3 @ 75%", "channelConfigs": [{"channel": "CH 3", "trafficType": "bulk-tcp", "bandwidthMbps": 75}]},
+    {"time": 660, "name": "CH3 @ 100%", "channelConfigs": [{"channel": "CH 3", "trafficType": "bulk-tcp", "bandwidthMbps": 100}]},
+
+    {"time": 720, "name": "CH4 @ 25%", "channelConfigs": [{"channel": "CH 4", "trafficType": "bulk-tcp", "bandwidthMbps": 25}]},
+    {"time": 780, "name": "CH4 @ 50%", "channelConfigs": [{"channel": "CH 4", "trafficType": "bulk-tcp", "bandwidthMbps": 50}]},
+    {"time": 840, "name": "CH4 @ 75%", "channelConfigs": [{"channel": "CH 4", "trafficType": "bulk-tcp", "bandwidthMbps": 75}]},
+    {"time": 900, "name": "CH4 @ 100%", "channelConfigs": [{"channel": "CH 4", "trafficType": "bulk-tcp", "bandwidthMbps": 100}]},
+
+    {"time": 960, "name": "CH1+CH2 @ 50%", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "bulk-tcp", "bandwidthMbps": 50},
+      {"channel": "CH 2", "trafficType": "bulk-tcp", "bandwidthMbps": 50}
+    ]},
+    {"time": 1020, "name": "CH1+CH2 @ 75%", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "bulk-tcp", "bandwidthMbps": 75},
+      {"channel": "CH 2", "trafficType": "bulk-tcp", "bandwidthMbps": 75}
+    ]},
+    {"time": 1080, "name": "CH1+CH2 @ 100%", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "bulk-tcp", "bandwidthMbps": 100},
+      {"channel": "CH 2", "trafficType": "bulk-tcp", "bandwidthMbps": 100}
+    ]},
+    {"time": 1140, "name": "CH1+CH3 @ 50%", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "bulk-tcp", "bandwidthMbps": 50},
+      {"channel": "CH 3", "trafficType": "bulk-tcp", "bandwidthMbps": 50}
+    ]},
+    {"time": 1200, "name": "CH1+CH3 @ 100%", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "bulk-tcp", "bandwidthMbps": 100},
+      {"channel": "CH 3", "trafficType": "bulk-tcp", "bandwidthMbps": 100}
+    ]},
+    {"time": 1260, "name": "CH1+CH4 @ 50%", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "bulk-tcp", "bandwidthMbps": 50},
+      {"channel": "CH 4", "trafficType": "bulk-tcp", "bandwidthMbps": 50}
+    ]},
+    {"time": 1320, "name": "CH1+CH4 @ 100%", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "bulk-tcp", "bandwidthMbps": 100},
+      {"channel": "CH 4", "trafficType": "bulk-tcp", "bandwidthMbps": 100}
+    ]},
+    {"time": 1380, "name": "CH2+CH3 @ 50%", "channelConfigs": [
+      {"channel": "CH 2", "trafficType": "bulk-tcp", "bandwidthMbps": 50},
+      {"channel": "CH 3", "trafficType": "bulk-tcp", "bandwidthMbps": 50}
+    ]},
+    {"time": 1440, "name": "CH2+CH3 @ 100%", "channelConfigs": [
+      {"channel": "CH 2", "trafficType": "bulk-tcp", "bandwidthMbps": 100},
+      {"channel": "CH 3", "trafficType": "bulk-tcp", "bandwidthMbps": 100}
+    ]},
+    {"time": 1500, "name": "CH2+CH4 @ 50%", "channelConfigs": [
+      {"channel": "CH 2", "trafficType": "bulk-tcp", "bandwidthMbps": 50},
+      {"channel": "CH 4", "trafficType": "bulk-tcp", "bandwidthMbps": 50}
+    ]},
+    {"time": 1560, "name": "CH2+CH4 @ 100%", "channelConfigs": [
+      {"channel": "CH 2", "trafficType": "bulk-tcp", "bandwidthMbps": 100},
+      {"channel": "CH 4", "trafficType": "bulk-tcp", "bandwidthMbps": 100}
+    ]},
+    {"time": 1620, "name": "CH3+CH4 @ 50%", "channelConfigs": [
+      {"channel": "CH 3", "trafficType": "bulk-tcp", "bandwidthMbps": 50},
+      {"channel": "CH 4", "trafficType": "bulk-tcp", "bandwidthMbps": 50}
+    ]},
+    {"time": 1680, "name": "CH3+CH4 @ 100%", "channelConfigs": [
+      {"channel": "CH 3", "trafficType": "bulk-tcp", "bandwidthMbps": 100},
+      {"channel": "CH 4", "trafficType": "bulk-tcp", "bandwidthMbps": 100}
+    ]},
+    {"time": 1740, "name": "Asymmetric: CH1@100% + CH2@25%", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "bulk-tcp", "bandwidthMbps": 100},
+      {"channel": "CH 2", "trafficType": "bulk-tcp", "bandwidthMbps": 25}
+    ]},
+    {"time": 1800, "name": "Asymmetric: CH1@25% + CH2@100%", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "bulk-tcp", "bandwidthMbps": 25},
+      {"channel": "CH 2", "trafficType": "bulk-tcp", "bandwidthMbps": 100}
+    ]},
+    {"time": 1860, "name": "Cross: All 4 @ 75%", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "bulk-tcp", "bandwidthMbps": 75},
+      {"channel": "CH 2", "trafficType": "bulk-tcp", "bandwidthMbps": 75},
+      {"channel": "CH 3", "trafficType": "bulk-tcp", "bandwidthMbps": 75},
+      {"channel": "CH 4", "trafficType": "bulk-tcp", "bandwidthMbps": 75}
+    ]},
+
+    {"time": 1920, "name": "CH1+CH2+CH3 @ 50%", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "bulk-tcp", "bandwidthMbps": 50},
+      {"channel": "CH 2", "trafficType": "bulk-tcp", "bandwidthMbps": 50},
+      {"channel": "CH 3", "trafficType": "bulk-tcp", "bandwidthMbps": 50}
+    ]},
+    {"time": 2010, "name": "CH1+CH2+CH3 @ 75%", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "bulk-tcp", "bandwidthMbps": 75},
+      {"channel": "CH 2", "trafficType": "bulk-tcp", "bandwidthMbps": 75},
+      {"channel": "CH 3", "trafficType": "bulk-tcp", "bandwidthMbps": 75}
+    ]},
+    {"time": 2100, "name": "CH1+CH2+CH3 @ 100%", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "bulk-tcp", "bandwidthMbps": 100},
+      {"channel": "CH 2", "trafficType": "bulk-tcp", "bandwidthMbps": 100},
+      {"channel": "CH 3", "trafficType": "bulk-tcp", "bandwidthMbps": 100}
+    ]},
+    {"time": 2190, "name": "CH1+CH2+CH4 @ 75%", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "bulk-tcp", "bandwidthMbps": 75},
+      {"channel": "CH 2", "trafficType": "bulk-tcp", "bandwidthMbps": 75},
+      {"channel": "CH 4", "trafficType": "bulk-tcp", "bandwidthMbps": 75}
+    ]},
+    {"time": 2280, "name": "CH1+CH3+CH4 @ 75%", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "bulk-tcp", "bandwidthMbps": 75},
+      {"channel": "CH 3", "trafficType": "bulk-tcp", "bandwidthMbps": 75},
+      {"channel": "CH 4", "trafficType": "bulk-tcp", "bandwidthMbps": 75}
+    ]},
+    {"time": 2370, "name": "CH2+CH3+CH4 @ 75%", "channelConfigs": [
+      {"channel": "CH 2", "trafficType": "bulk-tcp", "bandwidthMbps": 75},
+      {"channel": "CH 3", "trafficType": "bulk-tcp", "bandwidthMbps": 75},
+      {"channel": "CH 4", "trafficType": "bulk-tcp", "bandwidthMbps": 75}
+    ]},
+    {"time": 2460, "name": "CH1+CH2+CH4 @ 100%", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "bulk-tcp", "bandwidthMbps": 100},
+      {"channel": "CH 2", "trafficType": "bulk-tcp", "bandwidthMbps": 100},
+      {"channel": "CH 4", "trafficType": "bulk-tcp", "bandwidthMbps": 100}
+    ]},
+    {"time": 2550, "name": "CH2+CH3+CH4 @ 100%", "channelConfigs": [
+      {"channel": "CH 2", "trafficType": "bulk-tcp", "bandwidthMbps": 100},
+      {"channel": "CH 3", "trafficType": "bulk-tcp", "bandwidthMbps": 100},
+      {"channel": "CH 4", "trafficType": "bulk-tcp", "bandwidthMbps": 100}
+    ]},
+
+    {"time": 2640, "name": "All @ 25%", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "bulk-tcp", "bandwidthMbps": 25},
+      {"channel": "CH 2", "trafficType": "bulk-tcp", "bandwidthMbps": 25},
+      {"channel": "CH 3", "trafficType": "bulk-tcp", "bandwidthMbps": 25},
+      {"channel": "CH 4", "trafficType": "bulk-tcp", "bandwidthMbps": 25}
+    ]},
+    {"time": 2730, "name": "All @ 50%", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "bulk-tcp", "bandwidthMbps": 50},
+      {"channel": "CH 2", "trafficType": "bulk-tcp", "bandwidthMbps": 50},
+      {"channel": "CH 3", "trafficType": "bulk-tcp", "bandwidthMbps": 50},
+      {"channel": "CH 4", "trafficType": "bulk-tcp", "bandwidthMbps": 50}
+    ]},
+    {"time": 2820, "name": "All @ 75%", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "bulk-tcp", "bandwidthMbps": 75},
+      {"channel": "CH 2", "trafficType": "bulk-tcp", "bandwidthMbps": 75},
+      {"channel": "CH 3", "trafficType": "bulk-tcp", "bandwidthMbps": 75},
+      {"channel": "CH 4", "trafficType": "bulk-tcp", "bandwidthMbps": 75}
+    ]},
+    {"time": 2910, "name": "All @ 100%", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "bulk-tcp", "bandwidthMbps": 100},
+      {"channel": "CH 2", "trafficType": "bulk-tcp", "bandwidthMbps": 100},
+      {"channel": "CH 3", "trafficType": "bulk-tcp", "bandwidthMbps": 100},
+      {"channel": "CH 4", "trafficType": "bulk-tcp", "bandwidthMbps": 100}
+    ]},
+    {"time": 3000, "name": "Gradient 100/75/50/25", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "bulk-tcp", "bandwidthMbps": 100},
+      {"channel": "CH 2", "trafficType": "bulk-tcp", "bandwidthMbps": 75},
+      {"channel": "CH 3", "trafficType": "bulk-tcp", "bandwidthMbps": 50},
+      {"channel": "CH 4", "trafficType": "bulk-tcp", "bandwidthMbps": 25}
+    ]},
+    {"time": 3090, "name": "Alternating 100/25/100/25", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "bulk-tcp", "bandwidthMbps": 100},
+      {"channel": "CH 2", "trafficType": "bulk-tcp", "bandwidthMbps": 25},
+      {"channel": "CH 3", "trafficType": "bulk-tcp", "bandwidthMbps": 100},
+      {"channel": "CH 4", "trafficType": "bulk-tcp", "bandwidthMbps": 25}
+    ]},
+    {"time": 3180, "name": "Reverse Gradient 25/50/75/100", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "bulk-tcp", "bandwidthMbps": 25},
+      {"channel": "CH 2", "trafficType": "bulk-tcp", "bandwidthMbps": 50},
+      {"channel": "CH 3", "trafficType": "bulk-tcp", "bandwidthMbps": 75},
+      {"channel": "CH 4", "trafficType": "bulk-tcp", "bandwidthMbps": 100}
+    ]},
+    {"time": 3270, "name": "Heavy Ends 100/25/25/100", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "bulk-tcp", "bandwidthMbps": 100},
+      {"channel": "CH 2", "trafficType": "bulk-tcp", "bandwidthMbps": 25},
+      {"channel": "CH 3", "trafficType": "bulk-tcp", "bandwidthMbps": 25},
+      {"channel": "CH 4", "trafficType": "bulk-tcp", "bandwidthMbps": 100}
+    ]},
+
+    {"time": 3360, "name": "Video 1080p30 x2 (50 Mbps)", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "video-1080p30"},
+      {"channel": "CH 2", "trafficType": "video-1080p30"}
+    ]},
+    {"time": 3420, "name": "Video 1080p30 x3 (75 Mbps)", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "video-1080p30"},
+      {"channel": "CH 2", "trafficType": "video-1080p30"},
+      {"channel": "CH 3", "trafficType": "video-1080p30"}
+    ]},
+    {"time": 3480, "name": "Video 4K30 x1 (50 Mbps)", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "video-4k30"}
+    ]},
+    {"time": 3540, "name": "Lidar VLP-16 x4", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "lidar-vlp16"},
+      {"channel": "CH 2", "trafficType": "lidar-vlp16"},
+      {"channel": "CH 3", "trafficType": "lidar-vlp16"},
+      {"channel": "CH 4", "trafficType": "lidar-vlp16"}
+    ]},
+    {"time": 3600, "name": "Lidar MID-360 x2", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "lidar-mid360"},
+      {"channel": "CH 2", "trafficType": "lidar-mid360"}
+    ]},
+    {"time": 3660, "name": "Lidar MID-360 x4", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "lidar-mid360"},
+      {"channel": "CH 2", "trafficType": "lidar-mid360"},
+      {"channel": "CH 3", "trafficType": "lidar-mid360"},
+      {"channel": "CH 4", "trafficType": "lidar-mid360"}
+    ]},
+    {"time": 3720, "name": "RS485 Standard x4", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "rs485-standard"},
+      {"channel": "CH 2", "trafficType": "rs485-standard"},
+      {"channel": "CH 3", "trafficType": "rs485-standard"},
+      {"channel": "CH 4", "trafficType": "rs485-standard"}
+    ]},
+    {"time": 3780, "name": "RS485 Fast x4", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "rs485-fast"},
+      {"channel": "CH 2", "trafficType": "rs485-fast"},
+      {"channel": "CH 3", "trafficType": "rs485-fast"},
+      {"channel": "CH 4", "trafficType": "rs485-fast"}
+    ]},
+    {"time": 3840, "name": "UDP @ 50% x4", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "bulk-udp", "bandwidthMbps": 50},
+      {"channel": "CH 2", "trafficType": "bulk-udp", "bandwidthMbps": 50},
+      {"channel": "CH 3", "trafficType": "bulk-udp", "bandwidthMbps": 50},
+      {"channel": "CH 4", "trafficType": "bulk-udp", "bandwidthMbps": 50}
+    ]},
+    {"time": 3900, "name": "UDP @ 100% x4", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "bulk-udp", "bandwidthMbps": 100},
+      {"channel": "CH 2", "trafficType": "bulk-udp", "bandwidthMbps": 100},
+      {"channel": "CH 3", "trafficType": "bulk-udp", "bandwidthMbps": 100},
+      {"channel": "CH 4", "trafficType": "bulk-udp", "bandwidthMbps": 100}
+    ]},
+    {"time": 3960, "name": "Bidir TCP @ 50% x2", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "bulk-tcp-bidir", "bandwidthMbps": 50},
+      {"channel": "CH 2", "trafficType": "bulk-tcp-bidir", "bandwidthMbps": 50}
+    ]},
+    {"time": 4020, "name": "Bidir TCP @ 75% x4", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "bulk-tcp-bidir", "bandwidthMbps": 75},
+      {"channel": "CH 2", "trafficType": "bulk-tcp-bidir", "bandwidthMbps": 75},
+      {"channel": "CH 3", "trafficType": "bulk-tcp-bidir", "bandwidthMbps": 75},
+      {"channel": "CH 4", "trafficType": "bulk-tcp-bidir", "bandwidthMbps": 75}
+    ]},
+    {"time": 4080, "name": "Bidir UDP @ 50% x4", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "bulk-udp-bidir", "bandwidthMbps": 50},
+      {"channel": "CH 2", "trafficType": "bulk-udp-bidir", "bandwidthMbps": 50},
+      {"channel": "CH 3", "trafficType": "bulk-udp-bidir", "bandwidthMbps": 50},
+      {"channel": "CH 4", "trafficType": "bulk-udp-bidir", "bandwidthMbps": 50}
+    ]},
+    {"time": 4140, "name": "Video 4K30 + 1080p30 (75 Mbps)", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "video-4k30"},
+      {"channel": "CH 2", "trafficType": "video-1080p30"}
+    ]},
+    {"time": 4200, "name": "Lidar OS1-64 x2", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "lidar-os1-64"},
+      {"channel": "CH 2", "trafficType": "lidar-os1-64"}
+    ]},
+    {"time": 4260, "name": "Mixed: Video + UDP (75 Mbps)", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "video-1080p30"},
+      {"channel": "CH 2", "trafficType": "bulk-udp", "bandwidthMbps": 25},
+      {"channel": "CH 3", "trafficType": "video-1080p30"},
+      {"channel": "CH 4", "trafficType": "bulk-udp", "bandwidthMbps": 25}
+    ]},
+
+    {"time": 4320, "name": "Mix: Video + Lidar (80 Mbps)", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "video-1080p30"},
+      {"channel": "CH 2", "trafficType": "lidar-mid360"},
+      {"channel": "CH 3", "trafficType": "video-1080p30"},
+      {"channel": "CH 4", "trafficType": "lidar-vlp16"}
+    ]},
+    {"time": 4380, "name": "Mix: Video + RS485 + Bulk (75 Mbps)", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "video-1080p30"},
+      {"channel": "CH 2", "trafficType": "rs485-standard"},
+      {"channel": "CH 3", "trafficType": "bulk-tcp", "bandwidthMbps": 50},
+      {"channel": "CH 4", "trafficType": "rs485-fast"}
+    ]},
+    {"time": 4440, "name": "Mix: Lidar + Bulk (80 Mbps)", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "lidar-mid360"},
+      {"channel": "CH 2", "trafficType": "bulk-tcp", "bandwidthMbps": 25},
+      {"channel": "CH 3", "trafficType": "bulk-tcp", "bandwidthMbps": 25},
+      {"channel": "CH 4", "trafficType": "lidar-vlp16"}
+    ]},
+    {"time": 4500, "name": "Realistic: Camera + Lidar + Control (80 Mbps)", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "video-1080p30"},
+      {"channel": "CH 2", "trafficType": "lidar-mid360"},
+      {"channel": "CH 3", "trafficType": "rs485-standard"},
+      {"channel": "CH 4", "trafficType": "video-1080p30"}
+    ]},
+    {"time": 4560, "name": "Maximum Stress: All Types (90 Mbps)", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "video-1080p30"},
+      {"channel": "CH 2", "trafficType": "lidar-mid360"},
+      {"channel": "CH 3", "trafficType": "bulk-tcp", "bandwidthMbps": 35},
+      {"channel": "CH 4", "trafficType": "rs485-fast"}
+    ]},
+    {"time": 4620, "name": "Maximum Stress: Bidir + Video (90 Mbps)", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "bulk-tcp-bidir", "bandwidthMbps": 20},
+      {"channel": "CH 2", "trafficType": "video-1080p30"},
+      {"channel": "CH 3", "trafficType": "bulk-tcp-bidir", "bandwidthMbps": 20},
+      {"channel": "CH 4", "trafficType": "video-1080p30"}
+    ]},
+    {"time": 4680, "name": "Cool Down: Light Load", "channelConfigs": [
+      {"channel": "CH 1", "trafficType": "bulk-tcp", "bandwidthMbps": 10},
+      {"channel": "CH 2", "trafficType": "bulk-tcp", "bandwidthMbps": 10}
+    ]},
+    {"time": 4740, "name": "Test Complete", "channelConfigs": []}
+  ]
+}

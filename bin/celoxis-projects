@@ -1,0 +1,37 @@
+#!/bin/bash
+# celoxis-projects - List all available projects
+# Usage: celoxis-projects [--json]
+#
+# Output: Human readable list or JSON
+
+FORMAT="${1:-human}"
+
+RESPONSE=$(curl -s "http://localhost:3001/api/projects")
+
+if [[ "$FORMAT" == "--json" ]]; then
+  echo "$RESPONSE"
+else
+  echo "$RESPONSE" | node -e "
+    let data = '';
+    process.stdin.on('data', chunk => data += chunk);
+    process.stdin.on('end', () => {
+      try {
+        const json = JSON.parse(data);
+        if (json.error) {
+          console.error('Error:', json.message || json.error);
+          process.exit(1);
+        }
+        const projects = json.projects || [];
+        console.log('Available Projects:');
+        console.log('==================');
+        projects.forEach(p => {
+          console.log(\`  \${p.id}  \${p.name} (\${p.status})\`);
+        });
+        console.log(\`\\nTotal: \${projects.length} projects\`);
+      } catch (e) {
+        console.error('Failed to parse response:', e.message);
+        process.exit(1);
+      }
+    });
+  "
+fi

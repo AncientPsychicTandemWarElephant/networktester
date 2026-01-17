@@ -1,0 +1,21 @@
+# NETWORKTESTER - Root Requirements
+# Common dependencies for all packages
+
+# Network testing
+iperf3>=0.1.11
+scapy>=2.5.0
+netifaces>=0.11.0
+
+# CLI
+click>=8.1.0
+rich>=13.0.0
+
+# Data handling
+pyyaml>=6.0
+dataclasses-json>=0.6.0
+
+# Async
+asyncio-mqtt>=0.16.0
+
+# Logging
+structlog>=24.0.0

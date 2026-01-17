@@ -1,0 +1,67 @@
+{
+  "test_summary": {
+    "total_tests": 8,
+    "passed_tests": 8,
+    "failed_tests": 0,
+    "success_rate": 100.0
+  },
+  "database_stats": {
+    "evidence_files": 17,
+    "total_evidence_size": 3069256,
+    "analysis_records": 22,
+    "thumbnail_records": 41,
+    "retention_policies": 17,
+    "active_storage_configs": 2
+  },
+  "test_results": [
+    {
+      "test_name": "Evidence Storage Operations",
+      "success": true,
+      "details": "Created 5 evidence records",
+      "timestamp": "2025-09-14T14:32:09.354155"
+    },
+    {
+      "test_name": "Network Storage Config",
+      "success": true,
+      "details": "Network storage configurations updated",
+      "timestamp": "2025-09-14T14:32:09.379135"
+    },
+    {
+      "test_name": "Evidence Analysis",
+      "success": true,
+      "details": "Created 9 analysis records",
+      "timestamp": "2025-09-14T14:32:09.401278"
+    },
+    {
+      "test_name": "Evidence Thumbnails",
+      "success": true,
+      "details": "Created 20 thumbnail records",
+      "timestamp": "2025-09-14T14:32:09.434303"
+    },
+    {
+      "test_name": "Evidence Retention",
+      "success": true,
+      "details": "Retention policies managed (13 records)",
+      "timestamp": "2025-09-14T14:32:09.459436"
+    },
+    {
+      "test_name": "Triggers and Automation",
+      "success": true,
+      "details": "Session update: True, Retention auto-create: True",
+      "timestamp": "2025-09-14T14:32:09.484502"
+    },
+    {
+      "test_name": "Complex Queries",
+      "success": true,
+      "details": "Evidence report: 10 records, Storage stats: 2 configs, Analysis types: 3",
+      "timestamp": "2025-09-14T14:32:09.497007"
+    },
+    {
+      "test_name": "Network Path Validation",
+      "success": true,
+      "details": "Tested 3 network path formats",
+      "timestamp": "2025-09-14T14:32:09.519189"
+    }
+  ],
+  "timestamp": "2025-09-14T14:32:09.530432"
+}

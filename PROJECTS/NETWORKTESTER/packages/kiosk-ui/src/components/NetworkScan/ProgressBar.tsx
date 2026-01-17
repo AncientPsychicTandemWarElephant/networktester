@@ -20,7 +20,7 @@ export function ProgressBar({
       aria-live="polite"
       aria-label={scanning ? `Scanning ${current} of ${total} devices` : 'Scan idle'}
     >
-      <span className="text-sm whitespace-nowrap">
+      <span className="text-base whitespace-nowrap">
         {scanning ? 'Scanning 10.42.0.x' : 'Network 10.42.0.x'}
       </span>
 
@@ -33,12 +33,12 @@ export function ProgressBar({
         />
       </div>
 
-      <span className="text-sm whitespace-nowrap font-mono">
+      <span className="text-base whitespace-nowrap font-mono">
         {current}/{total} devices
       </span>
 
       {lastScanTime && (
-        <span className="text-sm text-gray-400 whitespace-nowrap">
+        <span className="text-base text-gray-400 whitespace-nowrap">
           Last scan: {lastScanTime}
         </span>
       )}

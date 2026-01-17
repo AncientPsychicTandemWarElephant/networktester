@@ -21,11 +21,8 @@ export default function Settings() {
     saveSettings,
     resetToDefaults,
     hasChanges,
-    interfaces,
-    refreshInterfaces,
     systemInfo,
     refreshSystemInfo,
-    testAgentConnection,
     isLoading,
     loadPresets,
     interferencePresets,
@@ -56,10 +53,6 @@ export default function Settings() {
           <NetworkSection
             settings={settings}
             onUpdate={updateSettings}
-            interfaces={interfaces}
-            onRefreshInterfaces={refreshInterfaces}
-            onTestConnection={testAgentConnection}
-            isLoading={isLoading}
           />
         );
       case 'thresholds':
@@ -105,19 +98,43 @@ export default function Settings() {
 
         <h1 className="text-xl font-bold">SETTINGS</h1>
 
-        <div className="flex items-center gap-2 min-w-[250px] justify-end">
-          <span className="text-gray-400">Agent:</span>
-          <span className={isAgentConnected ? 'text-green-500' : 'text-red-500'}>
-            ● {isAgentConnected ? 'CONNECTED' : 'DISCONNECTED'}
-          </span>
+        <div className="flex items-center gap-4 min-w-[400px] justify-end">
+          {/* CPU Stats */}
+          {agentStatus?.cpuTemp != null && agentStatus.cpuTemp > 0 && (
+            <div className="flex items-center gap-1">
+              <span className="text-gray-400">CPU:</span>
+              <span className={
+                agentStatus.cpuTemp >= 80 ? 'text-red-500' :
+                agentStatus.cpuTemp >= 70 ? 'text-orange-500' :
+                agentStatus.cpuTemp >= 60 ? 'text-yellow-500' : 'text-green-500'
+              }>{agentStatus.cpuTemp}°C</span>
+            </div>
+          )}
+          {agentStatus?.cpuPercent != null && (
+            <div className="flex items-center gap-1">
+              <span className="text-gray-400">Load:</span>
+              <span className={
+                agentStatus.cpuPercent >= 90 ? 'text-red-500' :
+                agentStatus.cpuPercent >= 70 ? 'text-orange-500' :
+                agentStatus.cpuPercent >= 50 ? 'text-yellow-500' : 'text-green-500'
+              }>{agentStatus.cpuPercent.toFixed(0)}%</span>
+            </div>
+          )}
+
+          <div className="flex items-center gap-2">
+            <span className="text-gray-400">Agent:</span>
+            <span className={isAgentConnected ? 'text-green-500' : 'text-red-500'}>
+              ● {isAgentConnected ? 'CONNECTED' : 'DISCONNECTED'}
+            </span>
+          </div>
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 p-4 flex gap-4 overflow-hidden">
+      <main className="flex-1 min-h-0 p-4 flex gap-4 overflow-hidden">
         <SettingsMenu activeSection={activeSection} onSectionChange={setActiveSection} />
         <div
-          className="flex-1 bg-card border border-card-border rounded-lg p-6 overflow-y-auto"
+          className="flex-1 bg-card border border-card-border rounded-lg p-6 overflow-y-auto touch-scroll"
           role="tabpanel"
           aria-label={`${activeSection} settings`}
         >
@@ -126,12 +143,12 @@ export default function Settings() {
       </main>
 
       {/* Footer */}
-      <footer className="h-[100px] border-t border-card-border px-6 flex items-center justify-center gap-4">
+      <footer className="h-[120px] border-t border-card-border px-6 flex items-center justify-center gap-4">
         <button
           type="button"
           onClick={handleSave}
           disabled={!hasChanges}
-          className={`w-[280px] h-[70px] rounded-xl font-bold text-lg transition-all focus-ring btn-press ${
+          className={`w-[320px] h-[85px] rounded-xl font-bold text-lg transition-all focus-ring btn-press ${
             hasChanges
               ? 'bg-green-600 hover:bg-green-700'
               : 'bg-gray-700 text-gray-500 cursor-not-allowed'
@@ -144,7 +161,7 @@ export default function Settings() {
         <button
           type="button"
           onClick={resetToDefaults}
-          className="w-[200px] h-[70px] rounded-xl font-bold text-lg bg-gray-700 hover:bg-gray-600 focus-ring btn-press"
+          className="w-[240px] h-[85px] rounded-xl font-bold text-lg bg-gray-700 hover:bg-gray-600 focus-ring btn-press"
           aria-label="Reset to defaults"
           data-testid="reset-button"
         >

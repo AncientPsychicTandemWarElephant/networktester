@@ -14,15 +14,20 @@ import {
   LatencyPlot,
   LatencyHistogram,
   ChannelActivityChart,
-  EventLogPanel,
   FailureAnalysisPanel,
   HeadroomAnalysisPanel,
   BidirectionalAnalysisPanel,
+  SegmentResultsPanel,
+  ExportMenu,
+  EventFailureGrid,
   type TestResultsState,
   type MetricsSample,
   type PortResult,
   type PortFailure,
+  type SegmentResult,
+  type ChannelResult,
 } from '../../components/TestResults';
+import { useIsKiosk } from '../../hooks';
 import { PrintHeader } from '../../components/TestResults/PrintHeader';
 import {
   VideoMetrics,
@@ -37,6 +42,212 @@ const getBackendUrl = () => {
   return `http://${host}:3001`;
 };
 const API_BASE = `${getBackendUrl()}/api/v1`;
+
+// SOW-079 REQ-D1: Helper to convert port name to channel
+const portToChannel = (port: string): string => {
+  const match = port.match(/port(\d+)/i);
+  if (match) {
+    return `CH ${match[1]}`;
+  }
+  // Handle "tether" -> "TETHER" or similar
+  return port.toUpperCase();
+};
+
+// SOW-079 REQ-D1: Convert metrics_history (segments array) to ChannelActivityData[]
+interface ActivitySegment {
+  startTime: number;
+  endTime: number;
+  level: number;
+}
+
+interface ChannelActivityData {
+  channel: string;
+  segments: ActivitySegment[];
+  summaryValue: string;
+}
+
+const convertMetricsHistoryToChannelActivity = (
+  metricsHistory: MetricsSample[] | undefined
+): ChannelActivityData[] => {
+  if (!metricsHistory || metricsHistory.length === 0) return [];
+
+  // Group by channel
+  const channelMap = new Map<string, ActivitySegment[]>();
+
+  for (const segment of metricsHistory) {
+    const seg = segment as unknown as Record<string, unknown>;
+
+    // Skip non-populated segments
+    if (seg.state !== 'populated') continue;
+
+    // Handle array format (segments with channels array inside)
+    const channelsArray = (seg.channels as Array<Record<string, unknown>>) || [];
+
+    for (const ch of channelsArray) {
+      const channelName = portToChannel(
+        (ch.port as string) || (ch.channel as string) || 'unknown'
+      );
+
+      if (!channelMap.has(channelName)) {
+        channelMap.set(channelName, []);
+      }
+
+      channelMap.get(channelName)!.push({
+        startTime: (seg.start_time as number) || 0,
+        endTime: (seg.end_time as number) || 0,
+        level: (ch.throughputMbps as number) ?? 0,
+      });
+    }
+  }
+
+  // Convert to ChannelActivityData[]
+  const result: ChannelActivityData[] = [];
+
+  // Sort channel names naturally: CH 1, CH 2, ... CH 10
+  const sortedChannels = Array.from(channelMap.keys()).sort((a, b) => {
+    const numA = parseInt(a.replace(/\D/g, '')) || 0;
+    const numB = parseInt(b.replace(/\D/g, '')) || 0;
+    return numA - numB;
+  });
+
+  for (const channel of sortedChannels) {
+    const segments = channelMap.get(channel)!;
+    const maxThroughput = Math.max(...segments.map((s) => s.level), 0);
+
+    result.push({
+      channel,
+      segments,
+      summaryValue: maxThroughput > 0 ? `Max: ${maxThroughput.toFixed(0)} Mbps` : 'Inactive',
+    });
+  }
+
+  return result;
+};
+
+// SOW-079 REQ-E1: Convert stored segments to ThroughputPlot's MetricsSample format
+const convertSegmentsToMetricsSamples = (
+  segments: MetricsSample[] | undefined
+): MetricsSample[] => {
+  if (!segments || segments.length === 0) return [];
+
+  const samples: MetricsSample[] = [];
+
+  for (const segment of segments) {
+    const seg = segment as unknown as Record<string, unknown>;
+
+    // Skip non-populated segments
+    if (seg.state !== 'populated') continue;
+
+    // Convert array of channels to Record<string, {...}>
+    // SOW-086: Backend now uses camelCase field names
+    const channelsRecord: Record<string, { throughputMbps: number }> = {};
+
+    const channelsArray = (seg.channels as Array<Record<string, unknown>>) || [];
+    for (const ch of channelsArray) {
+      const channelName = portToChannel(
+        (ch.port as string) || (ch.channel as string) || 'unknown'
+      );
+      channelsRecord[channelName] = {
+        throughputMbps: (ch.throughputMbps as number) ?? 0,
+      };
+    }
+
+    // Create sample at segment start
+    // SOW-086: Use camelCase field names from backend
+    samples.push({
+      timestamp_ms: ((seg.startTime as number) || (seg.start_time as number) || 0) * 1000,
+      channels: channelsRecord,
+      aggregate: (seg.aggregate as { throughputMbps: number }) || { throughputMbps: 0 },
+    } as MetricsSample);
+
+    // Create sample at segment end for step-like visualization
+    samples.push({
+      timestamp_ms: ((seg.endTime as number) || (seg.end_time as number) || 0) * 1000,
+      channels: channelsRecord,
+      aggregate: (seg.aggregate as { throughputMbps: number }) || { throughputMbps: 0 },
+    } as MetricsSample);
+  }
+
+  // Sort by timestamp
+  return samples.sort((a, b) => (a.timestamp_ms || 0) - (b.timestamp_ms || 0));
+};
+
+// SOW-079 REQ-G1/H1: Check if packet loss/latency data exists
+const hasPacketLossData = (segments: MetricsSample[] | undefined): boolean => {
+  if (!segments || segments.length === 0) return false;
+
+  for (const segment of segments) {
+    const seg = segment as unknown as Record<string, unknown>;
+    const channelsArray = (seg.channels as Array<Record<string, unknown>>) || [];
+
+    for (const ch of channelsArray) {
+      const lossPercent = (ch.lossPercent as number) ?? (ch.loss_percent as number) ?? null;
+      if (lossPercent !== null && lossPercent !== undefined) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+};
+
+const hasLatencyData = (segments: MetricsSample[] | undefined): boolean => {
+  if (!segments || segments.length === 0) return false;
+
+  for (const segment of segments) {
+    const seg = segment as unknown as Record<string, unknown>;
+    const channelsArray = (seg.channels as Array<Record<string, unknown>>) || [];
+
+    for (const ch of channelsArray) {
+      const latencyMs = (ch.latency_ms as number) ?? (ch.jitterMs as number) ?? (ch.latencyMs as number) ?? null;
+      if (latencyMs !== null && latencyMs !== undefined) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+};
+
+// SOW-079 REQ-F6: Convert metrics_history to SegmentResult[]
+const convertToSegmentResults = (
+  metricsHistory: MetricsSample[] | undefined
+): SegmentResult[] => {
+  if (!metricsHistory) return [];
+
+  return metricsHistory
+    .filter((seg) => {
+      const s = seg as unknown as Record<string, unknown>;
+      return s.state === 'populated' || s.state === 'failed';
+    })
+    .map((seg, idx) => {
+      const s = seg as unknown as Record<string, unknown>;
+      const channelsArray = (s.channels as Array<Record<string, unknown>>) || [];
+
+      const channels: ChannelResult[] = channelsArray.map((ch) => ({
+        channel: portToChannel((ch.port as string) || (ch.channel as string) || 'unknown'),
+        trafficType: (ch.trafficType as string) || (ch.traffic_type as string) || 'Bulk TCP',
+        throughputMbps: (ch.throughputMbps as number) ?? 0,
+        status: (ch.status === 'healthy' || ch.status === 'pass' ? 'pass' : 'fail') as 'pass' | 'fail',
+        failureReason: (ch.error as string) || (ch.failureReason as string) || undefined,
+      }));
+
+      const passCount = channels.filter((c) => c.status === 'pass').length;
+      const failCount = channels.filter((c) => c.status === 'fail').length;
+      const aggregateMbps = channels.reduce((sum, c) => sum + c.throughputMbps, 0);
+
+      return {
+        index: idx + 1,
+        eventName: (s.event_name as string) || `Segment ${idx + 1}`,
+        startTime: (s.start_time as number) || 0,
+        endTime: (s.end_time as number) || 0,
+        channels,
+        aggregateMbps,
+        passCount,
+        failCount,
+      };
+    });
+};
 
 // Full test result from API
 interface TestResultData {
@@ -176,10 +387,28 @@ export default function TestResults() {
   const overallResult = testData?.overall_result || (legacyState ? 'pass' : 'unknown');
   const duration = testData?.config?.test_duration_seconds || legacyState?.duration || 0;
 
-  // Extract channels from metrics history or legacy data
-  const channels = testData?.metrics_history?.[0]?.channels
-    ? Object.keys(testData.metrics_history[0].channels)
-    : legacyState?.channelActivity?.map((c) => c.channel) || [];
+  // SOW-079 REQ-E2: Convert metrics data for plots (stored segments → plot format)
+  const convertedMetricsData = convertSegmentsToMetricsSamples(testData?.metrics_history);
+
+  // Extract channels from converted metrics data or legacy data
+  // SOW-079: Handle both array format (stored) and Record format (live)
+  const channels = (() => {
+    // First try converted data (which is in Record format)
+    if (convertedMetricsData.length > 0 && convertedMetricsData[0].channels) {
+      return Object.keys(convertedMetricsData[0].channels);
+    }
+    // Try raw metrics_history (legacy Record format from live tests)
+    if (testData?.metrics_history?.[0]?.channels) {
+      const firstSample = testData.metrics_history[0] as unknown as Record<string, unknown>;
+      const chans = firstSample.channels;
+      // Check if it's already in Record format (not array)
+      if (chans && typeof chans === 'object' && !Array.isArray(chans)) {
+        return Object.keys(chans as Record<string, unknown>);
+      }
+    }
+    // Fall back to legacy state
+    return legacyState?.channelActivity?.map((c) => c.channel) || [];
+  })();
 
   // Handle loading state
   if (loading) {
@@ -254,15 +483,68 @@ export default function TestResults() {
     );
   }
 
-  // Calculate metrics for cards
+  // SOW-079 REQ-M4: Calculate Min/Avg/Max throughput metrics (replacing broken Aggregate/Packet Loss)
   const portResults = testData?.port_results || [];
-  const aggregateMbps = portResults.reduce((sum, p) => sum + (p.throughput_mbps || 0), 0);
-  const peakMbps = Math.max(...portResults.map((p) => p.throughput_mbps || 0), 0);
-  const avgPacketLoss = portResults.length > 0
-    ? portResults.reduce((sum, p) => sum + (p.packet_loss_percent || 0), 0) / portResults.length
+  const throughputValues = portResults
+    .map((p) => p.throughput_mbps || 0)
+    .filter((v) => v > 0); // Exclude zeros from statistics
+
+  const minMbps = throughputValues.length > 0 ? Math.min(...throughputValues) : 0;
+  const maxMbps = throughputValues.length > 0 ? Math.max(...throughputValues) : 0;
+  const avgMbps = throughputValues.length > 0
+    ? throughputValues.reduce((a, b) => a + b, 0) / throughputValues.length
     : 0;
 
-  // Build failures list for FailureAnalysisPanel
+  // SOW-079 REQ-M3: Calculate ACTUAL duration from timestamps
+  const actualDuration = (() => {
+    if (testData?.started_at && testData?.completed_at) {
+      const start = new Date(testData.started_at).getTime();
+      const end = new Date(testData.completed_at).getTime();
+      return Math.round((end - start) / 1000);
+    }
+    return legacyState?.duration || 0;
+  })();
+
+  // SOW-079 REQ-M3: Get PLANNED duration from config (check both field names)
+  const plannedDuration = (() => {
+    const raw = testData?.config as Record<string, unknown> | undefined;
+    if (!raw) return null;
+
+    // For load tests with events, calculate from timeline
+    const events = (raw as { events?: Array<{ time?: number; duration?: number }> }).events;
+    if (events && events.length > 0) {
+      return Math.max(
+        ...events.map((e) => (e.time || 0) + (e.duration || 0))
+      );
+    }
+
+    // Otherwise use duration field (check both naming conventions)
+    return (
+      (raw as { duration_seconds?: number }).duration_seconds ||
+      (raw as { test_duration_seconds?: number }).test_duration_seconds ||
+      null
+    );
+  })();
+
+  // SOW-081: Convert metrics history to segment results for EventFailureGrid
+  const segmentResults = testData?.metrics_history
+    ? convertToSegmentResults(testData.metrics_history)
+    : [];
+
+  // SOW-081: Extract unique channel names from all segments
+  const channelNames = (() => {
+    const names = new Set<string>();
+    segmentResults.forEach((seg) => {
+      seg.channels.forEach((ch) => names.add(ch.channel));
+    });
+    return Array.from(names).sort((a, b) => {
+      const numA = parseInt(a.replace(/\D/g, '')) || 0;
+      const numB = parseInt(b.replace(/\D/g, '')) || 0;
+      return numA - numB;
+    });
+  })();
+
+  // Build failures list for FailureAnalysisPanel (legacy fallback)
   const failures: PortFailure[] = portResults
     .filter((p) => p.result === 'fail')
     .map((p) => ({
@@ -283,8 +565,10 @@ export default function TestResults() {
     context: e.channel,
   })) || legacyState?.events || [];
 
-  // Legacy mode: use legacy state for channel activity
-  const channelActivity = isLegacyMode && legacyState ? legacyState.channelActivity : [];
+  // SOW-079 REQ-D2: Use converted data for database results, legacy data for live tests
+  const channelActivity = isLegacyMode && legacyState
+    ? legacyState.channelActivity
+    : convertMetricsHistoryToChannelActivity(testData?.metrics_history);
   const legacySummary = legacyState?.summary;
 
   const handleBack = () => {
@@ -313,6 +597,75 @@ export default function TestResults() {
     setTimeout(() => {
       document.title = originalTitle;
     }, 100);
+  };
+
+  // SOW-079 REQ-M1: Kiosk detection for showing download options
+  const isKiosk = useIsKiosk();
+
+  // SOW-079 REQ-M3: Convert test data to CSV format
+  const convertTestDataToCsv = (data: TestResultData): string => {
+    const lines: string[] = [];
+
+    // Header info
+    lines.push(`Test ID,${data.id}`);
+    lines.push(`Test Type,${data.test_type}`);
+    lines.push(`Asset ID,${data.asset_id || ''}`);
+    lines.push(`Device Type,${data.device_type || ''}`);
+    lines.push(`Started,${data.started_at}`);
+    lines.push(`Completed,${data.completed_at || ''}`);
+    lines.push(`Result,${data.overall_result}`);
+    lines.push('');
+
+    // Port results header
+    lines.push('Segment,Channel,Traffic Type,Throughput (Mbps),Status,Packet Loss %');
+
+    // Port results data from metrics_history
+    for (const segment of (data.metrics_history || [])) {
+      const seg = segment as unknown as Record<string, unknown>;
+      const channelsArray = (seg.channels as Array<Record<string, unknown>>) || [];
+      for (const ch of channelsArray) {
+        lines.push([
+          (seg.event_name as string) || String((seg.index as number) || ''),
+          (ch.port as string) || (ch.channel as string) || '',
+          (ch.trafficType as string) || 'Bulk TCP',
+          ((ch.throughputMbps as number) ?? 0).toFixed(2),
+          (ch.status as string) || 'unknown',
+          ((ch.lossPercent as number) || (ch.loss_percent as number) || 0).toFixed(3),
+        ].join(','));
+      }
+    }
+
+    return lines.join('\n');
+  };
+
+  // SOW-079 REQ-M2: Browser download handler
+  const handleBrowserDownload = (format: 'json' | 'csv') => {
+    if (!testData) return;
+
+    const filename = `NetworkTest_${testData.asset_id || testData.id}_${
+      new Date().toISOString().split('T')[0]
+    }`;
+
+    if (format === 'json') {
+      const blob = new Blob([JSON.stringify(testData, null, 2)], {
+        type: 'application/json',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${filename}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } else if (format === 'csv') {
+      const csv = convertTestDataToCsv(testData);
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${filename}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
   };
 
   return (
@@ -344,12 +697,14 @@ export default function TestResults() {
           />
 
           {/* SOW-062 REQ-3: Key Metrics Cards */}
+          {/* SOW-079 REQ-M4-M6: Updated to use Min/Avg/Max and Planned/Actual duration */}
           <MetricsCards
             testType={testType as 'load' | 'interference'}
-            aggregateMbps={aggregateMbps}
-            peakMbps={peakMbps}
-            packetLossPercent={avgPacketLoss}
-            duration={duration}
+            minMbps={minMbps}
+            avgMbps={avgMbps}
+            maxMbps={maxMbps}
+            actualDuration={actualDuration}
+            plannedDuration={plannedDuration}
             headroomPercent={legacySummary?.headroomPercent}
             breakingPoint={legacySummary?.firstWarningLevel}
             feedbackCount={
@@ -360,10 +715,11 @@ export default function TestResults() {
           />
 
           {/* SOW-062 REQ-4: Event Timeline / Channel Activity */}
-          {(channelActivity.length > 0 || testData?.metrics_history) && (
+          {/* SOW-079 REQ-D2: Use converted channel activity data */}
+          {channelActivity.length > 0 && (
             <ChannelActivityChart
-              duration={duration}
-              channels={channelActivity}
+              duration={actualDuration || plannedDuration || 60}
+              channels={channelActivity as Parameters<typeof ChannelActivityChart>[0]['channels']}
               events={events as Parameters<typeof ChannelActivityChart>[0]['events']}
               testType={testType as 'load' | 'interference'}
             />
@@ -375,26 +731,40 @@ export default function TestResults() {
           )}
 
           {/* SOW-062 REQ-5: Throughput Over Time Plot */}
-          {testData?.metrics_history && testData.metrics_history.length > 0 && (
-            <ThroughputPlot data={testData.metrics_history} channels={channels} />
+          {/* SOW-079 REQ-E2: Use converted data (segments → Record format) */}
+          {convertedMetricsData.length > 0 && (
+            <ThroughputPlot data={convertedMetricsData} channels={channels} />
           )}
 
-          {/* SOW-062 REQ-6: Port Details Table */}
-          {portResults.length > 0 && <PortDetailsTable ports={portResults} />}
+          {/* SOW-079 REQ-F7: Segment Results Panel for database results */}
+          {testData?.metrics_history && testData.metrics_history.length > 0 && (
+            <SegmentResultsPanel
+              segments={convertToSegmentResults(testData.metrics_history)}
+              totalDuration={actualDuration}
+            />
+          )}
+
+          {/* SOW-062 REQ-6: Port Details Table (legacy fallback) */}
+          {!testData?.metrics_history && portResults.length > 0 && (
+            <PortDetailsTable ports={portResults} />
+          )}
 
           {/* SOW-062 REQ-5: Packet Loss Plot */}
-          {testData?.metrics_history && testData.metrics_history.length > 0 && (
-            <PacketLossPlot data={testData.metrics_history} channels={channels} />
+          {/* SOW-079 REQ-G1: Only show if packet loss data exists */}
+          {convertedMetricsData.length > 0 && hasPacketLossData(testData?.metrics_history) && (
+            <PacketLossPlot data={convertedMetricsData} channels={channels} />
           )}
 
           {/* SOW-062 REQ-5: Latency Plot */}
-          {testData?.metrics_history && testData.metrics_history.length > 0 && (
-            <LatencyPlot data={testData.metrics_history} channels={channels} />
+          {/* SOW-079 REQ-H1: Only show if latency data exists */}
+          {convertedMetricsData.length > 0 && hasLatencyData(testData?.metrics_history) && (
+            <LatencyPlot data={convertedMetricsData} channels={channels} />
           )}
 
           {/* SOW-062 REQ-5: Latency Histogram */}
-          {testData?.metrics_history && testData.metrics_history.length > 0 && (
-            <LatencyHistogram data={testData.metrics_history} />
+          {/* SOW-079 REQ-H1: Only show if latency data exists */}
+          {convertedMetricsData.length > 0 && hasLatencyData(testData?.metrics_history) && (
+            <LatencyHistogram data={convertedMetricsData} />
           )}
 
           {/* Bidirectional Analysis */}
@@ -450,8 +820,16 @@ export default function TestResults() {
             </div>
           )}
 
-          {/* SOW-062 REQ-7: Failure Analysis (only on FAIL) */}
-          {overallResult === 'fail' && failures.length > 0 && (
+          {/* SOW-081: Event-based Failure Analysis Grid */}
+          {overallResult === 'fail' && segmentResults.length > 0 && (
+            <EventFailureGrid
+              segments={segmentResults}
+              channelNames={channelNames}
+            />
+          )}
+
+          {/* Fallback for legacy results without segment data */}
+          {overallResult === 'fail' && segmentResults.length === 0 && failures.length > 0 && (
             <FailureAnalysisPanel
               failures={failures}
               possibleCauses={[
@@ -463,10 +841,8 @@ export default function TestResults() {
             />
           )}
 
-          {/* SOW-062 REQ-8: Event Log */}
-          {events.length > 0 && (
-            <EventLogPanel events={events as Parameters<typeof EventLogPanel>[0]['events']} />
-          )}
+          {/* SOW-079 REQ-J1: Event Log Panel removed - redundant with SegmentResultsPanel */}
+          {/* EventLogPanel kept in codebase but removed from saved results view */}
         </div>
       </main>
 
@@ -480,27 +856,15 @@ export default function TestResults() {
         >
           BACK
         </button>
-        {/* SOW-063: Export PDF button - icon only */}
-        <button
-          type="button"
-          onClick={handleExportPdf}
-          className="w-[60px] h-[60px] rounded-xl font-bold text-2xl bg-gray-600 hover:bg-gray-500 btn-press flex items-center justify-center"
-          data-testid="export-pdf-button"
-          title="Export PDF"
-        >
-          🖨️
-        </button>
-        {/* SOW-077 REQ-15: USB Export button */}
-        <button
-          type="button"
-          onClick={handleUsbExport}
-          disabled={!testData?.id}
-          className="w-[60px] h-[60px] rounded-xl font-bold text-2xl bg-gray-600 hover:bg-gray-500 btn-press flex items-center justify-center disabled:opacity-50"
-          data-testid="export-usb-button"
-          title="Export to USB"
-        >
-          💾
-        </button>
+        {/* SOW-079 REQ-M5: Export Menu with download options for remote access */}
+        <ExportMenu
+          testId={testData?.id || 0}
+          assetId={testData?.asset_id}
+          onExportPdf={handleExportPdf}
+          onExportUsb={handleUsbExport}
+          onDownloadJson={!isKiosk ? () => handleBrowserDownload('json') : undefined}
+          onDownloadCsv={!isKiosk ? () => handleBrowserDownload('csv') : undefined}
+        />
         <button
           type="button"
           onClick={handleDone}

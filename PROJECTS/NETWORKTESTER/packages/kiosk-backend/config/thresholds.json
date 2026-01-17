@@ -1,0 +1,38 @@
+{
+  "schemaVersion": "1.0",
+  "description": "SOW-107 REQ-10: Traffic type pass/fail thresholds",
+  "thresholds": {
+    "iperf3_tcp": {
+      "minThroughputPercent": 95,
+      "maxLatencyMs": 50,
+      "maxPacketLossPercent": 0.1,
+      "description": "TCP throughput test - strictest thresholds"
+    },
+    "iperf3_udp": {
+      "minThroughputPercent": 90,
+      "maxLatencyMs": 20,
+      "maxPacketLossPercent": 1.0,
+      "description": "UDP throughput test - allows for some packet loss"
+    },
+    "rs485": {
+      "minResponseRate": 99.5,
+      "maxResponseTimeMs": 100,
+      "description": "RS485 serial communication - high reliability required"
+    },
+    "lidar": {
+      "minPacketRate": 99.0,
+      "maxJitterMs": 5,
+      "description": "Lidar UDP traffic - timing critical"
+    },
+    "video": {
+      "minFrameRate": 95,
+      "maxDecodeErrors": 0,
+      "description": "Video streaming - frame integrity required"
+    }
+  },
+  "verdictRules": {
+    "critical": ["throughput_low", "packet_loss", "timeout", "error"],
+    "warning": ["latency_high"],
+    "description": "Critical anomalies cause FAIL, warnings cause WARN"
+  }
+}

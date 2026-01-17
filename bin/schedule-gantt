@@ -1,0 +1,36 @@
+#!/bin/bash
+# schedule-gantt - Fetch schedule data for Gantt visualization
+# Usage: schedule-gantt PROJECT_ID PERIOD
+#   PROJECT_ID: Project ID or alias (SpaceX, Magneto)
+#   PERIOD: today, this-week, next-week, this-month (default: this-month)
+#
+# Output: JSON array of tasks suitable for canvas-gantt
+
+PROJECT="${1:-PRO-271}"
+PERIOD="${2:-this-month}"
+
+# Resolve project aliases
+case "$PROJECT" in
+  SpaceX|spacex) PROJECT="PRO-271" ;;
+  Magneto|magneto) PROJECT="PRO-200" ;;
+esac
+
+# Fetch from Canvas API and extract tasks array
+curl -s "http://localhost:3001/api/canvas/view?projectId=${PROJECT}&period=${PERIOD}" | \
+  node -e "
+    let data = '';
+    process.stdin.on('data', chunk => data += chunk);
+    process.stdin.on('end', () => {
+      try {
+        const json = JSON.parse(data);
+        if (json.error) {
+          console.error('Error:', json.message || json.error);
+          process.exit(1);
+        }
+        console.log(JSON.stringify(json.tasks || []));
+      } catch (e) {
+        console.error('Failed to parse response');
+        process.exit(1);
+      }
+    });
+  "

@@ -1,13 +1,7 @@
 """Services package."""
 
-# Legacy agent client (backwards compatibility)
-from .agent_client import AgentClient, get_agent_client, AgentClientError
-
-# SOW-102: New domain-specific agent clients available via:
-#   from services.agent import get_agent_client, AgentClient, AgentClientError
-#   client = get_agent_client()
-#   await client.iperf3.start_server(port=5201)
-#   await client.video.start_validation(port=5230, profile="video-hd", duration=10)
+# SOW-102: Domain-specific agent clients
+from .agent import AgentClient, get_agent_client, AgentClientError, close_agent_client
 from .iperf3_runner import Iperf3Runner, get_iperf3_runner
 from .interface_manager import InterfaceManager, get_interface_manager
 from .session_manager import SessionManager, get_session_manager
@@ -33,9 +27,43 @@ from .rs485_command import RS485CommandService, get_rs485_command_service
 from .lidar_simulator import LidarSimulatorService, get_lidar_simulator_service
 from .route_manager import RouteManager, get_route_manager, RouteResult
 
+# SOW-106: System checks for pre-test validation
+from .system_checks import (
+    check_udp_buffers,
+    check_memory_pressure,
+    check_storage_for_video_test,
+    get_interface_link_speed,
+    calculate_threshold,
+    run_pre_test_checks,
+    has_video_events,
+    has_lidar_events,
+)
+
+# SOW-107: Report generation and category testing
+from .report_generator import (
+    ReportGenerator,
+    get_report_generator,
+    StressTestReport,
+    export_json,
+    export_markdown,
+    export_csv,
+    DEFAULT_THRESHOLDS,
+)
+from .category_runner import (
+    CategoryRunner,
+    get_category_runner,
+    CategoryResult,
+    ProfileResult,
+    SuiteProgress,
+    load_categories,
+    load_thresholds,
+)
+
 __all__ = [
     "AgentClient",
     "get_agent_client",
+    "AgentClientError",
+    "close_agent_client",
     "Iperf3Runner",
     "get_iperf3_runner",
     "InterfaceManager",
@@ -72,4 +100,28 @@ __all__ = [
     "RouteManager",
     "get_route_manager",
     "RouteResult",
+    # SOW-106: System checks
+    "check_udp_buffers",
+    "check_memory_pressure",
+    "check_storage_for_video_test",
+    "get_interface_link_speed",
+    "calculate_threshold",
+    "run_pre_test_checks",
+    "has_video_events",
+    "has_lidar_events",
+    # SOW-107: Reporting and category testing
+    "ReportGenerator",
+    "get_report_generator",
+    "StressTestReport",
+    "export_json",
+    "export_markdown",
+    "export_csv",
+    "DEFAULT_THRESHOLDS",
+    "CategoryRunner",
+    "get_category_runner",
+    "CategoryResult",
+    "ProfileResult",
+    "SuiteProgress",
+    "load_categories",
+    "load_thresholds",
 ]

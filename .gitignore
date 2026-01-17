@@ -1,0 +1,103 @@
+# ============================================
+# HOME DIRECTORY DOTFILES (Standard Linux/User)
+# ============================================
+.bash_history
+.bash_logout
+.bashrc
+.profile
+.viminfo
+.wget-hsts
+.sudo_as_admin_successful
+.gitconfig
+.git-credentials
+.npmrc
+
+# ============================================
+# CACHES & PACKAGE MANAGERS
+# ============================================
+.cache/
+.npm/
+.npm-global/
+node_modules/
+__pycache__/
+*.pyc
+.cargo/
+.rustup/
+
+# ============================================
+# IDE / EDITOR / TOOL CONFIGS
+# ============================================
+.config/
+.local/
+.pki/
+.ssh/
+.fonts/
+.mozilla/
+snap/
+.wdm/
+
+# ============================================
+# AI TOOLS
+# ============================================
+.aider/
+.claude/
+.claude.json
+.claude.json.backup
+.codex/
+.gemini/
+.orchestrator/
+.claudemaster/
+.claude-monitor/
+
+# ============================================
+# ARCHIVES & BACKUPS (24 zip/tar files!)
+# ============================================
+*.zip
+*.tar.gz
+ARCHIVED_WINTESTLAB_VERSIONS/
+
+# ============================================
+# LOGS & PID FILES
+# ============================================
+*.log
+*.pid
+
+# ============================================
+# TEST ARTIFACTS & SCREENSHOTS
+# ============================================
+*.png
+*.pkl
+claudemaster_screenshots/
+
+# ============================================
+# VIRTUAL ENVIRONMENTS
+# ============================================
+autogen-env/
+*-env/
+venv/
+.venv/
+
+# ============================================
+# BUILD & TEMP DIRECTORIES
+# ============================================
+temp_*/
+Downloads/
+AppData/
+SharedFolder/
+
+# ============================================
+# PROJECT-SPECIFIC EXCLUSIONS (discuss these)
+# ============================================
+# These might be intentional projects - let me know:
+# autogen/
+# ccswarm/
+# ccswarm-test-final/
+# Claude-Code-Usage-Monitor/
+# CLAUDEMASTER/
+# demo-app/
+# frontend/
+# multi-agent-coding/
+# roadmap-app/
+# spec-kit/
+# wintestlab_*/
+

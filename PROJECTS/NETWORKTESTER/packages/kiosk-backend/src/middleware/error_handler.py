@@ -8,6 +8,13 @@ from ..models.errors import create_error_response, INTERNAL_ERROR
 
 logger = logging.getLogger(__name__)
 
+# SOW-080 REQ-A2: CORS headers for error responses
+CORS_HEADERS = {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "*",
+    "Access-Control-Allow-Headers": "*",
+}
+
 
 async def global_exception_handler(
     request: Request,
@@ -20,7 +27,7 @@ async def global_exception_handler(
         exc: Exception that was raised
 
     Returns:
-        JSONResponse: Error response
+        JSONResponse: Error response with CORS headers
     """
     logger.exception(f"Unhandled exception: {exc}")
 
@@ -30,7 +37,9 @@ async def global_exception_handler(
         {"path": str(request.url.path)},
     )
 
+    # SOW-080 REQ-A2: Include CORS headers in error response
     return JSONResponse(
         status_code=500,
         content=error.model_dump(),
+        headers=CORS_HEADERS,
     )

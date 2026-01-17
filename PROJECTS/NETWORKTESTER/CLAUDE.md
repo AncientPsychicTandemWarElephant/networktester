@@ -9,9 +9,11 @@
 
 ## Deployment Targets
 ```
-Controller (RPI4):  ssh ntrevean@10.0.0.40  (8GB RAM, screen) - NickPi
-Agent (RPI5):       ssh ntrevean@10.0.0.41  (headless, USB-ETH adapters) - NickPiHeadless
+Controller (RPI4):  ssh ntrevean@10.0.0.40 or 10.0.0.41  (8GB RAM, screen) - NickPi
+Agent (RPI5):       10.42.0.51 via test network (headless, USB-ETH adapters) - NickPiHeadless
 Password:           hippo101
+
+Note: Controller IP may be .40 or .41 depending on which Pi is booted. Try both if one doesn't respond.
 ```
 
 ## Architecture
@@ -103,6 +105,7 @@ python3 -m controller.main --test all
 
 ### Deploy Kiosk UI
 ```bash
+# NOTE: Replace PI_IP with 10.0.0.40 or 10.0.0.41 depending on which Pi is active
 # Build locally
 cd packages/kiosk-ui
 npm run build
@@ -110,17 +113,18 @@ npm run build
 # Deploy to Pi (from local machine)
 # IMPORTANT: Must deploy to /home/ntrevean/networktester/packages/kiosk-ui/dist/
 # NOT to /home/ntrevean/kiosk-ui/ - that's an old unused location!
-rsync -avz --delete packages/kiosk-ui/dist/ ntrevean@10.0.0.40:/home/ntrevean/networktester/packages/kiosk-ui/dist/
+rsync -avz --delete packages/kiosk-ui/dist/ ntrevean@10.0.0.41:/home/ntrevean/networktester/packages/kiosk-ui/dist/
 
 # Restart serve.py on Pi (if needed)
-ssh ntrevean@10.0.0.40 "pkill -f 'python3 serve.py'; cd ~/networktester/packages/kiosk-ui && nohup python3 serve.py > /tmp/serve.log 2>&1 &"
+ssh ntrevean@10.0.0.41 "pkill -f 'python3 serve.py'; cd ~/networktester/packages/kiosk-ui && nohup python3 serve.py > /tmp/serve.log 2>&1 &"
 
-# Refresh browser on Pi (clear cache)
+# Refresh browser on Pi (clear cache AND config to avoid display issues)
 # IMPORTANT: UI is served on port 3000, NOT port 8080 (8080 is the Agent API)
-ssh ntrevean@10.0.0.40 "pkill -9 chromium; rm -rf ~/.cache/chromium; DISPLAY=:0 nohup chromium --kiosk http://localhost:3000 >/dev/null 2>&1 &"
+# IMPORTANT: Must clear ~/.config/chromium too, not just cache - see "LCD Panel / Chromium Display Issues"
+ssh ntrevean@10.0.0.41 "pkill -9 chromium; rm -rf ~/.config/chromium ~/.cache/chromium; sleep 1; DISPLAY=:0 chromium --kiosk --start-fullscreen --window-size=1920,1080 --window-position=0,0 http://localhost:3000 &"
 
 # One-liner for build + deploy + refresh:
-cd packages/kiosk-ui && npm run build && rsync -avz --delete dist/ ntrevean@10.0.0.40:/home/ntrevean/networktester/packages/kiosk-ui/dist/ && ssh ntrevean@10.0.0.40 "pkill -9 chromium; rm -rf ~/.cache/chromium; DISPLAY=:0 nohup chromium --kiosk http://localhost:3000 >/dev/null 2>&1 &"
+cd packages/kiosk-ui && npm run build && rsync -avz --delete dist/ ntrevean@10.0.0.41:/home/ntrevean/networktester/packages/kiosk-ui/dist/ && ssh ntrevean@10.0.0.41 "pkill -9 chromium; rm -rf ~/.config/chromium ~/.cache/chromium; sleep 1; DISPLAY=:0 chromium --kiosk --start-fullscreen --window-size=1920,1080 --window-position=0,0 http://localhost:3000 &"
 ```
 
 ### Port Reference
@@ -146,13 +150,36 @@ The Pi auto-starts the kiosk UI on boot via:
 
 To manually restart after deploy:
 ```bash
-ssh ntrevean@10.0.0.40 "sudo reboot"
+ssh ntrevean@10.0.0.41 "sudo reboot"
 ```
 
 Note: The kiosk-backend requires a symlink for Python imports:
 ```bash
 cd ~/networktester/packages && ln -sf kiosk-backend kiosk_backend
 ```
+
+### LCD Panel / Chromium Display Issues
+
+**Problem**: After deploying and restarting chromium, the display may show at 50% width or have other rendering issues.
+
+**Cause**: The startup script runs chromium in a `while true` restart loop. When you kill chromium mid-session:
+1. The loop immediately restarts chromium
+2. Without the full startup sequence (`xrandr` display setup, clearing config)
+3. Chromium may restore cached window geometry from `~/.config/chromium`
+
+**Solution**: When restarting the browser after deployment, either:
+
+1. **Reboot the Pi** (recommended - cleanest):
+   ```bash
+   ssh ntrevean@10.0.0.41 "sudo reboot"
+   ```
+
+2. **Clear BOTH cache AND config**:
+   ```bash
+   ssh ntrevean@10.0.0.41 "pkill -9 chromium; rm -rf ~/.config/chromium ~/.cache/chromium; sleep 1; DISPLAY=:0 chromium --kiosk --start-fullscreen --window-size=1920,1080 --window-position=0,0 http://localhost:3000 &"
+   ```
+
+**Important**: Just clearing `~/.cache/chromium` is NOT enough - you must also clear `~/.config/chromium` to reset window geometry.
 
 ### USB-ETH Interface Mapping
 Channel mapping for USB-ETH adapters (as of 2026-01-14):
@@ -217,7 +244,7 @@ High-throughput Lidar profiles (OS1-64, MID-360) require increased kernel UDP re
 
 **Problem**: Default Linux UDP buffer (208KB) causes packet loss at 25+ Mbps.
 
-**Required Settings on Agent Pi (10.0.0.41)**:
+**Required Settings on Controller Pi (10.0.0.40 or .41)**:
 ```bash
 # Check current settings
 cat /proc/sys/net/core/rmem_max
@@ -349,6 +376,13 @@ These are the standard IP addresses and ports used across the robotics fleet. Th
 ---
 
 ## Changelog
+
+### v1.8.1 (2026-01-16)
+- Fixed profile storage key mismatch between `useProfiles.ts` and `ProfileService.ts`
+- Added legacy profile migration (from `network-tester-profiles` to `networktester-profiles`)
+- Controller IP can be either 10.0.0.40 or 10.0.0.41 depending on which Pi is booted
+- Added "LCD Panel / Chromium Display Issues" documentation
+- Updated deploy commands to clear both `~/.config/chromium` and `~/.cache/chromium`
 
 ### v1.8.0 (2026-01-14)
 - SOW-066: Added RESCAN button to Adapter Status (re-applies IPs after USB replug)

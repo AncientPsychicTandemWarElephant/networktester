@@ -1,0 +1,111 @@
+#!/bin/bash
+
+# Plan - Define HOW to build it
+# Part of spec-driven development workflow
+
+PROJECT_DIR="${PWD}"
+SPEC_DIR="${PROJECT_DIR}/.specify"
+FEATURES_DIR="${SPEC_DIR}/features"
+
+# Check if specify was run first
+if [ ! -f "${SPEC_DIR}/.current_feature" ]; then
+    echo "❌ Error: No active specification found"
+    echo "Please run 'specify [feature description]' first"
+    exit 1
+fi
+
+FEATURE_NAME=$(cat "${SPEC_DIR}/.current_feature")
+FEATURE_PATH="${FEATURES_DIR}/${FEATURE_NAME}"
+
+# Get the plan from user
+if [ $# -eq 0 ]; then
+    echo "Usage: plan [technical approach and technology choices]"
+    echo "Example: plan Use React with TypeScript, Node.js backend, PostgreSQL database"
+    exit 1
+fi
+
+PLAN_DESCRIPTION="$*"
+
+# Create plan file
+PLAN_FILE="${FEATURE_PATH}/technical_plan.md"
+
+cat > "${PLAN_FILE}" << EOF
+# Technical Plan: ${FEATURE_NAME}
+
+**Created**: $(date '+%Y-%m-%d %H:%M:%S')
+**Status**: Draft
+
+## Technical Approach
+${PLAN_DESCRIPTION}
+
+## Architecture Overview
+\`\`\`
+┌─────────────┐     ┌─────────────┐     ┌─────────────┐
+│   Frontend  │────▶│   Backend   │────▶│   Database  │
+└─────────────┘     └─────────────┘     └─────────────┘
+\`\`\`
+
+## Technology Stack
+### Frontend
+- Framework: [Specify]
+- State Management: [Specify]
+- Styling: [Specify]
+
+### Backend
+- Runtime: [Specify]
+- Framework: [Specify]
+- Authentication: [Specify]
+
+### Database
+- Type: [Specify]
+- ORM/Driver: [Specify]
+
+### Infrastructure
+- Hosting: [Specify]
+- CI/CD: [Specify]
+- Monitoring: [Specify]
+
+## Key Components
+1. Component 1: Description
+2. Component 2: Description
+3. Component 3: Description
+
+## Data Flow
+1. Step 1
+2. Step 2
+3. Step 3
+
+## Security Considerations
+- Authentication method
+- Authorization strategy
+- Data encryption
+- Input validation
+
+## Performance Targets
+- Response time: < X ms
+- Concurrent users: X
+- Data volume: X GB
+
+## Integration Points
+- External APIs
+- Third-party services
+- Internal systems
+
+## Testing Strategy
+- Unit tests
+- Integration tests
+- E2E tests
+- Performance tests
+
+---
+*Next step: Run \`tasks\` to generate implementation tasks*
+EOF
+
+echo "✅ Technical plan created: ${PLAN_FILE}"
+echo ""
+echo "📋 Feature: ${FEATURE_NAME}"
+echo "🔧 Approach: ${PLAN_DESCRIPTION}"
+echo ""
+echo "Next steps:"
+echo "1. Review and edit the plan if needed"
+echo "2. Run: tasks"

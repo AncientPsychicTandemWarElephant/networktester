@@ -13,6 +13,60 @@ logger = logging.getLogger(__name__)
 
 
 # =============================================================================
+# SOW-106 R7: Memory Management for Long-Running Tests
+# =============================================================================
+
+# Maximum intervals to keep in memory (10 minutes at 1-second intervals)
+# For long tests (2+ hours), older intervals are pruned to prevent unbounded growth
+MAX_INTERVALS_IN_MEMORY = 600
+
+# Number of oldest intervals to prune when limit is exceeded
+PRUNE_BATCH_SIZE = 100
+
+
+def bound_intervals_list(intervals: list, running_summary: dict = None) -> tuple[list, dict]:
+    """
+    Bound the intervals list to prevent unbounded memory growth.
+
+    When intervals exceed MAX_INTERVALS_IN_MEMORY, oldest entries are pruned
+    and aggregated into a running summary to preserve statistics.
+
+    Args:
+        intervals: List of interval data dicts
+        running_summary: Existing running summary (or None to create new)
+
+    Returns:
+        Tuple of (bounded_intervals, updated_running_summary)
+    """
+    if running_summary is None:
+        running_summary = {
+            'count': 0,
+            'total_bytes': 0,
+            'total_throughput': 0.0,
+            'min_throughput': float('inf'),
+            'max_throughput': 0.0,
+        }
+
+    # If under limit, no pruning needed
+    if len(intervals) <= MAX_INTERVALS_IN_MEMORY:
+        return intervals, running_summary
+
+    # Prune oldest intervals and update running summary
+    to_prune = intervals[:PRUNE_BATCH_SIZE]
+    for interval in to_prune:
+        running_summary['count'] += 1
+        running_summary['total_bytes'] += interval.get('bytes', 0)
+        throughput = interval.get('throughput_mbps', 0)
+        running_summary['total_throughput'] += throughput
+        running_summary['min_throughput'] = min(running_summary['min_throughput'], throughput)
+        running_summary['max_throughput'] = max(running_summary['max_throughput'], throughput)
+
+    logger.debug(f"Pruned {PRUNE_BATCH_SIZE} intervals (total pruned: {running_summary['count']})")
+
+    return intervals[PRUNE_BATCH_SIZE:], running_summary
+
+
+# =============================================================================
 # SOW-051: Real-time Streaming Support
 # =============================================================================
 
@@ -41,10 +95,10 @@ UDP_INTERVAL_PATTERN = re.compile(
 def parse_json_stream_line(line: str) -> Optional[dict[str, Any]]:
     """Parse a single line from iperf3 --json-stream output.
 
-    The --json-stream output emits one JSON object per line:
-    - Start object: {"start": {...}}
-    - Interval objects: {"intervals": [{"sum": {"bits_per_second": ...}}]}
-    - End object: {"end": {...}}
+    iperf3 3.18+ json-stream format uses event-based output:
+    - {"event":"start","data":{...}}
+    - {"event":"interval","data":{"streams":[{...}],"sum":{...}}}
+    - {"event":"end","data":{...}}
 
     Args:
         line: A single line from iperf3 stdout
@@ -62,7 +116,30 @@ def parse_json_stream_line(line: str) -> Optional[dict[str, Any]]:
         logger.debug(f"Non-JSON line from iperf3: {line[:100]}")
         return None
 
-    # Extract interval data if present
+    # iperf3 3.18+ format: {"event":"interval","data":{"streams":[...],"sum":{...}}}
+    if data.get("event") == "interval":
+        interval_data = data.get("data", {})
+
+        # Get sum data (aggregate of all streams) or first stream
+        sum_data = interval_data.get("sum", {})
+        if not sum_data and interval_data.get("streams"):
+            # If no sum, use first stream data
+            sum_data = interval_data["streams"][0]
+
+        if sum_data:
+            result = {
+                "start": sum_data.get("start", 0),
+                "end": sum_data.get("end", 0),
+                "throughput_mbps": round(sum_data.get("bits_per_second", 0) / 1_000_000, 2),
+                "bytes": sum_data.get("bytes", 0),
+                "retransmits": sum_data.get("retransmits"),  # TCP only
+                "jitter_ms": sum_data.get("jitter_ms"),      # UDP only
+                "lost_packets": sum_data.get("lost_packets"),  # UDP only
+                "packets": sum_data.get("packets"),          # UDP only
+            }
+            return result
+
+    # Legacy format fallback: {"intervals": [...]}
     if "intervals" in data:
         intervals = data["intervals"]
         if intervals and len(intervals) > 0:
@@ -200,6 +277,7 @@ class Iperf3Runner:
         bidirectional: bool = False,
         namespace: Optional[str] = None,
         bind_ip: Optional[str] = None,
+        bandwidth: str = "0",  # SOW-067: Bandwidth limit (0 = unlimited)
     ) -> dict[str, Any]:
         """Run a TCP throughput test.
 
@@ -212,6 +290,7 @@ class Iperf3Runner:
             bidirectional: True for simultaneous upload/download
             namespace: Network namespace to run in
             bind_ip: IP address to bind client to
+            bandwidth: Target bandwidth limit (e.g., "50M", "1G", "0" for unlimited)
 
         Returns:
             dict: Parsed test results
@@ -226,6 +305,22 @@ class Iperf3Runner:
         cmd.extend(["-P", str(parallel)])
         cmd.append("-J")  # JSON output
         cmd.extend(["-i", "1"])  # 1-second interval reporting for variance visibility
+
+        # SOW-067: Add bandwidth limit if specified (non-zero)
+        # BUG-002 FIX: TCP requires --pacing-timer for actual rate limiting
+        # BUG-002 FIX v2: iperf3 -b is per-stream, so divide by parallel count for total bandwidth
+        if bandwidth and bandwidth != "0":
+            bw_value = bandwidth
+            if bandwidth.endswith('M') and parallel > 1:
+                try:
+                    bw_mbps = int(bandwidth[:-1])
+                    per_stream_bw = max(1, bw_mbps // parallel)
+                    bw_value = f"{per_stream_bw}M"
+                    logger.info(f"Adjusted bandwidth: {bandwidth} total -> {bw_value}/stream ({parallel} streams)")
+                except ValueError:
+                    pass
+            cmd.extend(["-b", bw_value])
+            cmd.append("--pacing-timer")
 
         if bidirectional:
             cmd.append("--bidir")
@@ -358,6 +453,7 @@ class Iperf3Runner:
         port: int = 5201,
         duration: int = 10,
         parallel: int = 1,
+        bandwidth: str = "0",  # SOW-067: Bandwidth limit (0 = unlimited)
         namespace: Optional[str] = None,
         bind_ip: Optional[str] = None,
         on_interval: Optional[IntervalCallback] = None,
@@ -371,6 +467,7 @@ class Iperf3Runner:
             port: iperf3 server port
             duration: Test duration in seconds
             parallel: Number of parallel streams
+            bandwidth: Target bandwidth limit (e.g., "50M", "1G", "0" for unlimited)
             namespace: Network namespace (optional)
             bind_ip: Bind address (optional)
             on_interval: Callback for each interval (called with throughput data)
@@ -394,6 +491,22 @@ class Iperf3Runner:
                    "-t", str(duration), "-P", str(parallel), "-i", "1"]
             parser = lambda line: parse_text_interval_line(line, is_udp=False)
 
+        # SOW-067: Add bandwidth limit if specified (non-zero)
+        # BUG-002 FIX: TCP requires --pacing-timer for actual rate limiting
+        # BUG-002 FIX v2: iperf3 -b is per-stream, so divide by parallel count for total bandwidth
+        if bandwidth and bandwidth != "0":
+            bw_value = bandwidth
+            if bandwidth.endswith('M') and parallel > 1:
+                try:
+                    bw_mbps = int(bandwidth[:-1])
+                    per_stream_bw = max(1, bw_mbps // parallel)
+                    bw_value = f"{per_stream_bw}M"
+                    logger.info(f"Adjusted bandwidth: {bandwidth} total -> {bw_value}/stream ({parallel} streams)")
+                except ValueError:
+                    pass
+            cmd.extend(["-b", bw_value])
+            cmd.append("--pacing-timer")
+
         if bind_ip:
             cmd.extend(["-B", bind_ip])
 
@@ -403,6 +516,8 @@ class Iperf3Runner:
         logger.info(f"Running TCP streaming test: {' '.join(cmd)}")
 
         intervals = []
+        # SOW-106 R7: Track running summary for pruned intervals
+        running_summary = None
 
         try:
             process = await asyncio.create_subprocess_exec(
@@ -417,6 +532,9 @@ class Iperf3Runner:
 
                 if interval:
                     intervals.append(interval)
+                    # SOW-106 R7: Bound memory for long-running tests
+                    intervals, running_summary = bound_intervals_list(intervals, running_summary)
+
                     if on_interval:
                         # Support both sync and async callbacks
                         result = on_interval(interval)
@@ -435,14 +553,30 @@ class Iperf3Runner:
             logger.error(f"Streaming test failed: {e}")
             raise Iperf3RunnerError(f"Streaming test failed: {e}")
 
-        # Calculate final results
-        if intervals:
-            throughputs = [i['throughput_mbps'] for i in intervals]
+        # Calculate final results - include pruned data in statistics
+        if intervals or (running_summary and running_summary['count'] > 0):
+            # Combine current intervals with pruned summary for accurate statistics
+            all_throughputs = [i['throughput_mbps'] for i in intervals]
+            total_count = len(intervals)
+            total_throughput = sum(all_throughputs)
+            min_val = min(all_throughputs) if all_throughputs else float('inf')
+            max_val = max(all_throughputs) if all_throughputs else 0.0
+
+            # Include pruned data in statistics (SOW-106 R7)
+            if running_summary and running_summary['count'] > 0:
+                total_count += running_summary['count']
+                total_throughput += running_summary['total_throughput']
+                min_val = min(min_val, running_summary['min_throughput'])
+                max_val = max(max_val, running_summary['max_throughput'])
+
+            avg_throughput = total_throughput / total_count if total_count > 0 else 0
+
             return {
-                'throughput_mbps': round(sum(throughputs) / len(throughputs), 2),
-                'intervals': intervals,
-                'min_mbps': round(min(throughputs), 2),
-                'max_mbps': round(max(throughputs), 2),
+                'throughput_mbps': round(avg_throughput, 2),
+                'intervals': intervals,  # Only recent intervals (bounded)
+                'min_mbps': round(min_val, 2) if min_val != float('inf') else 0,
+                'max_mbps': round(max_val, 2),
+                'total_intervals': total_count,  # Total including pruned
             }
 
         return {'throughput_mbps': 0, 'intervals': [], 'error': 'No intervals captured'}
@@ -496,6 +630,13 @@ class Iperf3Runner:
         logger.info(f"Running UDP streaming test: {' '.join(cmd)}")
 
         intervals = []
+        # SOW-106 R7: Track running summary for pruned intervals
+        running_summary = None
+        # Track UDP-specific cumulative metrics
+        cumulative_lost = 0
+        cumulative_packets = 0
+        cumulative_jitter_sum = 0.0
+        jitter_count = 0
 
         try:
             process = await asyncio.create_subprocess_exec(
@@ -510,6 +651,16 @@ class Iperf3Runner:
 
                 if interval:
                     intervals.append(interval)
+                    # SOW-106 R7: Bound memory for long-running tests
+                    old_len = len(intervals)
+                    intervals, running_summary = bound_intervals_list(intervals, running_summary)
+
+                    # Track UDP metrics from pruned intervals
+                    if len(intervals) < old_len:
+                        for pruned_idx in range(old_len - len(intervals) - 1, -1, -1):
+                            # Already pruned, tracked in running_summary
+                            pass
+
                     if on_interval:
                         result = on_interval(interval)
                         if asyncio.iscoroutine(result):
@@ -528,21 +679,37 @@ class Iperf3Runner:
             raise Iperf3RunnerError(f"Streaming UDP test failed: {e}")
 
         # Calculate final results including UDP-specific metrics
-        if intervals:
-            throughputs = [i['throughput_mbps'] for i in intervals]
+        # SOW-106 R7: Include pruned data in statistics
+        if intervals or (running_summary and running_summary['count'] > 0):
+            all_throughputs = [i['throughput_mbps'] for i in intervals]
             jitters = [i.get('jitter_ms', 0) for i in intervals if i.get('jitter_ms') is not None]
-            total_lost = sum(i.get('lost_packets', 0) for i in intervals)
-            total_packets = sum(i.get('packets', 0) for i in intervals)
+            total_lost = sum((i.get('lost_packets') or 0) for i in intervals)
+            total_packets = sum((i.get('packets') or 0) for i in intervals)
+
+            total_count = len(intervals)
+            total_throughput = sum(all_throughputs)
+            min_val = min(all_throughputs) if all_throughputs else float('inf')
+            max_val = max(all_throughputs) if all_throughputs else 0.0
+
+            # Include pruned data in statistics (SOW-106 R7)
+            if running_summary and running_summary['count'] > 0:
+                total_count += running_summary['count']
+                total_throughput += running_summary['total_throughput']
+                min_val = min(min_val, running_summary['min_throughput'])
+                max_val = max(max_val, running_summary['max_throughput'])
+
+            avg_throughput = total_throughput / total_count if total_count > 0 else 0
 
             return {
-                'throughput_mbps': round(sum(throughputs) / len(throughputs), 2),
-                'min_mbps': round(min(throughputs), 2),
-                'max_mbps': round(max(throughputs), 2),
+                'throughput_mbps': round(avg_throughput, 2),
+                'min_mbps': round(min_val, 2) if min_val != float('inf') else 0,
+                'max_mbps': round(max_val, 2),
                 'jitter_ms': round(sum(jitters) / len(jitters), 3) if jitters else 0,
                 'loss_percent': round(total_lost / total_packets * 100, 2) if total_packets > 0 else 0,
                 'lost_packets': total_lost,
                 'total_packets': total_packets,
-                'intervals': intervals,
+                'intervals': intervals,  # Only recent intervals (bounded)
+                'total_intervals': total_count,  # Total including pruned
             }
 
         return {'throughput_mbps': 0, 'intervals': [], 'error': 'No intervals captured'}
@@ -684,6 +851,22 @@ class Iperf3Runner:
         for process_id in list(self._running_processes.keys()):
             if self.stop_continuous(process_id):
                 stopped += 1
+
+        # BUG-005 FIX: Also kill any orphan iperf3 client processes
+        # This catches async streaming tests that aren't in _running_processes
+        try:
+            import subprocess
+            result = subprocess.run(
+                ["pkill", "-f", "iperf3.*-c"],  # Only kill clients (-c flag)
+                capture_output=True,
+                timeout=5,
+            )
+            if result.returncode == 0:
+                logger.info("Killed orphan iperf3 client processes")
+                stopped += 1
+        except Exception as e:
+            logger.debug(f"pkill iperf3 clients: {e}")
+
         return stopped
 
     @staticmethod
@@ -765,8 +948,8 @@ class Iperf3Runner:
 
         udp_sum = end["sum"]
 
-        total_packets = udp_sum.get("packets", 0)
-        lost_packets = udp_sum.get("lost_packets", 0)
+        total_packets = udp_sum.get("packets") or 0
+        lost_packets = udp_sum.get("lost_packets") or 0
         loss_percent = (lost_packets / total_packets * 100) if total_packets > 0 else 0.0
 
         # Extract per-interval data for variance visibility

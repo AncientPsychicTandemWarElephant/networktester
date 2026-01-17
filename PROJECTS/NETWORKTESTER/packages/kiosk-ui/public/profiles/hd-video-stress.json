@@ -1,0 +1,23 @@
+{
+  "name": "HD Video Stress",
+  "description": "10-minute maximum HD video load (3x 1080p60)",
+  "version": "1.0",
+  "durationSeconds": 600,
+  "eventCount": 2,
+  "events": [
+    {
+      "time": 0,
+      "name": "Max Video Load",
+      "channelConfigs": [
+        {"channel": "CH 1", "trafficType": "video-1080p60"},
+        {"channel": "CH 3", "trafficType": "video-1080p60"},
+        {"channel": "CH 4", "trafficType": "video-1080p60"}
+      ]
+    },
+    {
+      "time": 595,
+      "name": "Complete",
+      "channelConfigs": []
+    }
+  ]
+}

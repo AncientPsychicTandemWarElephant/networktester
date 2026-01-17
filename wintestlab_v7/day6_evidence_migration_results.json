@@ -1,0 +1,13 @@
+{
+  "migration_applied": true,
+  "database_version": "1.5.0",
+  "total_tables": 41,
+  "performance_indexes": 119,
+  "automation_triggers": 13,
+  "evidence_records": 1,
+  "database_size_mb": 0.79,
+  "network_storage_configured": true,
+  "default_network_path": "\\\\10.0.0.24\\SharedFolder\\WinTestLab\\results\\",
+  "network_status": "unknown",
+  "migration_timestamp": "2025-09-14T14:29:02.547007"
+}

@@ -1,7 +1,9 @@
 // SOW-023: Profile Editor Settings Tab
+// SOW-090: Updated with TouchNumberInput for touchscreen accessibility
 
 import { memo } from 'react';
 import type { ProfileSettings, AgentMetric } from '../../types/profiles';
+import { TouchNumberInput } from '../common';
 
 export interface SettingsTabProps {
   settings: ProfileSettings;
@@ -85,16 +87,16 @@ export const SettingsTab = memo(function SettingsTab({
           </div>
 
           <div className="flex items-center gap-4">
-            <label className="text-sm text-gray-400">Duration:</label>
-            <input
-              type="number"
+            <span className="text-sm text-gray-400">Duration:</span>
+            <TouchNumberInput
               value={settings.duration}
-              onChange={(e) => onChange({ ...settings, duration: Number(e.target.value) })}
-              className="w-[100px] bg-gray-700 border border-gray-600 rounded px-3 py-2 focus-ring"
-              data-testid="duration-input"
-              min={0}
+              onChange={(value) => onChange({ ...settings, duration: value })}
+              min={10}
+              max={3600}
+              step={10}
+              unit="s"
+              size="sm"
             />
-            <span className="text-gray-400">seconds</span>
             <label className="flex items-center gap-2 ml-4 text-sm text-gray-400">
               <input
                 type="checkbox"
@@ -114,125 +116,130 @@ export const SettingsTab = memo(function SettingsTab({
 
         <div className="grid grid-cols-2 gap-6">
           {/* Bulk TCP */}
-          <div className="space-y-2">
+          <div className="space-y-3" data-testid="bulk-tcp-thresholds">
             <h4 className="text-sm font-medium text-gray-300">Bulk TCP</h4>
             <div className="flex items-center gap-2">
               <span className="text-sm text-gray-400 w-[120px]">Min Throughput:</span>
-              <input
-                type="number"
+              <TouchNumberInput
                 value={settings.thresholds.bulkTcp.minThroughputMbps}
-                onChange={(e) => updateThresholds('bulkTcp', 'minThroughputMbps', Number(e.target.value))}
-                className="w-[80px] bg-gray-700 border border-gray-600 rounded px-2 py-1 focus-ring"
-                data-testid="threshold-bulkTcp-minThroughputMbps"
+                onChange={(value) => updateThresholds('bulkTcp', 'minThroughputMbps', value)}
+                min={0}
+                max={10000}
+                step={50}
+                unit="Mbps"
+                size="sm"
               />
-              <span className="text-sm text-gray-400">Mbps</span>
             </div>
             <div className="flex items-center gap-2">
               <span className="text-sm text-gray-400 w-[120px]">Max Retransmit:</span>
-              <input
-                type="number"
+              <TouchNumberInput
                 value={settings.thresholds.bulkTcp.maxRetransmitPercent}
-                onChange={(e) => updateThresholds('bulkTcp', 'maxRetransmitPercent', Number(e.target.value))}
-                className="w-[80px] bg-gray-700 border border-gray-600 rounded px-2 py-1 focus-ring"
-                data-testid="threshold-bulkTcp-maxRetransmitPercent"
-                step="0.01"
+                onChange={(value) => updateThresholds('bulkTcp', 'maxRetransmitPercent', value)}
+                min={0}
+                max={100}
+                step={0.1}
+                unit="%"
+                size="sm"
               />
-              <span className="text-sm text-gray-400">%</span>
             </div>
           </div>
 
           {/* Video */}
-          <div className="space-y-2">
+          <div className="space-y-3">
             <h4 className="text-sm font-medium text-gray-300">Video</h4>
             <div className="flex items-center gap-2">
               <span className="text-sm text-gray-400 w-[100px]">Max Jitter:</span>
-              <input
-                type="number"
+              <TouchNumberInput
                 value={settings.thresholds.video.maxJitterMs}
-                onChange={(e) => updateThresholds('video', 'maxJitterMs', Number(e.target.value))}
-                className="w-[60px] bg-gray-700 border border-gray-600 rounded px-2 py-1 focus-ring"
-                data-testid="threshold-video-maxJitterMs"
+                onChange={(value) => updateThresholds('video', 'maxJitterMs', value)}
+                min={0}
+                max={100}
+                step={1}
+                unit="ms"
+                size="sm"
               />
-              <span className="text-sm text-gray-400">ms</span>
             </div>
             <div className="flex items-center gap-2">
               <span className="text-sm text-gray-400 w-[100px]">Max Loss:</span>
-              <input
-                type="number"
+              <TouchNumberInput
                 value={settings.thresholds.video.maxPacketLossPercent}
-                onChange={(e) => updateThresholds('video', 'maxPacketLossPercent', Number(e.target.value))}
-                className="w-[60px] bg-gray-700 border border-gray-600 rounded px-2 py-1 focus-ring"
-                data-testid="threshold-video-maxPacketLossPercent"
-                step="0.01"
+                onChange={(value) => updateThresholds('video', 'maxPacketLossPercent', value)}
+                min={0}
+                max={100}
+                step={0.1}
+                unit="%"
+                size="sm"
               />
-              <span className="text-sm text-gray-400">%</span>
             </div>
             <div className="flex items-center gap-2">
               <span className="text-sm text-gray-400 w-[100px]">Burst Loss:</span>
-              <input
-                type="number"
+              <TouchNumberInput
                 value={settings.thresholds.video.maxBurstLossPackets}
-                onChange={(e) => updateThresholds('video', 'maxBurstLossPackets', Number(e.target.value))}
-                className="w-[60px] bg-gray-700 border border-gray-600 rounded px-2 py-1 focus-ring"
-                data-testid="threshold-video-maxBurstLossPackets"
+                onChange={(value) => updateThresholds('video', 'maxBurstLossPackets', value)}
+                min={0}
+                max={100}
+                step={1}
+                unit="pkts"
+                size="sm"
               />
-              <span className="text-sm text-gray-400">pkt</span>
             </div>
           </div>
 
           {/* Lidar */}
-          <div className="space-y-2">
+          <div className="space-y-3">
             <h4 className="text-sm font-medium text-gray-300">Lidar</h4>
             <div className="flex items-center gap-2">
               <span className="text-sm text-gray-400 w-[130px]">Max Packet Loss:</span>
-              <input
-                type="number"
+              <TouchNumberInput
                 value={settings.thresholds.lidar.maxPacketLossPercent}
-                onChange={(e) => updateThresholds('lidar', 'maxPacketLossPercent', Number(e.target.value))}
-                className="w-[60px] bg-gray-700 border border-gray-600 rounded px-2 py-1 focus-ring"
-                data-testid="threshold-lidar-maxPacketLossPercent"
-                step="0.01"
+                onChange={(value) => updateThresholds('lidar', 'maxPacketLossPercent', value)}
+                min={0}
+                max={100}
+                step={0.1}
+                unit="%"
+                size="sm"
               />
-              <span className="text-sm text-gray-400">%</span>
             </div>
             <div className="flex items-center gap-2">
               <span className="text-sm text-gray-400 w-[130px]">Max Out-of-Order:</span>
-              <input
-                type="number"
+              <TouchNumberInput
                 value={settings.thresholds.lidar.maxOutOfOrderPercent}
-                onChange={(e) => updateThresholds('lidar', 'maxOutOfOrderPercent', Number(e.target.value))}
-                className="w-[60px] bg-gray-700 border border-gray-600 rounded px-2 py-1 focus-ring"
-                data-testid="threshold-lidar-maxOutOfOrderPercent"
-                step="0.01"
+                onChange={(value) => updateThresholds('lidar', 'maxOutOfOrderPercent', value)}
+                min={0}
+                max={100}
+                step={0.1}
+                unit="%"
+                size="sm"
               />
-              <span className="text-sm text-gray-400">%</span>
             </div>
           </div>
 
           {/* RS485 */}
-          <div className="space-y-2">
+          <div className="space-y-3">
             <h4 className="text-sm font-medium text-gray-300">RS485</h4>
             <div className="flex items-center gap-2">
               <span className="text-sm text-gray-400 w-[100px]">Max RTT:</span>
-              <input
-                type="number"
+              <TouchNumberInput
                 value={settings.thresholds.rs485.maxRttMs}
-                onChange={(e) => updateThresholds('rs485', 'maxRttMs', Number(e.target.value))}
-                className="w-[60px] bg-gray-700 border border-gray-600 rounded px-2 py-1 focus-ring"
-                data-testid="threshold-rs485-maxRttMs"
+                onChange={(value) => updateThresholds('rs485', 'maxRttMs', value)}
+                min={0}
+                max={1000}
+                step={1}
+                unit="ms"
+                size="sm"
               />
-              <span className="text-sm text-gray-400">ms</span>
             </div>
             <div className="flex items-center gap-2">
               <span className="text-sm text-gray-400 w-[100px]">Max Jitter:</span>
-              <input
-                type="number"
+              <TouchNumberInput
                 value={settings.thresholds.rs485.maxJitterPercent}
-                onChange={(e) => updateThresholds('rs485', 'maxJitterPercent', Number(e.target.value))}
-                className="w-[60px] bg-gray-700 border border-gray-600 rounded px-2 py-1 focus-ring"
-                data-testid="threshold-rs485-maxJitterPercent"
+                onChange={(value) => updateThresholds('rs485', 'maxJitterPercent', value)}
+                min={0}
+                max={100}
+                step={1}
+                unit="%"
+                size="sm"
               />
-              <span className="text-sm text-gray-400">%</span>
             </div>
           </div>
         </div>

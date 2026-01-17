@@ -1,0 +1,23 @@
+{
+  "name": "VLP-16 Array",
+  "description": "2-minute quad Velodyne VLP-16 array test",
+  "version": "1.0",
+  "durationSeconds": 120,
+  "eventCount": 2,
+  "events": [
+    {
+      "time": 0,
+      "name": "Start VLP-16 Array",
+      "channelConfigs": [
+        {"channel": "CH 1", "trafficType": "lidar-vlp16"},
+        {"channel": "CH 3", "trafficType": "lidar-vlp16"},
+        {"channel": "CH 4", "trafficType": "lidar-vlp16"}
+      ]
+    },
+    {
+      "time": 115,
+      "name": "Complete",
+      "channelConfigs": []
+    }
+  ]
+}

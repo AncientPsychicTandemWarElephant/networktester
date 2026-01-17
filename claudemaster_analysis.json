@@ -1,0 +1,54 @@
+{
+  "agent_count": 3,
+  "agent_details": [
+    {
+      "index": 0,
+      "tag": "div",
+      "class": "agent-list-item h-20 flex items-center cursor-pointer px-4 py-3 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors duration-150",
+      "id": "",
+      "text": "\ud83e\udd16\nFrontend Developer\n\u2022 agent-1\nactive\nAwaiting task assignment",
+      "css": {
+        "display": "flex",
+        "flex-direction": "row",
+        "flex-wrap": "nowrap",
+        "position": "relative",
+        "width": 1055,
+        "height": 80
+      }
+    },
+    {
+      "index": 1,
+      "tag": "div",
+      "class": "agent-list-item h-20 flex items-center cursor-pointer px-4 py-3 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors duration-150",
+      "id": "",
+      "text": "\ud83e\udd16\nBackend Engineer\n\u2022 agent-2\nbusy\nAwaiting task assignment",
+      "css": {
+        "display": "flex",
+        "flex-direction": "row",
+        "flex-wrap": "nowrap",
+        "position": "relative",
+        "width": 1055,
+        "height": 80
+      }
+    },
+    {
+      "index": 2,
+      "tag": "div",
+      "class": "agent-list-item h-20 flex items-center cursor-pointer px-4 py-3 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors duration-150",
+      "id": "",
+      "text": "\ud83e\udd16\nQA Tester\n\u2022 agent-3\nidle\nAwaiting task assignment",
+      "css": {
+        "display": "flex",
+        "flex-direction": "row",
+        "flex-wrap": "nowrap",
+        "position": "relative",
+        "width": 1055,
+        "height": 80
+      }
+    }
+  ],
+  "list_structures": 1,
+  "card_elements": 0,
+  "grid_elements": 0,
+  "console_errors": []
+}

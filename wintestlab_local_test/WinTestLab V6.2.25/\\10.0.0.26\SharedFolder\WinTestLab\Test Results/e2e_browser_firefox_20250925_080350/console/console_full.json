@@ -1,0 +1,9 @@
+{
+  "errors": [],
+  "warnings": [
+    {
+      "type": "warning",
+      "text": "[JavaScript Warning: \"This page is in Quirks Mode. Page layout may be impacted. For Standards Mode use \u201c<!DOCTYPE html>\u201d.\" {file: \"data:text/html,<html><head><title>Multi-Browser Test</title></head><body><h1>Testing firefox</h1></body></html>\" line: 0}]",
+      "timestamp": "2025-09-25T08:03:47.346540",
+      "args": [
+        

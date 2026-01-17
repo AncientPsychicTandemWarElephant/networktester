@@ -67,6 +67,8 @@ export default function MainMenu() {
         status={agentStatus.status}
         ip={agentStatus.ip}
         pingMs={agentStatus.pingMs}
+        cpuTemp={agentStatus.cpuTemp}
+        cpuPercent={agentStatus.cpuPercent}
         errorMessage={agentStatus.errorMessage}
       />
 

@@ -18,3 +18,31 @@ export { useIsKiosk } from './useIsKiosk';
 
 // SOW-097: Debounced effect hook
 export { useDebouncedEffect } from './useDebouncedEffect';
+
+// SOW-105: Deployment configuration hook
+export {
+  useDeploymentConfig,
+  useReloadDeploymentConfig,
+  type KnownDevice,
+  type SystemUnderTest,
+  type ConfigDefaults,
+  type DeploymentConfig,
+} from './useDeploymentConfig';
+
+// SOW-109: USB status hook
+export { useUSBStatus, type USBDevice, type UseUSBStatusReturn } from './useUSBStatus';
+
+// SOW-110: Camera discovery and streaming hooks
+export {
+  useCameraDiscovery,
+  type DiscoveredCamera,
+  type Subnet,
+  type ScanProgress,
+  type UseCameraDiscoveryReturn,
+} from './useCameraDiscovery';
+export {
+  useCameraStream,
+  type StreamInfo,
+  type CameraCredentials,
+  type UseCameraStreamReturn,
+} from './useCameraStream';

@@ -1,0 +1,211 @@
+// Missing Schema Tables for FMEASTUDIO
+// These tables are referenced in documentation but don't exist in current schema
+// Add these to /home/nicktrevean/PROJECTS/FMEASTUDIO/packages/backend/prisma/schema.prisma
+
+// ============================================================================
+// SYSTEM STATES (Phase 2)
+// ============================================================================
+
+model SystemState {
+  id                 String              @id @default(uuid())
+  name               String              // e.g., "IDLE", "DEPLOYMENT", "GRINDING"
+  description        String?             @db.Text
+  colorCode          String?             // Emoji or hex color (e.g., "🟢" or "#00FF00")
+  sortOrder          Int                 @default(0)
+  powerLevel         String?             // "OFF", "LOW", "MEDIUM", "HIGH"
+  motionLevel        String?             // "STATIONARY", "SLOW", "FAST"
+  toolEngaged        Boolean?            @default(false)
+
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  deletedAt          DateTime?
+
+  // Relationships
+  stateRiskOverrides StateRiskOverride[]
+  operationalSteps   OperationalStep[]
+
+  @@unique([name, deletedAt])
+  @@index([sortOrder])
+  @@index([deletedAt])
+}
+
+// ============================================================================
+// STATE-BASED RISK OVERRIDES (Phase 3)
+// ============================================================================
+
+model StateRiskOverride {
+  id         String      @id @default(uuid())
+  failureId  String      // Foreign key to Failure (or CauseEffect with type='FAILURE_MODE')
+  stateId    String
+
+  // State-specific S.O.D values (1-10)
+  severity   Int         // Overrides base severity for this state
+  occurrence Int         // Overrides base occurrence for this state
+  detection  Int         // Overrides base detection for this state
+
+  rationale  String?     @db.Text  // Why this state has different risk
+
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  deletedAt  DateTime?
+
+  // Relationships
+  failure    CauseEffect @relation(fields: [failureId], references: [id], onDelete: Cascade)
+  state      SystemState @relation(fields: [stateId], references: [id], onDelete: Restrict)
+
+  @@unique([failureId, stateId, deletedAt])
+  @@index([failureId])
+  @@index([stateId])
+  @@index([deletedAt])
+}
+
+// ============================================================================
+// COMPONENT EFFECTS (Phase 3)
+// ============================================================================
+
+model ComponentEffect {
+  id               String      @id @default(uuid())
+  failureId        String      // Foreign key to Failure (CauseEffect)
+  componentId      String
+
+  severityOverride Int?        // Component-specific severity override (1-10)
+
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+  deletedAt        DateTime?
+
+  // Relationships
+  failure          CauseEffect @relation("ComponentEffects", fields: [failureId], references: [id], onDelete: Cascade)
+  component        Component   @relation("ComponentEffects", fields: [componentId], references: [id], onDelete: Cascade)
+
+  @@unique([failureId, componentId, deletedAt])
+  @@index([failureId])
+  @@index([componentId])
+  @@index([deletedAt])
+}
+
+// ============================================================================
+// OPERATIONAL STEPS (Phase 4 - User Stories)
+// ============================================================================
+
+model OperationalStep {
+  id             String      @id @default(uuid())
+  userStoryId    String
+  stateId        String
+  sequenceNumber Int         // Order within the story (1, 2, 3...)
+
+  description    String      @db.Text
+  duration       Int?        // Expected duration in seconds
+  notes          String?     @db.Text
+
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  deletedAt      DateTime?
+
+  // Relationships
+  userStory      UserStory   @relation(fields: [userStoryId], references: [id], onDelete: Cascade)
+  state          SystemState @relation(fields: [stateId], references: [id], onDelete: Restrict)
+  offRamps       OffRamp[]
+
+  @@unique([userStoryId, sequenceNumber, deletedAt])
+  @@index([userStoryId])
+  @@index([stateId])
+  @@index([deletedAt])
+}
+
+// ============================================================================
+// OFF-RAMPS (Phase 4 - Failure Points in Stories)
+// ============================================================================
+
+model OffRamp {
+  id                  String             @id @default(uuid())
+  operationalStepId   String
+  failureId           String             // CauseEffect where type='FAILURE_MODE'
+
+  likelihood          Int                // 1-10: How likely is this failure at this step?
+  description         String?            @db.Text
+
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+  deletedAt           DateTime?
+
+  // Relationships
+  operationalStep     OperationalStep    @relation(fields: [operationalStepId], references: [id], onDelete: Cascade)
+  failure             CauseEffect        @relation(fields: [failureId], references: [id], onDelete: Restrict)
+  mitigationLayers    MitigationLayer[]
+
+  @@unique([operationalStepId, failureId, deletedAt])
+  @@index([operationalStepId])
+  @@index([failureId])
+  @@index([deletedAt])
+}
+
+// ============================================================================
+// MITIGATION LAYERS (Phase 4 - Protective Measures)
+// ============================================================================
+
+model MitigationLayer {
+  id              String          @id @default(uuid())
+  offRampId       String
+
+  description     String          @db.Text
+  type            MitigationType  // PREVENTIVE, DETECTIVE, CORRECTIVE
+  effectiveness   Int             // 1-10: How effective is this mitigation?
+  implemented     Boolean         @default(false)
+  notes           String?         @db.Text
+
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  deletedAt       DateTime?
+
+  // Relationships
+  offRamp         OffRamp         @relation(fields: [offRampId], references: [id], onDelete: Cascade)
+
+  @@index([offRampId])
+  @@index([deletedAt])
+}
+
+enum MitigationType {
+  PREVENTIVE  // Prevents failure from occurring
+  DETECTIVE   // Detects failure when it occurs
+  CORRECTIVE  // Corrects failure after it occurs
+}
+
+// ============================================================================
+// UPDATES TO EXISTING MODELS
+// ============================================================================
+
+// Add these relation fields to existing models:
+
+// Component model - add this relation:
+// componentEffects ComponentEffect[] @relation("ComponentEffects")
+
+// CauseEffect model - add these relations:
+// stateRiskOverrides StateRiskOverride[]
+// componentEffects   ComponentEffect[]  @relation("ComponentEffects")
+// offRamps           OffRamp[]
+
+// UserStory model - add this relation:
+// operationalSteps   OperationalStep[]
+
+// ============================================================================
+// MIGRATION NOTES
+// ============================================================================
+
+/*
+MIGRATION ORDER (CRITICAL):
+1. Add SystemState table first (no dependencies)
+2. Add StateRiskOverride (depends on SystemState, CauseEffect)
+3. Add ComponentEffect (depends on Component, CauseEffect)
+4. Add OperationalStep (depends on UserStory, SystemState)
+5. Add OffRamp (depends on OperationalStep, CauseEffect)
+6. Add MitigationLayer (depends on OffRamp)
+
+RUN MIGRATION:
+cd /home/nicktrevean/PROJECTS/FMEASTUDIO/packages/backend
+npx prisma migrate dev --name add-missing-phase-2-4-tables
+
+VERIFY MIGRATION:
+npx prisma studio  # Visual verification
+npx prisma validate  # Schema validation
+*/

@@ -1,7 +1,9 @@
 // SOW-023: Profile Editor Timeline Tab
+// SOW-090: Updated with TouchNumberInput for touchscreen accessibility
 
 import { memo, useState } from 'react';
 import type { TimelineEvent, ChannelConfig, TimelineAction } from '../../types/profiles';
+import { TouchNumberInput } from '../common';
 
 export interface TimelineTabProps {
   timeline: TimelineEvent[];
@@ -57,20 +59,22 @@ export const TimelineTab = memo(function TimelineTab({
   return (
     <div className="space-y-6">
       {/* Events Table */}
-      <div className="bg-gray-800 rounded-lg border border-gray-700 overflow-hidden">
+      <div className="bg-gray-800 rounded-lg border border-gray-700 overflow-hidden" data-testid="timeline-events">
         <div className="px-4 py-3 flex items-center justify-between bg-gray-800/50 border-b border-gray-700">
           <span className="font-bold">TIMELINE EVENTS</span>
           <button
             type="button"
             onClick={addEvent}
             className="px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg font-medium focus-ring"
+            aria-label="Add timeline event"
+            data-testid="add-event-button"
           >
             + ADD
           </button>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full text-sm" aria-label="Timeline events">
             <thead className="bg-gray-800/50">
               <tr>
                 <th className="w-[100px] px-4 py-2 text-left">TIME</th>
@@ -91,12 +95,14 @@ export const TimelineTab = memo(function TimelineTab({
                   <tr key={event.id} className="border-t border-gray-700">
                     <td className="px-4 py-3">
                       {editingId === event.id ? (
-                        <input
-                          type="number"
+                        <TouchNumberInput
                           value={event.time}
-                          onChange={(e) => updateEvent(event.id, { time: Number(e.target.value) })}
-                          className="w-[80px] bg-gray-700 border border-gray-600 rounded px-2 py-1 focus-ring"
+                          onChange={(value) => updateEvent(event.id, { time: value })}
                           min={0}
+                          max={86400}
+                          step={5}
+                          unit="s"
+                          size="sm"
                         />
                       ) : (
                         <span className="font-mono">{formatTime(event.time)}</span>
@@ -178,7 +184,7 @@ export const TimelineTab = memo(function TimelineTab({
       </div>
 
       {/* Visual Timeline */}
-      <div className="bg-gray-800 rounded-lg border border-gray-700 p-4">
+      <div className="bg-gray-800 rounded-lg border border-gray-700 p-4" data-testid="visual-timeline">
         <h3 className="font-bold mb-4">VISUAL TIMELINE</h3>
         <div className="relative">
           {/* Time axis */}

@@ -79,6 +79,15 @@ export function BootLoader({ onReady }: BootLoaderProps) {
       <div className="text-gray-500 text-sm mt-4" aria-live="polite">
         {status.currentStep}
       </div>
+
+      {/* Skip Button - always visible for quick access */}
+      <button
+        onClick={continueAnyway}
+        className="mt-8 px-6 py-2 text-gray-500 hover:text-gray-300 text-sm underline transition-colors"
+        data-testid="boot-skip-button"
+      >
+        Skip (some features may not work)
+      </button>
     </div>
   );
 }

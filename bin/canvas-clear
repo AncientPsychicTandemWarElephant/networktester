@@ -1,0 +1,5 @@
+#!/bin/bash
+# canvas-clear - Clear the canvas
+echo "<<<CANVAS"
+echo '{"type":"clear"}'
+echo "CANVAS>>>"

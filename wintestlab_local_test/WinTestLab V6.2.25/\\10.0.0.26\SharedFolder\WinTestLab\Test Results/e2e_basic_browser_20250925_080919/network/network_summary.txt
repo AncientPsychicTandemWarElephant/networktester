@@ -1,0 +1,8 @@
+Network Capture Summary for Test: e2e_basic_browser
+============================================================
+Total Requests: 0
+Total Responses: 0
+Failed Requests: 0
+Failure Rate: 0.0%
+
+Storage: Samba Share

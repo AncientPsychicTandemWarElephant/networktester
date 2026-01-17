@@ -1,0 +1,32 @@
+{
+  "name": "Robot Full Load",
+  "description": "5-minute full robot load: 2x Camera + Lidar + 2x RS485",
+  "version": "1.0",
+  "durationSeconds": 300,
+  "eventCount": 3,
+  "events": [
+    {
+      "time": 0,
+      "name": "Start Full Load",
+      "channelConfigs": [
+        {"channel": "CH 1", "trafficType": "video-1080p30"},
+        {"channel": "CH 3", "trafficType": "video-1080p30"},
+        {"channel": "CH 4", "trafficType": "lidar-mid360"}
+      ]
+    },
+    {
+      "time": 150,
+      "name": "Add Control",
+      "channelConfigs": [
+        {"channel": "CH 1", "trafficType": "video-1080p30"},
+        {"channel": "CH 3", "trafficType": "rs485-standard"},
+        {"channel": "CH 4", "trafficType": "lidar-mid360"}
+      ]
+    },
+    {
+      "time": 295,
+      "name": "Complete",
+      "channelConfigs": []
+    }
+  ]
+}

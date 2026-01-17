@@ -10,7 +10,7 @@ from typing import Optional, Any
 
 import aiohttp
 
-from .agent_client import AgentClient, AgentClientError
+from .agent import AgentClient, AgentClientError
 from ..models.errors import create_error_response
 # SOW-094: Import centralized config
 from ..config.loader import DEFAULT_AGENT_IP, get_agent_url

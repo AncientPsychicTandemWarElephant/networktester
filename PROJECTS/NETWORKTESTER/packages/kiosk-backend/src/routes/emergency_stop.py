@@ -117,6 +117,125 @@ async def emergency_stop(request: Request):
     }
 
 
+@router.post("/system/reset")
+async def system_reset(request: Request):
+    """Reset the testing system to a clean state.
+
+    Use this when tests fail with errors like "iperf3 execution failed".
+    This endpoint:
+    1. Kills all local iperf3 processes
+    2. Sends stop signal to Agent
+    3. Clears any stuck sessions
+    4. Returns system ready status
+
+    No rate limiting - must always be available for recovery.
+
+    Returns:
+        dict: Reset results and system status
+    """
+    from ..services import get_session_manager, get_iperf3_runner
+
+    results = {
+        "local_processes_killed": False,
+        "agent_reset": False,
+        "sessions_cleared": False,
+        "system_ready": False,
+        "errors": [],
+    }
+
+    # 1. Kill local iperf3 processes
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "pkill", "-9", "iperf3",
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        await asyncio.wait_for(proc.wait(), timeout=2.0)
+        results["local_processes_killed"] = True
+        logger.info("System reset: Killed local iperf3 processes")
+    except asyncio.TimeoutError:
+        results["errors"].append("Timeout killing local iperf3")
+    except Exception as e:
+        # Process might not exist, which is fine
+        results["local_processes_killed"] = True
+        logger.debug(f"No local iperf3 to kill: {e}")
+
+    # 2. Reset iperf3 runner state
+    try:
+        runner = get_iperf3_runner()
+        runner.stop_all()
+        logger.info("System reset: Cleared iperf3 runner state")
+    except Exception as e:
+        results["errors"].append(f"Runner reset failed: {e}")
+
+    # 3. Send stop-all to Agent
+    try:
+        config = get_config_service()
+        agent_url = f"http://{config.get_agent_ip()}:8080"
+
+        async with aiohttp.ClientSession() as session:
+            # Stop all iperf3 servers
+            async with session.post(
+                f"{agent_url}/api/v1/iperf3/stop-all",
+                timeout=aiohttp.ClientTimeout(total=3),
+            ) as resp:
+                results["agent_reset"] = resp.status == 200
+                logger.info(f"System reset: Agent iperf3 stop response {resp.status}")
+
+    except asyncio.TimeoutError:
+        results["errors"].append("Agent stop timed out (agent may be unreachable)")
+        logger.warning("System reset: Agent stop timed out")
+    except Exception as e:
+        results["errors"].append(f"Agent stop failed: {e}")
+        logger.warning(f"System reset agent error: {e}")
+
+    # 4. Clear any stuck sessions
+    try:
+        session_manager = get_session_manager()
+
+        # Force clear current session if stuck
+        if session_manager._current_session is not None:
+            old_session = session_manager._current_session
+            logger.info(f"System reset: Clearing stuck session {old_session.session_id}")
+            old_session.status = "cancelled"
+            session_manager._archive_session()
+
+        results["sessions_cleared"] = True
+        logger.info("System reset: Sessions cleared")
+    except Exception as e:
+        results["errors"].append(f"Session clear failed: {e}")
+        logger.error(f"System reset session error: {e}")
+
+    # 5. Short delay for cleanup to complete
+    await asyncio.sleep(0.5)
+
+    # 6. Verify system is ready
+    try:
+        # Check no iperf3 processes running
+        proc = await asyncio.create_subprocess_exec(
+            "pgrep", "iperf3",
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        await asyncio.wait_for(proc.communicate(), timeout=2.0)
+        no_local_iperf = proc.returncode != 0
+
+        # Check no active session
+        no_active_session = not session_manager.has_active_session
+
+        results["system_ready"] = no_local_iperf and no_active_session
+    except Exception as e:
+        results["errors"].append(f"Ready check failed: {e}")
+        results["system_ready"] = False
+
+    return {
+        "success": results["system_ready"] or len(results["errors"]) == 0,
+        "message": "System reset complete" if results["system_ready"] else "System reset completed with warnings",
+        "ready_to_test": results["system_ready"],
+        "details": results,
+    }
+
+
 @router.get("/emergency-stop/status")
 @limiter.limit("60/minute")
 async def get_estop_status(request: Request):

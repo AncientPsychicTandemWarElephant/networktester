@@ -1,0 +1,156 @@
+#!/bin/bash
+
+# Tasks - Generate implementation tasks
+# Part of spec-driven development workflow
+
+PROJECT_DIR="${PWD}"
+SPEC_DIR="${PROJECT_DIR}/.specify"
+FEATURES_DIR="${SPEC_DIR}/features"
+
+# Check if specify and plan were run first
+if [ ! -f "${SPEC_DIR}/.current_feature" ]; then
+    echo "❌ Error: No active specification found"
+    echo "Please run 'specify [feature description]' first"
+    exit 1
+fi
+
+FEATURE_NAME=$(cat "${SPEC_DIR}/.current_feature")
+FEATURE_PATH="${FEATURES_DIR}/${FEATURE_NAME}"
+
+if [ ! -f "${FEATURE_PATH}/technical_plan.md" ]; then
+    echo "❌ Error: No technical plan found"
+    echo "Please run 'plan [technical approach]' first"
+    exit 1
+fi
+
+# Create tasks file
+TASKS_FILE="${FEATURE_PATH}/implementation_tasks.md"
+
+# Read specification and plan to generate context-aware tasks
+SPEC_CONTENT=$(head -20 "${FEATURE_PATH}/specification.md" 2>/dev/null || echo "")
+PLAN_CONTENT=$(head -20 "${FEATURE_PATH}/technical_plan.md" 2>/dev/null || echo "")
+
+cat > "${TASKS_FILE}" << 'EOF'
+# Implementation Tasks
+
+**Generated**: $(date '+%Y-%m-%d %H:%M:%S')
+**Status**: Ready for Implementation
+
+## Setup Phase
+- [ ] Initialize project repository
+- [ ] Set up development environment
+- [ ] Install dependencies and tools
+- [ ] Configure linting and formatting
+- [ ] Set up version control hooks
+
+## Infrastructure Phase
+- [ ] Set up database schema
+- [ ] Configure environment variables
+- [ ] Set up development server
+- [ ] Configure build pipeline
+- [ ] Set up error logging
+
+## Backend Development
+- [ ] Create project structure
+- [ ] Set up routing framework
+- [ ] Implement data models
+- [ ] Create API endpoints
+- [ ] Add authentication middleware
+- [ ] Implement authorization logic
+- [ ] Add input validation
+- [ ] Set up error handling
+
+## Frontend Development
+- [ ] Create component structure
+- [ ] Set up routing
+- [ ] Implement UI components
+- [ ] Add state management
+- [ ] Connect to backend API
+- [ ] Implement forms and validation
+- [ ] Add error boundaries
+- [ ] Optimize performance
+
+## Integration Phase
+- [ ] Connect frontend to backend
+- [ ] Test API integration
+- [ ] Implement real-time features
+- [ ] Add caching layer
+- [ ] Optimize queries
+
+## Testing Phase
+- [ ] Write unit tests
+- [ ] Create integration tests
+- [ ] Implement E2E tests
+- [ ] Performance testing
+- [ ] Security testing
+- [ ] User acceptance testing
+
+## Documentation Phase
+- [ ] API documentation
+- [ ] Code documentation
+- [ ] User guide
+- [ ] Deployment guide
+- [ ] Architecture diagrams
+
+## Deployment Phase
+- [ ] Configure production environment
+- [ ] Set up CI/CD pipeline
+- [ ] Database migrations
+- [ ] Deploy to staging
+- [ ] Production deployment
+- [ ] Post-deployment verification
+
+## Post-Launch
+- [ ] Monitor system performance
+- [ ] Gather user feedback
+- [ ] Bug fixes and patches
+- [ ] Performance optimization
+- [ ] Feature enhancements
+
+---
+
+## Priority Order
+1. **Critical** - Must have for launch
+2. **High** - Important but not blocking
+3. **Medium** - Nice to have
+4. **Low** - Future enhancement
+
+## Time Estimates
+- Setup: 1-2 days
+- Core Development: 5-10 days
+- Testing: 2-3 days
+- Documentation: 1-2 days
+- Deployment: 1 day
+
+Total Estimated Time: 10-18 days
+
+---
+*Start with the Setup Phase tasks and work through each phase systematically*
+EOF
+
+# Fix the date command in the file
+sed -i "s/\$(date '+%Y-%m-%d %H:%M:%S')/$(date '+%Y-%m-%d %H:%M:%S')/g" "${TASKS_FILE}"
+
+echo "✅ Implementation tasks generated: ${TASKS_FILE}"
+echo ""
+echo "📋 Feature: ${FEATURE_NAME}"
+echo ""
+echo "📊 Task Summary:"
+echo "  • Setup Phase: 5 tasks"
+echo "  • Infrastructure: 5 tasks"
+echo "  • Backend Development: 8 tasks"
+echo "  • Frontend Development: 8 tasks"
+echo "  • Integration: 5 tasks"
+echo "  • Testing: 6 tasks"
+echo "  • Documentation: 5 tasks"
+echo "  • Deployment: 6 tasks"
+echo "  • Post-Launch: 5 tasks"
+echo ""
+echo "  Total: 53 tasks"
+echo ""
+echo "🚀 Ready to start implementation!"
+echo ""
+echo "View your complete spec-driven documentation:"
+echo "  • Specification: ${FEATURE_PATH}/specification.md"
+echo "  • Technical Plan: ${FEATURE_PATH}/technical_plan.md"
+echo "  • Tasks: ${TASKS_FILE}"

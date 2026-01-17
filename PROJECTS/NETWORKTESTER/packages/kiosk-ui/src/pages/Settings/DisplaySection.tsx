@@ -1,20 +1,41 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { SettingsConfig } from '../../components/Settings';
 import { SliderInput } from '../../components/Settings';
+import { useTheme } from '../../contexts/ThemeContext';
 
 export interface DisplaySectionProps {
   settings: SettingsConfig;
   onUpdate: (updates: Partial<SettingsConfig>) => void;
 }
 
+// Apply brightness via CSS filter on the html element
+function applyBrightness(brightness: number) {
+  const value = brightness / 100;
+  document.documentElement.style.filter = value < 1 ? `brightness(${value})` : '';
+}
+
 export function DisplaySection({ settings, onUpdate }: DisplaySectionProps) {
   const [isLocked, setIsLocked] = useState(false);
   const [lockCountdown, setLockCountdown] = useState(0);
+  const { setTheme } = useTheme();
+
+  // Apply brightness on mount and when it changes
+  useEffect(() => {
+    applyBrightness(settings.display.brightness);
+  }, [settings.display.brightness]);
 
   const updateDisplay = (key: keyof SettingsConfig['display'], value: unknown) => {
     onUpdate({
       display: { ...settings.display, [key]: value },
     });
+    // Immediately apply theme changes
+    if (key === 'theme' && (value === 'dark' || value === 'light')) {
+      setTheme(value);
+    }
+    // Immediately apply brightness changes
+    if (key === 'brightness' && typeof value === 'number') {
+      applyBrightness(value);
+    }
   };
 
   const handleLockScreen = useCallback(() => {

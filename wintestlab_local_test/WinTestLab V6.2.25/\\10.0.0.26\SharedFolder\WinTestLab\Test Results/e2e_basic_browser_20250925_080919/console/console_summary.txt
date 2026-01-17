@@ -1,0 +1,10 @@
+Console Capture Summary for Test: e2e_basic_browser
+============================================================
+Timestamp: 20250925_080919
+Total Messages: 0
+Errors: 0
+Warnings: 0
+Info: 0
+Debug: 0
+
+Storage: Samba Share

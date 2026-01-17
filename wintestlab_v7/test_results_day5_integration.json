@@ -1,0 +1,125 @@
+{
+  "total_tests": 7,
+  "passed": 4,
+  "failed": 3,
+  "success_rate": 57.14285714285714,
+  "duration_seconds": 0.160952,
+  "results": [
+    {
+      "test": "Database Schema",
+      "success": true,
+      "details": "Tables: 6/6, Configs: 6",
+      "timestamp": "2025-09-14T14:04:35.542658"
+    },
+    {
+      "test": "API Health Check",
+      "success": true,
+      "details": "Status: healthy",
+      "timestamp": "2025-09-14T14:04:35.562831"
+    },
+    {
+      "test": "Endpoint Browser Pools API",
+      "success": false,
+      "details": "HTTP 404",
+      "timestamp": "2025-09-14T14:04:35.580580"
+    },
+    {
+      "test": "Endpoint Browser Sessions API",
+      "success": true,
+      "details": "HTTP 503 (Service unavailable - expected)",
+      "timestamp": "2025-09-14T14:04:35.599883"
+    },
+    {
+      "test": "Endpoint Automation Config API",
+      "success": false,
+      "details": "HTTP 404",
+      "timestamp": "2025-09-14T14:04:35.615440"
+    },
+    {
+      "test": "Endpoint Evidence API",
+      "success": false,
+      "details": "HTTP 404",
+      "timestamp": "2025-09-14T14:04:35.630119"
+    },
+    {
+      "test": "Endpoint Browser Health API",
+      "success": false,
+      "details": "HTTP 404",
+      "timestamp": "2025-09-14T14:04:35.645614"
+    },
+    {
+      "test": "Browser Automation Endpoints",
+      "success": false,
+      "details": "1/5 endpoints accessible",
+      "timestamp": "2025-09-14T14:04:35.645671"
+    },
+    {
+      "test": "DB Op: Browser Pool Insert",
+      "success": true,
+      "details": "Pool config created",
+      "timestamp": "2025-09-14T14:04:35.652580"
+    },
+    {
+      "test": "DB Op: Execution Session Insert",
+      "success": false,
+      "details": "NOT NULL constraint failed: test_execution_sessions.browser_session_id",
+      "timestamp": "2025-09-14T14:04:35.653029"
+    },
+    {
+      "test": "DB Op: Execution Step Insert",
+      "success": true,
+      "details": "Execution step created",
+      "timestamp": "2025-09-14T14:04:35.654131"
+    },
+    {
+      "test": "DB Op: Foreign Key Relations",
+      "success": false,
+      "details": "Join query failed",
+      "timestamp": "2025-09-14T14:04:35.654296"
+    },
+    {
+      "test": "Database Operations",
+      "success": false,
+      "details": "2/4 operations successful",
+      "timestamp": "2025-09-14T14:04:35.654588"
+    },
+    {
+      "test": "Evidence Storage",
+      "success": false,
+      "details": "NOT NULL constraint failed: test_evidence.file_name",
+      "timestamp": "2025-09-14T14:04:35.683675"
+    },
+    {
+      "test": "Configuration Management",
+      "success": true,
+      "details": "Found 6 configs: default-chrome-headless, debug-chrome-headed, mobile-chrome",
+      "timestamp": "2025-09-14T14:04:35.689918"
+    },
+    {
+      "test": "Integration: Test Cases",
+      "success": true,
+      "details": "Found 1 test cases",
+      "timestamp": "2025-09-14T14:04:35.696122"
+    },
+    {
+      "test": "Integration: User System",
+      "success": true,
+      "details": "Found 1 admin users",
+      "timestamp": "2025-09-14T14:04:35.696295"
+    },
+    {
+      "test": "Integration: System Config",
+      "success": true,
+      "details": "System configs: 27, Browser configs: 4",
+      "timestamp": "2025-09-14T14:04:35.696491"
+    },
+    {
+      "test": "System Integration",
+      "success": true,
+      "details": "3/3 integration tests passed",
+      "timestamp": "2025-09-14T14:04:35.696513"
+    }
+  ],
+  "system_ready": false,
+  "timestamp": "2025-09-14T14:04:35.697376"
+}

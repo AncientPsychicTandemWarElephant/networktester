@@ -1,0 +1,35 @@
+Test Data Capture Summary
+================================================================================
+
+Test ID: e2e_browser_firefox
+Start Time: 2025-09-25 08:09:24.865760
+End Time: 2025-09-25 08:09:37.497942
+Duration: 12.63 seconds
+Storage: SAMBA
+
+Data Captured:
+----------------------------------------
+Console:
+  - Total messages: 5
+  - Errors: 0
+  - Warnings: 5
+
+Network:
+  - Total requests: 0
+  - Failed requests: 0
+  - Failure rate: 0.0%
+
+DOM:
+  - Snapshots captured: 0
+
+Performance:
+  - Score: 100/100 (Good)
+
+File Locations:
+----------------------------------------
+Base Directory: \\10.0.0.26\SharedFolder\WinTestLab\Test Results/e2e_browser_firefox_20250925_080937
+  /console/     - Console logs and errors
+  /network/     - HAR files and API responses
+  /dom/         - HTML snapshots and state
+  /performance/ - Metrics and analysis
+  index.json    - Master index file

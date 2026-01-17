@@ -1,0 +1,27 @@
+#!/bin/bash
+# canvas-table - Show table preview
+# Usage: canvas-table "Title" '{"columns":[...],"rows":[...]}'
+
+TITLE="${1:-Table Preview}"
+
+if [ -n "$2" ]; then
+    DATA="$2"
+else
+    DATA=$(cat)
+fi
+
+# Extract columns and rows from JSON
+COLUMNS=$(echo "$DATA" | jq -c '.columns // []')
+ROWS=$(echo "$DATA" | jq -c '.rows // []')
+
+cat << EOF
+<<<CANVAS
+{
+  "type": "table",
+  "title": "$TITLE",
+  "showConfirm": true,
+  "columns": $COLUMNS,
+  "rows": $ROWS
+}
+CANVAS>>>
+EOF

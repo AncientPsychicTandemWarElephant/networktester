@@ -1,0 +1,84 @@
+{
+  "$schema": "./config.schema.json",
+  "schemaVersion": "1.0",
+  "configVersion": "2026-01-17",
+
+  "network": {
+    "agent": {
+      "ip": "10.42.0.51",
+      "port": 8080,
+      "iperf3Port": 5201
+    },
+    "controller": {
+      "ip": "10.42.0.50"
+    },
+    "channels": {
+      "DIAG": {
+        "interface": "eth0",
+        "ip": "10.42.0.40",
+        "mac": "2c:cf:67:36:1a:8a",
+        "role": "diagnostics",
+        "description": "Onboard Pi ethernet (diagnostics only)",
+        "namespace": null
+      },
+      "CH 1": {
+        "interface": "eth4",
+        "ip": "10.42.0.50",
+        "mac": "c8:a3:62:e3:1b:31",
+        "role": "tether",
+        "description": "Tether to Agent",
+        "namespace": null
+      },
+      "CH 2": {
+        "interface": "eth1",
+        "ip": "10.42.0.52",
+        "mac": "00:e0:4c:68:02:ec",
+        "role": "test",
+        "description": "USB-ETH adapter",
+        "namespace": null
+      },
+      "CH 3": {
+        "interface": "eth2",
+        "ip": "10.42.0.53",
+        "mac": "c8:a3:62:e2:2f:ef",
+        "role": "test",
+        "description": "USB-ETH adapter",
+        "namespace": null
+      },
+      "CH 4": {
+        "interface": "eth3",
+        "ip": "10.42.0.54",
+        "mac": "9c:69:d3:1f:f4:01",
+        "role": "test",
+        "description": "USB-ETH adapter",
+        "namespace": null
+      }
+    },
+    "autoConfigureOnBoot": true
+  },
+
+  "knownDevices": [
+    { "name": "Agent", "ip": "10.42.0.51", "type": "agent", "ports": "8080, 5201" },
+    { "name": "Controller CH1", "ip": "10.42.0.50", "type": "controller" },
+    { "name": "Front Camera", "ip": "10.42.0.11", "type": "camera", "protocol": "RTSP", "ports": "554, 1000, 1002" },
+    { "name": "Rear Camera", "ip": "10.42.0.13", "type": "camera", "protocol": "RTSP", "ports": "554" },
+    { "name": "Payload Camera", "ip": "10.42.0.12", "type": "camera", "protocol": "RTSP", "ports": "554" },
+    { "name": "Robot Control", "ip": "10.42.0.1", "type": "plc", "protocol": "TCP" },
+    { "name": "Argus Lidar", "ip": "10.42.0.201", "type": "lidar", "protocol": "UDP", "ports": "2368, 56300, 56400" },
+    { "name": "TCP-RS485 Bridge", "ip": "10.42.0.10", "type": "serial", "protocol": "TCP", "ports": "1002, 1003" }
+  ],
+
+  "systemsUnderTest": [
+    { "id": "front-camera", "label": "Front Camera", "ip": "10.42.0.11", "protocol": "RTSP 554" },
+    { "id": "rear-camera", "label": "Rear Camera", "ip": "10.42.0.13", "protocol": "RTSP 554" },
+    { "id": "payload-camera", "label": "Payload Camera", "ip": "10.42.0.12", "protocol": "RTSP 554" },
+    { "id": "robot-control", "label": "Robot Control", "ip": "10.42.0.1", "protocol": "TCP" },
+    { "id": "lidar", "label": "Argus Lidar", "ip": "10.42.0.201", "protocol": "UDP" }
+  ],
+
+  "defaults": {
+    "linkSpeedMbps": 1000,
+    "testDurationSeconds": 300,
+    "throughputThresholdMbps": 900
+  }
+}

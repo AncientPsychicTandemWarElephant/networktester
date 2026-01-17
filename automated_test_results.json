@@ -1,0 +1,154 @@
+{
+  "UI Layout & Visual Presentation Test": {
+    "status": "failed",
+    "timestamp": "2025-07-21T05:29:34.548Z",
+    "success": false,
+    "error": "File not found"
+  },
+  "Agent Status Area Test": {
+    "status": "completed",
+    "timestamp": "2025-07-21T05:29:55.143Z",
+    "success": true,
+    "output": "Starting Agent Status Area Tests...\nTarget URL: http://localhost:8000\nScreenshots will be saved to: /home/nicktrevean/roadmap-app/planner-interface/tests/screenshots\n\n\n=== ASA001: Agent Grid Structure Test ===\n✓ Agent grid container exists\n✓ Grid styles: {\"display\":\"grid\",\"gridTemplateColumns\":\"300px 300px 300px 300px\",\"gap\":\"16px\"}\n\n=== ASA002: Duplicate Agent Detection Test ===\n✓ Found 26 agent cards\n✓ No duplicate agents found\n\nAgents found:\n  - ID: architect_claude, Name: Architect Claude\n  - ID: vacant_slot, Name: Vacant Slot\n  - ID: load-test-agent, Name: load-test-agent\n  - ID: comm-test-agent-0, Name: comm-test-agent-0\n  - ID: comm-test-agent-1, Name: comm-test-agent-1\n  - ID: comm-test-agent-2, Name: comm-test-agent-2\n  - ID: comm-test-agent-4, Name: comm-test-agent-4\n  - ID: comm-test-agent-3, Name: comm-test-agent-3\n  - ID: recovery-test-agent, Name: recovery-test-agent\n  - ID: broadcast-test-agent-0, Name: broadcast-test-agent-0\n  - ID: broadcast-test-agent-1, Name: broadcast-test-agent-1\n  - ID: broadcast-test-agent-2, Name: broadcast-test-agent-2\n  - ID: test-agent-1753075060834, Name: test-agent-1753075060834\n  - ID: collab-agent-0, Name: collab-agent-0\n  - ID: collab-agent-1, Name: collab-agent-1\n  - ID: collab-agent-2, Name: collab-agent-2\n  - ID: test_agent_002, Name: test_agent_002\n  - ID: test_agent_001, Name: test_agent_001\n  - ID: code_agent_001, Name: Code Agent 001\n  - ID: code-agent_001, Name: code-agent_001\n  - ID: qa_agent_002, Name: QA Agent 002\n  - ID: qa-agent_002, Name: qa-agent_002\n  - ID: code-agent_002, Name: code-agent_002\n  - ID: test_collab_agent_1, Name: test_collab_agent_1\n  - ID: test_collab_agent_2, Name: test_collab_agent_2\n  - ID: test_collab_agent_3, Name: test_collab_agent_3\n\n=== ASA003: Agent Card Display Test ===\n✓ All 26 agent cards have required elements\n\n=== ASA004: Agent Status Updates Test ===\nAgent statuses:\n  - Architect Claude: ACTIVE\n    ⚠️ Missing proper status class\n  - Vacant Slot: AVAILABLE\n    ⚠️ Missing proper status class\n  - load-test-agent: DISCONNECTED\n  - comm-test-agent-0: DISCONNECTED\n  - comm-test-agent-1: DISCONNECTED\n  - comm-test-agent-2: DISCONNECTED\n  - comm-test-agent-4: DISCONNECTED\n  - comm-test-agent-3: DISCONNECTED\n  - recovery-test-agent: DISCONNECTED\n  - broadcast-test-agent-0: DISCONNECTED\n  - broadcast-test-agent-1: DISCONNECTED\n  - broadcast-test-agent-2: DISCONNECTED\n  - test-agent-1753075060834: DISCONNECTED\n  - collab-agent-0: DISCONNECTED\n  - collab-agent-1: DISCONNECTED\n  - collab-agent-2: DISCONNECTED\n  - test_agent_002: DISCONNECTED\n  - test_agent_001: DISCONNECTED\n  - Code Agent 001: DISCONNECTED\n  - code-agent_001: DISCONNECTED\n  - QA Agent 002: DISCONNECTED\n  - qa-agent_002: DISCONNECTED\n  - code-agent_002: DISCONNECTED\n  - test_collab_agent_1: DISCONNECTED\n  - test_collab_agent_2: DISCONNECTED\n  - test_collab_agent_3: DISCONNECTED\n\n=== ASA005: Agent Role Badge Test ===\nAgent roles:\n  - Architect Claude: No role badge\n  - Vacant Slot: No role badge\n  - load-test-agent: No role badge\n  - comm-test-agent-0: No role badge\n  - comm-test-agent-1: No role badge\n  - comm-test-agent-2: No role badge\n  - comm-test-agent-4: No role badge\n  - comm-test-agent-3: No role badge\n  - recovery-test-agent: No role badge\n  - broadcast-test-agent-0: No role badge\n  - broadcast-test-agent-1: No role badge\n  - broadcast-test-agent-2: No role badge\n  - test-agent-1753075060834: No role badge\n  - collab-agent-0: No role badge\n  - collab-agent-1: No role badge\n  - collab-agent-2: No role badge\n  - test_agent_002: No role badge\n  - test_agent_001: No role badge\n  - Code Agent 001: No role badge\n  - code-agent_001: No role badge\n  - QA Agent 002: No role badge\n  - qa-agent_002: No role badge\n  - code-agent_002: No role badge\n  - test_collab_agent_1: No role badge\n  - test_collab_agent_2: No role badge\n  - test_collab_agent_3: No role badge\n✓ 0/26 agents have role badges\n\n✓ Test report saved to: /home/nicktrevean/roadmap-app/planner-interface/tests/agent_status_test_report.json\n\n=== Test Summary ===\nTotal tests: 10\nPassed: 4\nFailed: 0\nSuccess rate: 40.0%\n\nWarnings (1):\n  - Some agent status badges missing proper CSS classes\n",
+    "duration": 15572
+  },
+  "Header Comprehensive Test": {
+    "status": "completed",
+    "timestamp": "2025-07-21T05:30:14.565Z",
+    "success": true,
+    "output": "Starting Header Comprehensive Tests...\nTarget URL: http://localhost:8000\nScreenshots will be saved to: /home/nicktrevean/roadmap-app/planner-interface/tests/screenshots\n\n=== HTC001: Header Structure Test ===\n✓ Navigated to dashboard\n✓ Header element exists\n✓ Header left section exists\n✓ Header right section exists\n✓ Header title correct\n\n=== Header Test Summary ===\n\n=== Overall Results ===\nTotal Tests: 0\nPassed: 0\nFailed: 0\nSuccess Rate: NaN%\n\nDetailed report saved to: /home/nicktrevean/roadmap-app/planner-interface/tests/header_test_report.json\n✓ Test results submitted to web-ui\nHeader test results logged in web-ui dashboard\nTest execution error: ProtocolError: Protocol error (Page.captureScreenshot): Unable to capture screenshot\n    at <instance_members_initializer> (/home/nicktrevean/roadmap-app/planner-interface/tests/node_modules/puppeteer-core/lib/cjs/puppeteer/common/CallbackRegistry.js:102:14)\n    at new Callback (/home/nicktrevean/roadmap-app/planner-interface/tests/node_modules/puppeteer-core/lib/cjs/puppeteer/common/CallbackRegistry.js:106:16)\n    at CallbackRegistry.create (/home/nicktrevean/roadmap-app/planner-interface/tests/node_modules/puppeteer-core/lib/cjs/puppeteer/common/CallbackRegistry.js:24:26)\n    at Connection._rawSend (/home/nicktrevean/roadmap-app/planner-interface/tests/node_modules/puppeteer-core/lib/cjs/puppeteer/cdp/Connection.js:99:26)\n    at CdpCDPSession.send (/home/nicktrevean/roadmap-app/planner-interface/tests/node_modules/puppeteer-core/lib/cjs/puppeteer/cdp/CdpSession.js:73:33)\n    at CdpPage._screenshot (/home/nicktrevean/roadmap-app/planner-interface/tests/node_modules/puppeteer-core/lib/cjs/puppeteer/cdp/Page.js:765:62)\n    at CdpPage.screenshot (/home/nicktrevean/roadmap-app/planner-interface/tests/node_modules/puppeteer-core/lib/cjs/puppeteer/api/Page.js:1075:41)\n    at async CdpPage.<anonymous> (/home/nicktrevean/roadmap-app/planner-interface/tests/node_modules/puppeteer-core/lib/cjs/puppeteer/util/decorators.js:172:24)\n    at async takeScreenshot (/home/nicktrevean/roadmap-app/planner-interface/tests/header_comprehensive_test.js:103:5)\n    at async testHeaderStructure (/home/nicktrevean/roadmap-app/planner-interface/tests/header_comprehensive_test.js:182:37)\n",
+    "duration": 14397
+  },
+  "UI Role Switching Comprehensive Test": {
+    "status": "failed",
+    "timestamp": "2025-07-21T05:30:19.593Z",
+    "success": false,
+    "error": "File not found"
+  },
+  "UI Interaction & Functionality Test": {
+    "status": "failed",
+    "timestamp": "2025-07-21T05:30:24.617Z",
+    "success": false,
+    "error": "File not found"
+  },
+  "Activity Log Test": {
+    "status": "failed",
+    "timestamp": "2025-07-21T05:30:45.844Z",
+    "success": false,
+    "error": "Command failed: node \"/home/nicktrevean/roadmap-app/planner-interface/tests/activity_log_test.js\"\n",
+    "duration": 16209
+  },
+  "Test 20: Data Persistence": {
+    "status": "failed",
+    "timestamp": "2025-07-21T05:30:50.870Z",
+    "success": false,
+    "error": "File not found"
+  },
+  "Test 11: Wiki System": {
+    "status": "failed",
+    "timestamp": "2025-07-21T05:30:55.902Z",
+    "success": false,
+    "error": "File not found"
+  },
+  "Test 03: Agent Communication": {
+    "status": "failed",
+    "timestamp": "2025-07-21T05:31:00.923Z",
+    "success": false,
+    "error": "File not found"
+  },
+  "Comprehensive Integration Test": {
+    "status": "failed",
+    "timestamp": "2025-07-21T05:31:21.904Z",
+    "success": false,
+    "error": "Command failed: node \"/home/nicktrevean/roadmap-app/planner-interface/tests/comprehensive_integration_test.js\"\n\n❌ Test suite error: ProtocolError: Protocol error (Page.captureScreenshot): Unable to capture screenshot\n    at <instance_members_initializer> (/home/nicktrevean/roadmap-app/planner-interface/tests/node_modules/puppeteer-core/lib/cjs/puppeteer/common/CallbackRegistry.js:102:14)\n    at new Callback (/home/nicktrevean/roadmap-app/planner-interface/tests/node_modules/puppeteer-core/lib/cjs/puppeteer/common/CallbackRegistry.js:106:16)\n    at CallbackRegistry.create (/home/nicktrevean/roadmap-app/planner-interface/tests/node_modules/puppeteer-core/lib/cjs/puppeteer/common/CallbackRegistry.js:24:26)\n    at Connection._rawSend (/home/nicktrevean/roadmap-app/planner-interface/tests/node_modules/puppeteer-core/lib/cjs/puppeteer/cdp/Connection.js:99:26)\n    at CdpCDPSession.send (/home/nicktrevean/roadmap-app/planner-interface/tests/node_modules/puppeteer-core/lib/cjs/puppeteer/cdp/CdpSession.js:73:33)\n    at CdpPage._screenshot (/home/nicktrevean/roadmap-app/planner-interface/tests/node_modules/puppeteer-core/lib/cjs/puppeteer/cdp/Page.js:765:62)\n    at CdpPage.screenshot (/home/nicktrevean/roadmap-app/planner-interface/tests/node_modules/puppeteer-core/lib/cjs/puppeteer/api/Page.js:1075:41)\n    at async CdpPage.<anonymous> (/home/nicktrevean/roadmap-app/planner-interface/tests/node_modules/puppeteer-core/lib/cjs/puppeteer/util/decorators.js:172:24)\n    at async runComprehensiveIntegrationTest (/home/nicktrevean/roadmap-app/planner-interface/tests/comprehensive_integration_test.js:402:9)\n",
+    "duration": 15960
+  },
+  "Fixes Validation Test": {
+    "status": "failed",
+    "timestamp": "2025-07-21T05:34:26.993Z",
+    "success": false,
+    "error": "Timeout",
+    "duration": 180066
+  },
+  "Real-time Synchronization Test": {
+    "status": "failed",
+    "timestamp": "2025-07-21T05:34:32.020Z",
+    "success": false,
+    "error": "File not found"
+  },
+  "UI Stress & Performance Test": {
+    "status": "failed",
+    "timestamp": "2025-07-21T05:34:37.059Z",
+    "success": false,
+    "error": "File not found"
+  },
+  "Multi-Agent Collaboration Workflow Test": {
+    "status": "completed",
+    "timestamp": "2025-07-21T05:34:42.157Z",
+    "success": true,
+    "output": "",
+    "duration": 80
+  },
+  "Test Workflow UI Validation": {
+    "status": "failed",
+    "timestamp": "2025-07-21T05:34:47.178Z",
+    "success": false,
+    "error": "File not found"
+  },
+  "Agent Lifecycle & Status Monitoring Test": {
+    "status": "failed",
+    "timestamp": "2025-07-21T05:34:52.198Z",
+    "success": false,
+    "error": "File not found"
+  },
+  "Session & State Management Test": {
+    "status": "failed",
+    "timestamp": "2025-07-21T05:34:57.218Z",
+    "success": false,
+    "error": "File not found"
+  },
+  "Notification & Alert System Test": {
+    "status": "failed",
+    "timestamp": "2025-07-21T05:35:02.239Z",
+    "success": false,
+    "error": "File not found"
+  },
+  "Cross-Feature Integration Test": {
+    "status": "failed",
+    "timestamp": "2025-07-21T05:35:07.261Z",
+    "success": false,
+    "error": "File not found"
+  },
+  "Agent Lifecycle & Pruning": {
+    "status": "failed",
+    "timestamp": "2025-07-21T05:35:12.281Z",
+    "success": false,
+    "error": "File not found"
+  },
+  "Agent Thought & Speech System": {
+    "status": "failed",
+    "timestamp": "2025-07-21T05:35:17.305Z",
+    "success": false,
+    "error": "File not found"
+  },
+  "WebSocket Reliability Stress": {
+    "status": "failed",
+    "timestamp": "2025-07-21T05:36:09.737Z",
+    "success": false,
+    "error": "Command failed: node \"/home/nicktrevean/roadmap-app/planner-interface/tests/websocket_reliability_stress_test.js\"\n\n❌ Test suite error: ProtocolError: Protocol error (Page.captureScreenshot): Unable to capture screenshot\n    at <instance_members_initializer> (/home/nicktrevean/roadmap-app/planner-interface/tests/node_modules/puppeteer-core/lib/cjs/puppeteer/common/CallbackRegistry.js:102:14)\n    at new Callback (/home/nicktrevean/roadmap-app/planner-interface/tests/node_modules/puppeteer-core/lib/cjs/puppeteer/common/CallbackRegistry.js:106:16)\n    at CallbackRegistry.create (/home/nicktrevean/roadmap-app/planner-interface/tests/node_modules/puppeteer-core/lib/cjs/puppeteer/common/CallbackRegistry.js:24:26)\n    at Connection._rawSend (/home/nicktrevean/roadmap-app/planner-interface/tests/node_modules/puppeteer-core/lib/cjs/puppeteer/cdp/Connection.js:99:26)\n    at CdpCDPSession.send (/home/nicktrevean/roadmap-app/planner-interface/tests/node_modules/puppeteer-core/lib/cjs/puppeteer/cdp/CdpSession.js:73:33)\n    at CdpPage._screenshot (/home/nicktrevean/roadmap-app/planner-interface/tests/node_modules/puppeteer-core/lib/cjs/puppeteer/cdp/Page.js:765:62)\n    at CdpPage.screenshot (/home/nicktrevean/roadmap-app/planner-interface/tests/node_modules/puppeteer-core/lib/cjs/puppeteer/api/Page.js:1075:41)\n    at async CdpPage.<anonymous> (/home/nicktrevean/roadmap-app/planner-interface/tests/node_modules/puppeteer-core/lib/cjs/puppeteer/util/decorators.js:172:24)\n    at async runWebSocketStressTest (/home/nicktrevean/roadmap-app/planner-interface/tests/websocket_reliability_stress_test.js:427:9)\n",
+    "duration": 47409
+  },
+  "Data Consistency Validation": {
+    "status": "failed",
+    "timestamp": "2025-07-21T05:39:14.854Z",
+    "success": false,
+    "error": "Timeout",
+    "duration": 180093
+  },
+  "UI Responsiveness & Performance": {
+    "status": "failed",
+    "timestamp": "2025-07-21T05:39:19.879Z",
+    "success": false,
+    "error": "File not found"
+  }
+}

@@ -1,4 +1,37 @@
 // SOW-022: Network Scan Watch Mode Types
+// SOW-030: Network Scan Page Optimization - Extended Types
+
+// SOW-030: Scan mode types
+export type ScanMode = 'known' | 'wide';
+export type PingRate = 500 | 1000 | 2000 | 5000;
+export type WindowSize = 30 | 60 | 120 | 300;
+
+export interface YAxisState {
+  mode: 'auto' | 'fixed';
+  fixedMax: number; // Current fixed value in ms
+}
+
+export interface ScanModeState {
+  mode: ScanMode;
+  rangeStart: string; // IPv4 format: "10.42.0.1"
+  rangeEnd: string; // IPv4 format: "10.42.0.255"
+}
+
+export const Y_SCALE_STEPS = [10, 25, 50, 100, 200, 500, 1000] as const;
+
+export const PING_RATE_OPTIONS: { label: string; value: PingRate }[] = [
+  { label: '0.5s', value: 500 },
+  { label: '1s', value: 1000 },
+  { label: '2s', value: 2000 },
+  { label: '5s', value: 5000 },
+];
+
+export const WINDOW_SIZE_OPTIONS: { label: string; value: WindowSize }[] = [
+  { label: '30s', value: 30 },
+  { label: '1m', value: 60 },
+  { label: '2m', value: 120 },
+  { label: '5m', value: 300 },
+];
 
 export interface PingDataPoint {
   timestamp: number;              // Unix ms

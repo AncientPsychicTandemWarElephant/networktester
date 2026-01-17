@@ -21,9 +21,12 @@ export interface TestConfigContextValue {
   // Actions
   onProfileChange: (profile: TrafficProfile) => void;
   onChannelCountChange: (count: number) => void;
-  onSelectPreset: (preset: string) => void;
-  onCreateProfile: () => void;
-  onEditPlan: () => void;
+  // Optional actions (not all modes need these)
+  onSelectPreset?: (preset: unknown) => void;
+  onCreateProfile?: () => void;
+  onEditPlan?: () => void;
+  // SOW-107 REQ-15: Test Suites panel opener
+  onOpenTestSuites?: () => void;
 }
 
 const TestConfigContext = createContext<TestConfigContextValue | null>(null);
@@ -39,9 +42,12 @@ export interface TestConfigProviderProps {
   threshold: number;
   onProfileChange: (profile: TrafficProfile) => void;
   onChannelCountChange: (count: number) => void;
-  onSelectPreset: (preset: string) => void;
-  onCreateProfile: () => void;
-  onEditPlan: () => void;
+  // Optional actions (not all modes need these)
+  onSelectPreset?: (preset: unknown) => void;
+  onCreateProfile?: () => void;
+  onEditPlan?: () => void;
+  // SOW-107 REQ-15: Test Suites panel opener
+  onOpenTestSuites?: () => void;
 }
 
 /**
@@ -63,6 +69,7 @@ export function TestConfigProvider({
   onSelectPreset,
   onCreateProfile,
   onEditPlan,
+  onOpenTestSuites,
 }: TestConfigProviderProps) {
   const value = useMemo<TestConfigContextValue>(
     () => ({
@@ -78,6 +85,7 @@ export function TestConfigProvider({
       onSelectPreset,
       onCreateProfile,
       onEditPlan,
+      onOpenTestSuites,
     }),
     [
       config,
@@ -92,6 +100,7 @@ export function TestConfigProvider({
       onSelectPreset,
       onCreateProfile,
       onEditPlan,
+      onOpenTestSuites,
     ]
   );
 

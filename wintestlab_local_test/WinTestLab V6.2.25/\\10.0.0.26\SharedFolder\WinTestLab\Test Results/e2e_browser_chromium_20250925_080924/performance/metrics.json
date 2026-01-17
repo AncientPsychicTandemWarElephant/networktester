@@ -1,0 +1,156 @@
+[
+  {
+    "action": "navigate_1",
+    "timestamp": "2025-09-25T08:09:21.544618",
+    "url": "data:text/html,<html><head><title>Multi-Browser Test</title></head><body><h1>Testing chromium</h1></body></html>",
+    "web_vitals": {
+      "LCP": null,
+      "FID": null,
+      "CLS": null,
+      "FCP": 52,
+      "TTFB": null,
+      "INP": null,
+      "thresholds": {
+        "LCP": {
+          "good": 2500,
+          "needsImprovement": 4000
+        },
+        "FID": {
+          "good": 100,
+          "needsImprovement": 300
+        },
+        "CLS": {
+          "good": 0.1,
+          "needsImprovement": 0.25
+        },
+        "FCP": {
+          "good": 1800,
+          "needsImprovement": 3000
+        },
+        "TTFB": {
+          "good": 800,
+          "needsImprovement": 1800
+        }
+      }
+    },
+    "navigation_timing": {
+      "dnsDuration": 0,
+      "connectDuration": 0,
+      "sslDuration": 0.40000009536743164,
+      "requestDuration": 0,
+      "responseDuration": 7,
+      "domInteractive": 18.09999990463257,
+      "domContentLoaded": 0.20000004768371582,
+      "domComplete": 1,
+      "loadEventDuration": 0,
+      "totalTime": 26.09999990463257,
+      "raw": {
+        "fetchStart": 0.40000009536743164,
+        "responseEnd": 7.400000095367432,
+        "domInteractive": 25.5,
+        "domContentLoadedEventEnd": 25.799999952316284,
+        "loadEventEnd": 26.5
+      }
+    },
+    "resource_timing": {
+      "summary": {},
+      "totalResources": 0,
+      "slowResources": []
+    },
+    "paint_timing": {
+      "first-paint": 52,
+      "first-contentful-paint": 52
+    },
+    "memory": {
+      "usedJSHeapSize": 10,
+      "totalJSHeapSize": 10,
+      "jsHeapSizeLimit": 2222,
+      "heapUsagePercent": "0.43"
+    },
+    "long_tasks": [],
+    "js_heap": null,
+    "frame_rate": {
+      "average": 78,
+      "min": 49,
+      "max": 1111,
+      "samples": 60
+    }
+  },
+  {
+    "action": "test_completed",
+    "timestamp": "2025-09-25T08:09:23.659003",
+    "url": "data:text/html,<html><head><title>Multi-Browser Test</title></head><body><h1>Testing chromium</h1></body></html>",
+    "web_vitals": {
+      "LCP": null,
+      "FID": null,
+      "CLS": null,
+      "FCP": 52,
+      "TTFB": null,
+      "INP": null,
+      "thresholds": {
+        "LCP": {
+          "good": 2500,
+          "needsImprovement": 4000
+        },
+        "FID": {
+          "good": 100,
+          "needsImprovement": 300
+        },
+        "CLS": {
+          "good": 0.1,
+          "needsImprovement": 0.25
+        },
+        "FCP": {
+          "good": 1800,
+          "needsImprovement": 3000
+        },
+        "TTFB": {
+          "good": 800,
+          "needsImprovement": 1800
+        }
+      }
+    },
+    "navigation_timing": {
+      "dnsDuration": 0,
+      "connectDuration": 0,
+      "sslDuration": 0.40000009536743164,
+      "requestDuration": 0,
+      "responseDuration": 7,
+      "domInteractive": 18.09999990463257,
+      "domContentLoaded": 0.20000004768371582,
+      "domComplete": 1,
+      "loadEventDuration": 0,
+      "totalTime": 26.09999990463257,
+      "raw": {
+        "fetchStart": 0.40000009536743164,
+        "responseEnd": 7.400000095367432,
+        "domInteractive": 25.5,
+        "domContentLoadedEventEnd": 25.799999952316284,
+        "loadEventEnd": 26.5
+      }
+    },
+    "resource_timing": {
+      "summary": {},
+      "totalResources": 0,
+      "slowResources": []
+    },
+    "paint_timing": {
+      "first-paint": 52,
+      "first-contentful-paint": 52
+    },
+    "memory": {
+      "usedJSHeapSize": 10,
+      "totalJSHeapSize": 10,
+      "jsHeapSizeLimit": 2222,
+      "heapUsagePercent": "0.43"
+    },
+    "long_tasks": [],
+    "js_heap": null,
+    "frame_rate": {
+      "average": 83,
+      "min": 50,
+      "max": 1250,
+      "samples": 60
+    }
+  }
+]

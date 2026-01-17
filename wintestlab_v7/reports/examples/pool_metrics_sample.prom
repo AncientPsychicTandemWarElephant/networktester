@@ -1,0 +1,52 @@
+# Sample Prometheus Metrics from WinTestLab Browser Pool
+# Generated: 2025-10-04
+# Part of SoW-018: Browser Pool Health Monitoring
+# Command: python -m wintestlab_v7.tools.dump_pool_metrics
+
+# HELP wintestlab_pool_initialized Pool initialization status (0=not initialized, 1=initialized)
+# TYPE wintestlab_pool_initialized gauge
+wintestlab_pool_initialized 1
+
+# HELP wintestlab_pool_gpu_enabled GPU acceleration status (0=disabled, 1=enabled)
+# TYPE wintestlab_pool_gpu_enabled gauge
+wintestlab_pool_gpu_enabled 1
+
+# HELP wintestlab_pool_gpu_fallback_used GPU fallback status (0=not used, 1=used)
+# TYPE wintestlab_pool_gpu_fallback_used gauge
+wintestlab_pool_gpu_fallback_used 0
+
+# HELP wintestlab_pool_available_contexts Number of available browser contexts
+# TYPE wintestlab_pool_available_contexts gauge
+wintestlab_pool_available_contexts 8
+
+# HELP wintestlab_pool_in_use_contexts Number of in-use browser contexts
+# TYPE wintestlab_pool_in_use_contexts gauge
+wintestlab_pool_in_use_contexts 2
+
+# HELP wintestlab_pool_memory_usage_mb Memory usage in megabytes
+# TYPE wintestlab_pool_memory_usage_mb gauge
+wintestlab_pool_memory_usage_mb 2456.32
+
+# HELP wintestlab_pool_cpu_percent CPU utilization percentage
+# TYPE wintestlab_pool_cpu_percent gauge
+wintestlab_pool_cpu_percent 12.45
+
+# HELP wintestlab_pool_contexts_created_total Total contexts created
+# TYPE wintestlab_pool_contexts_created_total counter
+wintestlab_pool_contexts_created_total 127
+
+# HELP wintestlab_pool_contexts_recycled_total Total contexts recycled
+# TYPE wintestlab_pool_contexts_recycled_total counter
+wintestlab_pool_contexts_recycled_total 115
+
+# HELP wintestlab_pool_orphans_cleaned_total Total orphaned processes cleaned
+# TYPE wintestlab_pool_orphans_cleaned_total counter
+wintestlab_pool_orphans_cleaned_total 2
+
+# HELP wintestlab_pool_healthy_contexts Number of healthy contexts in last check
+# TYPE wintestlab_pool_healthy_contexts gauge
+wintestlab_pool_healthy_contexts 10
+
+# HELP wintestlab_pool_unhealthy_contexts Number of unhealthy contexts in last check
+# TYPE wintestlab_pool_unhealthy_contexts gauge
+wintestlab_pool_unhealthy_contexts 0

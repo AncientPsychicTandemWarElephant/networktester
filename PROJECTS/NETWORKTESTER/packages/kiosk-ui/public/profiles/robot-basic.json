@@ -1,0 +1,23 @@
+{
+  "name": "Robot Basic",
+  "description": "5-minute basic robot config: Camera + Lidar + Control",
+  "version": "1.0",
+  "durationSeconds": 300,
+  "eventCount": 2,
+  "events": [
+    {
+      "time": 0,
+      "name": "Start Robot",
+      "channelConfigs": [
+        {"channel": "CH 1", "trafficType": "video-1080p30"},
+        {"channel": "CH 3", "trafficType": "lidar-mid360"},
+        {"channel": "CH 4", "trafficType": "rs485-standard"}
+      ]
+    },
+    {
+      "time": 295,
+      "name": "Complete",
+      "channelConfigs": []
+    }
+  ]
+}

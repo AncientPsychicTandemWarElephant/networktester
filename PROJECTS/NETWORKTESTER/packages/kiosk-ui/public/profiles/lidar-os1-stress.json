@@ -1,0 +1,21 @@
+{
+  "name": "OS1-64 Stress",
+  "description": "2-minute high bandwidth OS1-64 stress test",
+  "version": "1.0",
+  "durationSeconds": 120,
+  "eventCount": 2,
+  "events": [
+    {
+      "time": 0,
+      "name": "Start OS1-64",
+      "channelConfigs": [
+        {"channel": "CH 1", "trafficType": "lidar-os1-64"}
+      ]
+    },
+    {
+      "time": 115,
+      "name": "Complete",
+      "channelConfigs": []
+    }
+  ]
+}

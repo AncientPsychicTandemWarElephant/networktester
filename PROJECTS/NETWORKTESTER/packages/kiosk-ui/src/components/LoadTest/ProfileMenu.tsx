@@ -10,6 +10,7 @@ export interface ProfileMenuProps {
   onCreateNew: () => void;
   isOpen: boolean;
   onToggle: () => void;
+  disabled?: boolean;
 }
 
 export const ProfileMenu = memo(function ProfileMenu({
@@ -19,6 +20,7 @@ export const ProfileMenu = memo(function ProfileMenu({
   onCreateNew,
   isOpen,
   onToggle,
+  disabled = false,
 }: ProfileMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -58,10 +60,14 @@ export const ProfileMenu = memo(function ProfileMenu({
       <button
         type="button"
         onClick={onToggle}
-        className="w-[180px] h-[60px] rounded-xl font-bold text-lg
-          bg-gray-700 hover:bg-gray-600 text-white
+        disabled={disabled}
+        className={`w-[560px] h-[60px] rounded-xl font-bold text-lg
           transition-all focus-ring btn-press
-          flex items-center justify-between px-4"
+          flex items-center justify-between px-4
+          ${disabled
+            ? 'bg-gray-700 text-gray-500 cursor-not-allowed'
+            : 'bg-gray-700 hover:bg-gray-600 text-white'
+          }`}
         aria-expanded={isOpen}
         aria-haspopup="listbox"
         aria-label="Select profile"
@@ -83,9 +89,9 @@ export const ProfileMenu = memo(function ProfileMenu({
       </button>
 
       {/* Drop-Up Menu */}
-      {isOpen && (
+      {isOpen && !disabled && (
         <div
-          className="absolute bottom-[70px] left-0 w-[280px] bg-gray-800 border border-gray-600 rounded-lg shadow-2xl overflow-hidden z-50"
+          className="absolute bottom-[70px] left-0 w-[560px] bg-gray-800 border border-gray-600 rounded-lg shadow-2xl overflow-hidden z-50"
           role="listbox"
           aria-label="Available profiles"
           data-testid="profile-menu-dropdown"

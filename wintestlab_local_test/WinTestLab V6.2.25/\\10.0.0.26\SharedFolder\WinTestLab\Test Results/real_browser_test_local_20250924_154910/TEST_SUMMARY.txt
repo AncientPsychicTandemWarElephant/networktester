@@ -1,0 +1,36 @@
+Test Data Capture Summary
+================================================================================
+
+Test ID: real_browser_test_local
+Start Time: 2025-09-24 15:49:02.897760
+End Time: 2025-09-24 15:49:10.570171
+Duration: 7.67 seconds
+Storage: SAMBA
+
+Data Captured:
+----------------------------------------
+Console:
+  - Total messages: 1
+  - Errors: 1
+  - Warnings: 0
+  - First error: Failed to load resource: the server responded with a status of 503 ()
+
+Network:
+  - Total requests: 1
+  - Failed requests: 0
+  - Failure rate: 0.0%
+
+DOM:
+  - Snapshots captured: 0
+
+Performance:
+  - Score: 100/100 (Good)
+
+File Locations:
+----------------------------------------
+Base Directory: \\10.0.0.26\SharedFolder\WinTestLab\Test Results/real_browser_test_local_20250924_154910
+  /console/     - Console logs and errors
+  /network/     - HAR files and API responses
+  /dom/         - HTML snapshots and state
+  /performance/ - Metrics and analysis
+  index.json    - Master index file

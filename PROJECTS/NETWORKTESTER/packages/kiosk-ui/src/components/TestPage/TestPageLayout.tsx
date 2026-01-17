@@ -1,6 +1,7 @@
 // SOW-029: Test Page Unification - Main Layout Component
 // SOW-031: Added ThroughputPlot with 50/50 split layout
 // SOW-035: Updated to use useMetricsHistory for adaptive plot modes
+// SOW-100: Refactored to use context hooks for prop drilling elimination
 
 import { memo, useMemo, useState, useCallback, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -13,11 +14,18 @@ import { loadYAxisState } from '../LoadTest/ThroughputPlot';
 import { ChannelStatusTable as ProductionChannelStatusTable } from '../ProductionTest';
 import { TestPageHeader } from './TestPageHeader';
 import { TestPageFooter } from './TestPageFooter';
-import type { TestPageLayoutProps, TestPresetConfig } from './types';
+// Types now defined locally via TestPageLayoutMinimalProps
 import type { ChannelDisplayState, TetherStatus } from '../../types/shared';
 import { useMetricsHistory } from '../../hooks/useMetricsHistory';
 import type { ChannelMetricsSnapshot, MetricsDataPoint } from '../../types/plotMetrics';
 import { getPreset, type TrafficType } from '../../types/profiles';
+// SOW-100: Import context hooks
+import {
+  useTestConfigOptional,
+  useTestPageStateOptional,
+  useTestActionsOptional,
+  useSystemStatusOptional,
+} from '../../contexts';
 
 // No production profile modal
 const NoProductionProfileModal = memo(function NoProductionProfileModal({
@@ -45,65 +53,61 @@ const NoProductionProfileModal = memo(function NoProductionProfileModal({
   );
 });
 
-// SOW-052: Import video segment result type
-import type { VideoSegmentResult } from './hooks/useTestEngine';
+// SOW-052: Video segment result type moved to context
 
-// Extended props to include preset selection, auto-detect, and system reset
-interface ExtendedTestPageLayoutProps extends TestPageLayoutProps {
-  onSelectPreset?: (preset: TestPresetConfig) => void;
-  onAutoDetect?: () => void;
-  isAutoDetecting?: boolean;
-  // System reset for error recovery
-  onSystemReset?: () => void;
-  isResetting?: boolean;
-  resetResult?: 'success' | 'error' | null;
-  autoRestartCountdown?: number | null;
-  // SOW-050: Current event's channel configs for per-event plot mode switching
-  currentEventConfigs?: { channel: string; trafficType: string }[] | null;
-  // SOW-052: Video segment results with per-second metrics for plotting
-  videoSegmentResults?: VideoSegmentResult[];
-  // SOW-074: Current segment index for channel statistics reset
-  currentSegmentIndex?: number;
+// SOW-100: Minimal props interface - most data comes from context
+interface TestPageLayoutMinimalProps {
+  cpuTemp?: number;
+  cpuPercent?: number;
 }
 
 export const TestPageLayout = memo(function TestPageLayout({
-  config,
-  profile,
-  onProfileChange,
-  profiles = [],
-  testState,
-  onStartTest,
-  onStopTest,
-  onNewTest,
-  onViewResults,
-  channelConfigs,
-  channelMetrics,
-  channelResults,
-  channelCount,
-  onChannelCountChange,
-  plan,
-  elapsed,
-  logEntries,
-  threshold = 900,
-  onEditPlan,
-  onCreateProfile,
-  isAgentConnected,
-  onSelectPreset,
-  onAutoDetect,
-  isAutoDetecting = false,
-  systemReady = true,
-  isCheckingSystem = false,
-  onSystemReset,
-  isResetting = false,
-  resetResult = null,
-  // autoRestartCountdown passed but not displayed in layout (shown in log instead)
-  // SOW-050: Current event's channel configs for per-event plot mode switching
-  currentEventConfigs = null,
-  // SOW-052: Video segment results with per-second metrics for plotting
-  videoSegmentResults = [],
-  // SOW-074: Current segment index for channel statistics reset
-  currentSegmentIndex = 0,
-}: ExtendedTestPageLayoutProps & { systemReady?: boolean; isCheckingSystem?: boolean }) {
+  cpuTemp,
+  cpuPercent,
+}: TestPageLayoutMinimalProps) {
+  // SOW-100: Get values from context hooks
+  const configCtx = useTestConfigOptional();
+  const stateCtx = useTestPageStateOptional();
+  const actionsCtx = useTestActionsOptional();
+  const statusCtx = useSystemStatusOptional();
+
+  // SOW-100: Extract values from contexts (with defaults for safety)
+  const config = configCtx?.config ?? { mode: 'load', title: 'Load Test', showTimelinePanel: true, actionButtonLabel: 'Run Test', resultsButtonLabel: 'View Results' };
+  const profile = configCtx?.profile ?? null;
+  const profiles = configCtx?.profiles ?? [];
+  const channelCount = configCtx?.channelCount ?? 4;
+  const plan = configCtx?.plan ?? { duration: 300, events: [] };
+  const channelConfigs = configCtx?.channelConfigs ?? [];
+  const threshold = configCtx?.threshold ?? 900;
+  const onProfileChange = configCtx?.onProfileChange ?? (() => {});
+  const onChannelCountChange = configCtx?.onChannelCountChange ?? (() => {});
+  const onSelectPreset = configCtx?.onSelectPreset;
+  const onCreateProfile = configCtx?.onCreateProfile;
+  const onEditPlan = configCtx?.onEditPlan;
+  const onOpenTestSuites = configCtx?.onOpenTestSuites;
+
+  const testState = stateCtx?.testState ?? 'idle';
+  const elapsed = stateCtx?.elapsed ?? 0;
+  const channelMetrics = stateCtx?.channelMetrics ?? [];
+  const channelResults = stateCtx?.channelResults ?? [];
+  const currentEventConfigs = stateCtx?.currentEventConfigs ?? null;
+  const currentSegmentIndex = stateCtx?.currentSegmentIndex ?? 0;
+  const videoSegmentResults = stateCtx?.videoSegmentResults ?? [];
+  const logEntries = stateCtx?.logEntries ?? [];
+
+  const onStartTest = actionsCtx?.onStartTest ?? (() => {});
+  const onStopTest = actionsCtx?.onStopTest ?? (() => {});
+  const onNewTest = actionsCtx?.onNewTest ?? (() => {});
+  const onViewResults = actionsCtx?.onViewResults ?? (() => {});
+  const onAutoDetect = actionsCtx?.onAutoDetect;
+  const onSystemReset = actionsCtx?.onSystemReset;
+
+  const systemReady = statusCtx?.systemReady ?? true;
+  const isCheckingSystem = statusCtx?.isCheckingSystem ?? false;
+  const isAgentConnected = statusCtx?.isAgentConnected ?? false;
+  const isAutoDetecting = statusCtx?.isAutoDetecting ?? false;
+  const isResetting = statusCtx?.isResetting ?? false;
+  const resetResult = statusCtx?.resetResult ?? null;
   const navigate = useNavigate();
   const [isExitConfirmOpen, setIsExitConfirmOpen] = useState(false);
 
@@ -356,6 +360,8 @@ export const TestPageLayout = memo(function TestPageLayout({
       <TestPageHeader
         title={config.title}
         isAgentConnected={isAgentConnected}
+        cpuTemp={cpuTemp}
+        cpuPercent={cpuPercent}
         onBack={handleBack}
       />
 
@@ -441,6 +447,7 @@ export const TestPageLayout = memo(function TestPageLayout({
               onSelectProfile={handleSelectProfile}
               onSelectPreset={onSelectPreset}
               onCreateProfile={onCreateProfile}
+              onOpenTestSuites={onOpenTestSuites}
               testState={testState}
               canStartTest={canStartTest}
               onStartTest={handleStartTestWithClear}

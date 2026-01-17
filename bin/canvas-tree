@@ -1,0 +1,22 @@
+#!/bin/bash
+# canvas-tree - Show tree/hierarchy preview
+# Usage: canvas-tree "Title" '{"id":"1","name":"Root","children":[...]}'
+
+TITLE="${1:-Tree Preview}"
+
+if [ -n "$2" ]; then
+    ROOT="$2"
+else
+    ROOT=$(cat)
+fi
+
+cat << EOF
+<<<CANVAS
+{
+  "type": "tree",
+  "title": "$TITLE",
+  "showConfirm": true,
+  "root": $ROOT
+}
+CANVAS>>>
+EOF

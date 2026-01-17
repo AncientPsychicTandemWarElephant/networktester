@@ -1,0 +1,21 @@
+{
+  "name": "Quick RS485 Check",
+  "description": "60-second single RS485-standard validation test",
+  "version": "1.0",
+  "durationSeconds": 60,
+  "eventCount": 2,
+  "events": [
+    {
+      "time": 0,
+      "name": "Start RS485",
+      "channelConfigs": [
+        {"channel": "CH 1", "trafficType": "rs485-standard"}
+      ]
+    },
+    {
+      "time": 55,
+      "name": "Complete",
+      "channelConfigs": []
+    }
+  ]
+}

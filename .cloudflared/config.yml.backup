@@ -1,0 +1,14 @@
+tunnel: 0a1c0d29-af72-4223-ad0b-b1c439ab6073
+credentials-file: /home/nicktrevean/.cloudflared/0a1c0d29-af72-4223-ad0b-b1c439ab6073.json
+
+ingress:
+  # Frontend
+  - hostname: fmea-studio.com
+    service: http://localhost:4000
+
+  # Backend API
+  - hostname: api.fmea-studio.com
+    service: http://localhost:8001
+
+  # Catch-all (required)
+  - service: http_status:404

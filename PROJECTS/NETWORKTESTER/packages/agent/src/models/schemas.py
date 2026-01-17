@@ -12,7 +12,7 @@ class TestStartRequest(BaseModel):
     """Request body for starting a test session."""
 
     test_type: Literal["throughput", "latency", "bidirectional"]
-    duration_seconds: int = Field(..., ge=1, le=300, description="Test duration 1-300 seconds")
+    duration_seconds: int = Field(..., ge=1, le=7200, description="Test duration 1-7200 seconds (up to 2hr)")
     direction: Literal["download", "upload"] = "download"
     parallel_streams: int = Field(1, ge=1, le=10, description="Parallel streams 1-10")
     target_bandwidth: Optional[str] = Field(None, description="Target bandwidth e.g. '100M', '1G'")

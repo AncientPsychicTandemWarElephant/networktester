@@ -1,0 +1,49 @@
+#!/bin/bash
+# project-tasks - List tasks for a project
+# Usage: project-tasks PROJECT_ID [FILTER]
+#   PROJECT_ID: Project ID or alias
+#   FILTER: all (default), active, overdue, unassigned
+#
+# Output: JSON array of tasks
+
+PROJECT="${1:-PRO-271}"
+FILTER="${2:-all}"
+
+# Resolve project aliases
+case "$PROJECT" in
+  SpaceX|spacex) PROJECT="PRO-271" ;;
+  Magneto|magneto) PROJECT="PRO-200" ;;
+esac
+
+# Fetch from Canvas API (no date filter for task listing)
+curl -s "http://localhost:3001/api/canvas/view?projectId=${PROJECT}" | \
+  node -e "
+    let data = '';
+    process.stdin.on('data', chunk => data += chunk);
+    process.stdin.on('end', () => {
+      try {
+        const json = JSON.parse(data);
+        if (json.error) {
+          console.error('Error:', json.message || json.error);
+          process.exit(1);
+        }
+        let tasks = json.tasks || [];
+        const filter = '${FILTER}';
+
+        // Apply filters
+        if (filter === 'active') {
+          tasks = tasks.filter(t => t.status !== 'completed' && t.progress < 100);
+        } else if (filter === 'overdue') {
+          const today = new Date().toISOString().split('T')[0];
+          tasks = tasks.filter(t => t.end && t.end < today && t.progress < 100);
+        } else if (filter === 'unassigned') {
+          tasks = tasks.filter(t => !t.assignedTo || t.assignedTo.length === 0);
+        }
+
+        console.log(JSON.stringify(tasks));
+      } catch (e) {
+        console.error('Failed to parse response');
+        process.exit(1);
+      }
+    });
+  "

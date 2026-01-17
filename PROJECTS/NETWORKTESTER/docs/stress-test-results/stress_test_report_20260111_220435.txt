@@ -1,0 +1,65 @@
+======================================================================
+SOW-041 DEFERRED VIDEO ANALYSIS - STRESS TEST REPORT
+Generated: 2026-01-11T22:04:35.266943
+======================================================================
+
+SYSTEM INFORMATION
+----------------------------------------
+Hostname:    NickPiHeadless
+Platform:    Linux-6.12.47+rpt-rpi-v8-aarch64-with-glibc2.41
+CPU:          (4 cores)
+Memory:      1846 MB
+Storage:     0 MB ()
+FFmpeg:      
+
+SUMMARY
+----------------------------------------
+Total Tests:          21
+Passed:               19
+Failed:               2
+Pass Rate:            90.5%
+
+KEY FINDINGS
+----------------------------------------
+Max Successful Duration:    180s
+Max Concurrent 4K Streams:  4
+Average Decode Speed:       2.728x realtime
+Average Write Speed:        12.3 Mbps
+
+RECOMMENDED LIMITS
+----------------------------------------
+Max Event Duration:         180s (with safety margin: 144s)
+Max Concurrent 4K Streams:  4
+Buffer Size Limit:          1125 MB per stream
+
+DETAILED RESULTS
+----------------------------------------
+Test Name                      Profile      Dur    Streams  Status   Analysis    
+----------------------------------------------------------------------------
+duration_scaling               video-4k30   10     1        PASS     4.7s
+duration_scaling               video-4k30   30     1        PASS     11.5s
+duration_scaling               video-4k30   60     1        PASS     21.9s
+duration_scaling               video-4k30   120    1        PASS     42.8s
+duration_scaling               video-4k30   180    1        PASS     64.5s
+duration_scaling               video-4k30   300    1        FAIL     0.0s
+concurrent_streams             video-4k30   30     1        PASS     11.6s
+concurrent_streams             video-4k30   30     2        PASS     22.7s
+concurrent_streams             video-4k30   30     3        PASS     34.3s
+concurrent_streams             video-4k30   30     4        PASS     45.7s
+profile_comparison             video-hd     30     1        PASS     6.3s
+profile_comparison             video-4k30   30     1        PASS     11.6s
+profile_comparison             video-4k60   30     1        PASS     22.3s
+storage_25pct                  video-4k30   36     1        PASS     13.5s
+storage_50pct                  video-4k30   73     1        PASS     26.8s
+storage_75pct                  video-4k30   110    1        PASS     39.8s
+write_speed_25_Mbps            video-hd     30     1        PASS     6.2s
+write_speed_50_Mbps            video-4k30   30     1        PASS     11.6s
+write_speed_100_Mbps           video-4k30   30     2        PASS     22.9s
+write_speed_100_Mbps           video-4k60   30     1        PASS     21.8s
+endurance                      video-4k30   300    1        FAIL     0.0s
+
+FAILURES
+----------------------------------------
+  [duration_scaling_video-4k30_300s_1x_1768125367] Failed to generate video 0
+  [endurance_video-4k30_300s_1x_1768128842] Failed to generate video 0
+

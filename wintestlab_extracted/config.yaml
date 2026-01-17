@@ -1,0 +1,103 @@
+# WinTestLab v4.3 Configuration
+# Environment variables override these settings
+# Use ${ENV_VAR} syntax to reference environment variables
+
+# Metadata
+_metadata:
+  version: "4.3"
+  description: "WinTestLab Configuration Template"
+  documentation: "https://github.com/wintestlab/docs"
+
+# Server Configuration
+server_host: "0.0.0.0"
+server_port: 8765
+
+# Directory Paths
+# Leave null to use platform-specific defaults
+# All paths support both absolute and relative paths
+data_dir: null                    # Default: ~/.local/share/wintestlab (Linux) or %LOCALAPPDATA%\WinTestLab (Windows)
+log_dir: null                     # Default: data_dir/logs
+screenshot_dir: null              # Default: data_dir/screenshots
+config_dir: null                  # Default: data_dir/config
+resource_dir: null                # Auto-detected based on installation
+temp_dir: null                    # Default: system temp + wintestlab
+
+# Browser Settings
+browser_timeout: 30000            # Browser operation timeout in milliseconds
+browser_headless: false           # Run browsers in headless mode
+max_browsers: 5                   # Maximum concurrent browser instances
+browser_viewport_width: 1920      # Default browser viewport width
+browser_viewport_height: 1080     # Default browser viewport height
+
+# Security Settings
+enable_auth: true                 # Enable JWT authentication
+jwt_secret: null                  # JWT secret key - MUST be set via environment variable in production
+max_request_size: 10485760        # Maximum request size (10MB)
+
+# Database Settings
+database_path: null               # Default: data_dir/wintestlab.db
+database_backup_dir: null         # Default: data_dir/backups
+
+# D3.js Integration
+d3_utilities_path: null           # Path to d3_test_utilities.js - auto-detected
+interaction_scripts_dir: null     # Directory for interaction scripts
+
+# Testing Configuration
+test_timeout: 60                  # Default test timeout in seconds
+max_queue_size: 100               # Maximum test queue size
+test_retry_count: 3               # Number of test retries on failure
+
+# Performance Settings
+process_timeout: 300              # Process timeout in seconds
+cleanup_interval: 30              # Cleanup interval in seconds
+max_memory_mb: 2048               # Maximum memory usage in MB
+
+# Windows-Specific Settings
+windows_browser_paths:            # Override browser detection
+  chrome: null                    # Auto-detected if null
+  edge: null                      # Auto-detected if null
+  firefox: null                   # Auto-detected if null
+windows_temp_prefix: "WinTestLab" # Prefix for Windows temp directories
+
+# Environment Settings
+environment: ${WINTESTLAB_ENV:-development}  # Environment: development, testing, production
+debug: false                      # Enable debug mode
+
+# Logging Configuration
+log_level: "INFO"                 # Log level: DEBUG, INFO, WARNING, ERROR, CRITICAL
+log_max_size: 10485760           # Maximum log file size (10MB)
+log_backup_count: 5              # Number of log file backups to keep
+
+# Environment Variable References
+# Override any setting using environment variables:
+# 
+# WINTESTLAB_HOST - Server host
+# WINTESTLAB_PORT - Server port  
+# WINTESTLAB_DATA_DIR - Data directory
+# WINTESTLAB_LOG_DIR - Log directory
+# WINTESTLAB_SCREENSHOT_DIR - Screenshot directory
+# WINTESTLAB_RESOURCE_DIR - Resource directory
+# WINTESTLAB_JWT_SECRET - JWT secret (REQUIRED for production)
+# WINTESTLAB_ENV - Environment (development/testing/production)
+# WINTESTLAB_DEBUG - Enable debug mode (true/false)
+# WINTESTLAB_MAX_BROWSERS - Maximum browser instances
+# WINTESTLAB_BROWSER_TIMEOUT - Browser timeout in milliseconds
+# WINTESTLAB_BROWSER_HEADLESS - Run headless browsers (true/false)
+# WINTESTLAB_DATABASE_PATH - Database file path
+# WINTESTLAB_TEST_TIMEOUT - Test timeout in seconds
+# WINTESTLAB_LOG_LEVEL - Logging level
+#
+# Example production override:
+# WINTESTLAB_ENV=production
+# WINTESTLAB_JWT_SECRET=your-secure-secret-key
+# WINTESTLAB_DATA_DIR=/var/lib/wintestlab
+# WINTESTLAB_LOG_DIR=/var/log/wintestlab
+# WINTESTLAB_MAX_BROWSERS=10
+# WINTESTLAB_BROWSER_HEADLESS=true
+
+# Platform Detection
+# Configuration automatically adapts to:
+# - Windows: Uses %LOCALAPPDATA%, %PROGRAMDATA%, %TEMP%
+# - Linux: Uses XDG Base Directories (~/.local/share, ~/.cache)
+# - macOS: Uses ~/Library/Application Support, ~/Library/Logs
+# - Fallback: Uses ~/.wintestlab for unknown systems

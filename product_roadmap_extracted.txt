@@ -1,0 +1,1142 @@
+NEXXIS
+PRODUCT ALIGNMENT
+ROAD MAP 2025
+CONTENTS
+1	INTRODUCTION	3
+1.1	PURPOSE OF THE ROADMAP	3
+2	VISION & STRATEGIC DIRECTION	4
+2.1	STRATEGIC OBJECTIVES	4
+2.2	GUIDING PRINCIPLES	4
+3	ROADMAP SUMMARY VIEW	5
+4	Nexxis SOFTWARE STAck	6
+4.1	MODULAR SOFTWARE COMPONENTS TO INSPHIRE PACKAGING	7
+4.2	INTEGRATION CUSTOMER ACCESS LEVELS	8
+4.3	INTEGRATION CUSTOMER EXAMPLES	8
+4.4	DEVICE INTEGRATION ACCESS EXAMPLES	9
+5	PRODUCT MANDATES	10
+5.1	ARGUS ECOSYSTEM	10
+5.2	SCOPE CAMERA ECOSYSTEM	46
+5.3	VETOL CRAWLER ECOSYSTEM	56
+5.4	SNOWCAT CRAWLER ECOSYSTEM	70
+5.5	2D LASER INSPECTION TOOL	78
+6	CORE TECHNOLOGY MODULES	92
+6.1	ELECTRONICS	92
+6.2	MECHANICAL	97
+7	SME CONTACT DIRECTORY	98
+8	DOCUMENT HISTORY	99
+INTRODUCTION
+PURPOSE OF THE ROADMAP
+This document outlines the current capabilities, near-term developments, and long-term technical direction for Nexxis' OEM product fleet. Its purpose is to guide engineering efforts, align cross-functional teams, and ensure that platform development remains consistent with strategic objectives such as reducing confined space entry, enabling remote inspection, and enhancing data capture fidelity.
+The roadmap provides:
+A snapshot of the current product landscape
+A list of planned hardware and software developments
+Strategic focus areas and enabling technologies
+SME ownership for each product or domain
+This document is intended for internal use by engineering, product management, and senior technical leadership. It serves as a reference for prioritisation, resource planning, and reuse of existing systems and subsystems.
+Update Cycle:
+This roadmap will be reviewed and updated quarterly, or in line with major project milestones.
+VISION & STRATEGIC DIRECTION
+Nexxis is building a robotics ecosystem that is modular, intelligent, and accessible — enabling industrial clients to perform inspections, interventions, and automation in hazardous or hard-to-reach environments.
+Our technology roadmap focuses on increasing interoperability, adaptability, and autonomy across hardware and software.
+STRATEGIC OBJECTIVES
+Deliver End-to-End Robotic Solutions
+Combine hardware, control systems, and software to offer turnkey capabilities for industrial inspection, intervention, and automation.
+Advance Autonomy and Remote Operation
+Develop architectures (e.g. ROS2, behaviour trees, SLAM) that reduce reliance on human input and support remote or semi-autonomous workflows.
+Support Scalable Product Development
+Build a common platform across software, electronics, and mechanical systems — enabling faster iteration, lower maintenance, and consistent interfaces across product lines.
+Ensure Safety, Usability, and Field Robustness
+Design systems for harsh environments — prioritising reliability, serviceability, and ease-of-use for operators and technicians.
+Enable Customisation and Integration
+Support layered access to systems — whether via GUI, SDK, API, or protocol — and standardise physical interfaces (mounting, voltage, comms) to simplify third-party integration and modular upgrades.
+GUIDING PRINCIPLES
+MODULARITY BY DESIGN
+Design mechanical, electrical, and software components as modular building blocks — using standardised bolt patterns, power specifications, and data protocols to simplify reuse and integration.
+FIELD-DRIVEN DEVELOPMENT
+Focus development on real-world use cases — delivering solutions that work in challenging conditions like confined spaces, underwater structures, and hazardous environments.
+MAINTAINABILITY AND REUSE
+Maximise reuse of hardware interfaces, communication standards, and software modules across platforms — reducing engineering overhead and improving product consistency.
+ROADMAP SUMMARY VIEW
+NEXXIS SOFTWARE STACK
+The Nexxis software stack is structured into modular building blocks. This modularity not only improves developer workflows, system robustness, and allows for clear development goals but also enables components to be packaged and sold separately. It offers the flexibility to meet the varying needs of our customer base—from R&D developers and OEM integrators to inspection-focused operators.
+MODULAR SOFTWARE COMPONENTS TO INSPHIRE PACKAGING
+Hardware SDK
+Purpose: Enables third-party developers to integrate Nexxis OEM devices into their own systems without ROS2 requirements.
+Target Audience: Clients who only want the hardware and wish to build custom control layers.
+Insphire Software Item Dependencies: None
+Development Status: Not yet implemented; not currently scheduled.
+Nexxis Core Control Software
+Purpose: Provides ROS2-based control and integration for Nexxis hardware devices. May include API documentation for the ROS interfaces, either bundled or as a separately packaged Insphire item.
+Target Audience: R&D clients, OEMs, system integrators, and inspection customers who require programmatic control.
+Insphire Software Item Dependencies: None
+Development Status: Under-development (beta version)
+Nexxis ADVANCED SOFtware Modules
+Purpose: Provides advanced robotics capabilities such as: ARGUS-SLAM, Navigation, Perception, Autonomy. Each module would be sold individually, either grouped under a common Insphire item or packaged under separate Insphire items.
+Target Audience: R&D clients, OEMs, system integrators, and inspection customers who requiring higher-level robotic capabilities.
+Insphire Software Item Dependencies: None
+Status: ARGUS-SLAM and Behaviour Autonomy are in alpha development
+Operator Inspection UI
+Purpose: A user-friendly UI designed for inspection workflows and data collection using Nexxis robotic systems.
+Target Audience: Field operators and inspection clients who do not require development-level access.
+Insphire Software Item Dependencies:
+Nexxis Control Software
+May require Nexxis Advanced Software Modules based on client use cases
+Status: Under development (beta version)
+INTEGRATION CUSTOMER ACCESS LEVELS
+Nexxis offer three levels of integration for customers that want to perform integration with our products.
+INTEGRATION CUSTOMER EXAMPLES
+Example Use Case: SDK
+An R&D team at an inspection firm wants to test automated camera tracking for weld seams.
+They use the Nexxis GUI as a base, but access the SDK to write a custom behaviour tree that controls the Scope PTZ based on seam detection.
+This lets them pilot advanced automation without building everything from scratch.
+Example Use Case: API
+A defence contractor wants to integrate Nexxis Scope PTZ camera and Raise/Lower mechanism into their own vehicle.
+They use the ROS 2-based API access to subscribe to the video stream, control zoom and focus, and programmatically move the raise/lower unit as part of an autonomous deployment routine.
+This lets their developers build a custom front-end and analytics pipeline, while still benefiting from Nexxis' ROS abstractions and device support.
+Example Use Case: Direct Protocol Access
+A mining technology company wants to integrate Nexxis XTRAX drive modules into their own autonomous platform.
+Instead of using the full Nexxis GUI or ROS tools, they opt for Direct Protocol Access. Nexxis provides the Snowtocol protocol specification, and the client sends RS485 commands directly to the XTrax units to handle driving, telemetry, and feedback using their own embedded controller.
+This approach gives them full control and flexibility without relying on Nexxis’ higher-level software.
+DEVICE INTEGRATION ACCESS EXAMPLES
+PRODUCT MANDATES
+ARGUS ECOSYSTEM
+CONTACTS & REFERENCES
+PROJECT FOLDER: SharePoint: PRO-204 Argus 3DSLAM
+TECHNICAL LEAD: John Vial / Chris Nelson
+MECHANICAL: Armin Nabaei
+ELECTRONICS: Brian Wood
+SOFTWARE: James Mount
+PRODUCT VISION & MANDATE
+ARGUS is Nexxis’ modular SLAM-based localisation and mapping system, designed to serve as the foundational layer for spatially aware robotic inspection workflows.
+Its core role is to deliver consistent, reliable 3D localisation in GPS-denied environments—enabling inspection data, whether visual, ultrasonic, or otherwise, to be captured, organised, and interpreted within a spatially contextualised framework.
+Rather than acting solely as a perception tool, ARGUS provides the digital infrastructure that underpins repeatable inspections, defect tracking, and remote decision-making. It is the anchoring system that unites diverse sensor data within a common spatial map.
+**** Foundation towards autonomony and working robots. Going from path planning to full automated inspection. Data capture, work acuities
+At the system level, ARGUS fuses LiDAR, IMU, and (optionally) visual sensor data via CSIRO’s Wildcat SLAM engine. It generates live pose data, real-time point cloud visualisations, and persistent maps through dedicated modes such as Live View, Atlas Mapping, and Precision Mapping. This enables:
+Photo and video alignment to spatial coordinates
+Overlay of defect data from additional sensors (e.g. UT, ECA, camera annotations)
+Repeatable inspection paths via relocalisation and navigation support
+Export of data (images, meshes, maps) to downstream tools like PointTerra or CAD/BIM platforms
+ARGUS includes modular software capabilities, including:
+ARGUS-SLAM: the core localisation and mapping engine
+ARGUS-NAV: an optional navigation module for inspection repeatability and autonomous execution
+These modules allow ARGUS to be adapted across different robotic platforms and inspection requirements, ensuring flexible deployment and future-proof scaling.
+The product mandate for ARGUS includes:
+Spatial Context: Anchor inspection data within a consistent 3D environment to support visualisation, planning, and long-term analysis
+Modular Integration: Interface easily with diverse robotic systems via standard connectors and control pathways
+Inspection Enablement: Power workflows such as photo stamping, defect tagging, and future autonomy
+Repeatability & Traceability: Enable defects to be reliably revisited and tracked across time
+Data Interoperability: Output formats compatible with inspection reporting, shutdown planning, and machine learning pipelines
+USER STORIES
+1. Mounted to Robotic Platforms
+ARGUS can be directly mounted and integrated with Nexxis robotic systems, providing spatial awareness and inspection enablement in confined and GPS-denied environments. Compatible platforms include:
+Snowcat – Magnetic crawler for flat-surface navigation in tanks, vessels, and similar structures.
+Magneto – Legged robot for complex surfaces, including vertical and inverted climbs.
+Zenith – Zenith deployment system for vertical insertions in shafts, ducts, or vaults.
+Pole Camera – Pole Camera inspection of vessels.
+In this configuration, ARGUS is powered and controlled via the host robot (e.g., NRC or ROS2). It delivers real-time SLAM data, pose-tagged visual and sensor outputs, and point cloud views that enhance navigation, sensor alignment, and repeatability.
+2. Standalone Mapping System
+ARGUS can operate independently as a self-contained mapping solution for environments that don’t require robotic navigation. Example use cases include:
+Pre-shutdown planning – Mapping environments to verify access, detect obstructions, and assist in scaffold or equipment planning.
+Non-robotic deployments – Mounted to handheld, tripod, or trolley rigs to capture spatial data in areas not accessible to robots.
+In standalone setups, ARGUS runs with its own power supply and optional onboard processing (via the add-on compute module). It logs all SLAM and sensor data locally without relying on robotic infrastructure.
+3. Integrated into Customer Systems
+ARGUS is designed for easy integration into third-party robotic and scanning platforms, providing SLAM and mapping as an embedded spatial awareness subsystem. This is enabled by:
+ROS2 and standardised connectors – For hardware/software integration with customer platforms.
+Compatible data outputs – Formats such as PointTerra, LAS, and IFC support downstream use in digital twin platforms, asset management tools, or shutdown planning software.
+This approach allows clients to embed ARGUS within their own ecosystems, benefiting from Nexxis’ mapping capability without needing the full Nexxis hardware stack
+SYSTEM HARDWARE
+ARGUS-VX MAPPING UNIT (CORE HARDWARE) (AVAILABLE NOW AS V1.1)
+Description: ARGUS-VX is a rugged, robot-agnostic 3D sensor package that fuses LiDAR and IMU data to deliver high-quality spatial input for SLAM systems such as ARGUS-SLAM, enabling accurate localisation and mapping in GPS-denied environments.
+The core sensor module combining:
+LiDAR (Velodyne Puck-class or equivalent)
+IMU (high-accuracy inertial measurement unit)
+Passive cooling, internal logging, and power regulation
+Offers SLAM-ready outputs when paired with processing module
+Mounting points compatible with Snowcat, Magneto, and Zenith
+ARGUS-M MAPPING UNIT (CORE HARDWARE) (FUTURE DEVELOPMENT)
+Description: ARGUS-M is a compact version of the VX unit designed for pole and robotic platform mounting. Focusing on weight reduction over heat dissipation.
+Possibly with a standard 20m cable etc or connector/splitter for drop camera applications.
+BAREBONES OEM OPTION
+ARGUS-CAM/VISION (OPTIONAL ADD-ON HARDWARE) (FUTURE DEVELOPMENT)
+Description: The ARGUS-CAM/VISION is a modular HD or 4K visual capture unit that bolts onto ARGUS-VX, enabling synchronised imagery for spatial overlays, and enhanced visual mapping.
+Future Development
+HD or 4K camera module
+Mounts directly to ARGUS-VX
+Captures synchronised imagery during SLAM operation
+Enables spatial photo tagging and enhanced visual overlays
+Visual odometry supplements LiDAR/IMU data to improve pose estimation and mapping fidelity.
+Useful for inspection workflows requiring visual confirmation or image-based measurements
+Wearable/Backpack? Onto ugv/car etc. OG Wildcat
+Refer to (https://automap.io/)
+PROCESSOR (OPTIONAL ADD-ON HARDWARE) (FUTURE DEVELOPMENT)
+Description:  A compact compute module that bolts onto the ARGUS-VX, enabling onboard SLAM processing, real-time map rendering, and local data logging without the need for an external controller
+Future Development
+Compact compute unit for onboard processing
+Performs SLAM, map rendering, and data logging onboard
+Eliminates the need for an external PC or controller
+Allows standalone or embedded deployment in mobile platforms
+Critical for field use cases with limited bandwidth or no live uplink
+https://sewervue.com/MPIS-float.html
+ARGUS MAPPING Workflows & Modes
+ARGUS supports three primary modes of use across its deployments:
+ARGUS Generation Summary (Sales Reference)
+Modular Software Stack
+To maintain flexibility and clarity of scope, ARGUS software is delivered in discrete modules:
+FEATURE BY GENERATION- SLAM CAPABILITIES
+This section describes the evolution of core spatial awareness features supported by the ARGUS-SLAM module across each generation of ARGUS hardware. These capabilities underpin real-time localisation, map building, visualisation, and relocalisation into existing scans.
+FEATURE BY GENERATION- Navigation Capabilities (ARGUS-NAV)
+This section outlines the ARGUS-NAV module, which adds path visualisation, waypoint tools, and ultimately autonomous navigation to the SLAM foundation. It enables both operator-led and fully automated repeat inspections.
+CORE DESIGN CRITERIA
+BRIX ECOSYSTEM
+CONTACTS & REFERENCES
+PROJECT FOLDER: SharePoint: PRO-241 Brix Module
+MECHANICAL: Shijin Mathews
+ELECTRONICS: Alex Gravestock
+PRODUCT VISION & MANDATE
+The BRIX module is a compact and robust electronics housing designed to serve as the power and communications hub for Nexxis’ compact robotic platforms, including Panther and Snowcat. Its primary mandate is to cleanly and reliably break out 72VDC power, RS485 serial communications, and Ethernet connectivity within space-constrained chassis designs.
+The vision for BRIX is to deliver a factory-configurable, modular solution that maintains a compact footprint while offering the flexibility to support a wide range of crawler configurations. The base-level BRIX provides 2x RS485 and 2x Ethernet ports — sufficient for standard Panther and Snowcat deployments. For higher-spec systems or custom platforms, the BRIX can be expanded at the factory via a stackable middle section, which increases internal volume for additional PCBs and extends the connector panel for more ports.
+The BRIX is not designed for field modification but instead offers a robust, sealed, and pre-configured package tailored to each crawler’s system architecture at the time of build. This ensures consistency, reliability, and a streamlined integration path across the product line.
+SYSTEM HARDWARE
+BASE
+Description: ARGUS-VX is a rugged, robot-agnostic 3D sensor package that fuses LiDAR and IMU data to deliver high-quality spatial input for SLAM systems such as ARGUS-SLAM, enabling accurate localisation and mapping in GPS-denied environments.
+The core sensor module combining:
+LiDAR (Velodyne Puck-class or equivalent)
+IMU (high-accuracy inertial measurement unit)
+Passive cooling, internal logging, and power regulation
+Offers SLAM-ready outputs when paired with processing module
+Mounting points compatible with Snowcat, Magneto, and Zenith
+PROCESSOR (OPTIONAL ADD-ON HARDWARE) (FUTURE DEVELOPMENT)
+Description:  A compact compute module that bolts onto the ARGUS-VX, enabling onboard SLAM processing, real-time map rendering, and local data logging without the need for an external controller
+Future Development
+Compact compute unit for onboard processing
+Performs SLAM, map rendering, and data logging onboard
+Eliminates the need for an external PC or controller
+Allows standalone or embedded deployment in mobile platforms
+Critical for field use cases with limited bandwidth or no live uplink
+ARGUS Generation Summary (Sales Reference)
+ARGUS MAPPING Workflows & Modes
+ARGUS supports three primary modes of use across its deployments:
+Modular Software Stack
+To maintain flexibility and clarity of scope, ARGUS software is delivered in discrete modules:
+FEATURE BY GENERATION- SLAM CAPABILITIES
+This section describes the evolution of core spatial awareness features supported by the ARGUS-SLAM module across each generation of ARGUS hardware. These capabilities underpin real-time localisation, map building, visualisation, and relocalisation into existing scans.
+FEATURE BY GENERATION- Navigation Capabilities (ARGUS-NAV)
+This section outlines the ARGUS-NAV module, which adds path visualisation, waypoint tools, and ultimately autonomous navigation to the SLAM foundation. It enables both operator-led and fully automated repeat inspections.
+USER STORIES
+1. Mounted to Robotic Platforms
+ARGUS can be directly mounted and integrated with Nexxis robotic systems, providing spatial awareness and inspection enablement in confined and GPS-denied environments. Compatible platforms include:
+Snowcat – Magnetic crawler for flat-surface navigation in tanks, vessels, and similar structures.
+Magneto – Legged robot for complex surfaces, including vertical and inverted climbs.
+Zenith – Pole-based deployment system for vertical insertions in shafts, ducts, or vaults.
+In this configuration, ARGUS is powered and controlled via the host robot (e.g., NRC or ROS2). It delivers real-time SLAM data, pose-tagged visual and sensor outputs, and point cloud views that enhance navigation, sensor alignment, and repeatability.
+2. Standalone Mapping System
+ARGUS can operate independently as a self-contained mapping solution for environments that don’t require robotic navigation. Example use cases include:
+Pre-shutdown planning – Mapping environments to verify access, detect obstructions, and assist in scaffold or equipment planning.
+Non-robotic deployments – Mounted to handheld, tripod, or trolley rigs to capture spatial data in areas not accessible to robots.
+In standalone setups, ARGUS runs with its own power supply and optional onboard processing (via the add-on compute module). It logs all SLAM and sensor data locally without relying on robotic infrastructure.
+3. Integrated into Customer Systems
+ARGUS is designed for easy integration into third-party robotic and scanning platforms, providing SLAM and mapping as an embedded spatial awareness subsystem. This is enabled by:
+ROS2 and standardised connectors – For hardware/software integration with customer platforms.
+Compatible data outputs – Formats such as PointTerra, LAS, and IFC support downstream use in digital twin platforms, asset management tools, or shutdown planning software.
+This approach allows clients to embed ARGUS within their own ecosystems, benefiting from Nexxis’ mapping capability without needing the full Nexxis hardware stack.
+DEVELOPMENT ROAD MAP
+.
+CORE DESIGN CRITERIA
+SCOPE CAMERA ECOSYSTEM
+CONTACTS & REFERENCES
+PROJECT FOLDER: SharePoint: PRO-213 SCOPE Camera
+TECHNICAL LEAD: TBA
+MECHANICAL: Andrew Taylor
+ELECTRONICS: Brian Wood
+SOFTWARE: James Mount
+PRODUCT VISION & MANDATE
+The Scope Camera line represents Nexxis’ move beyond legacy analogue inspection systems toward fully digital, high-fidelity visual inspection platforms. Designed for modular deployment across robotic and static systems, Scope Cameras enable remotely operated visual inspection in challenging industrial environments.
+The transition from legacy video feeds to digital streams unlocks new capabilities such as real-time tagging, spatial mapping integration, and post-inspection data analysis.
+The product mandate includes:
+Digital Inspection Enablement: Deliver high-resolution digital video and imagery to replace legacy analogue systems — enabling live viewing, tagging, and post-inspection analysis.
+Modular Integration: Designed for flexible mounting across Nexxis platforms (e.g. Panther, Pole Camera) or integration into third-party systems using SDK, API, or direct protocol access.
+Compact PTZ Functionality: Every Scope Camera supports pan, tilt, and zoom without compromising form factor — allowing directional control even in confined spaces like pipes, tanks, and remote assets.
+Integrated Lighting for Industrial Environments: Onboard, software-controlled lighting is optimised for pipework, vaults, and drop-camera use cases — eliminating the need for bulky external light sources.
+Standard Mounting: The mechanical means of mounting the scope camera remains consistent.
+SYSTEM HARDWARE
+SCOPE HD MODULE (AVAILABLE)
+Description: A compact, rugged PTZ camera system designed for robotic and remote deployments. Equipped with 10× optical zoom, integrated lighting, and IMX327 sensor, Scope HD delivers reliable inspection video in confined and challenging environments. Used on platforms like Snowcat, Panther, and pole-deployable vault kits.
+Key Features:
+10× optical zoom (Tamron MP3010M-EV)
+2.1MP Sony IMX327 sensor
+Integrated directional LED lighting
+Compact design for confined space deployment
+RS485 control with Nexxis Snowtocol support
+PTZ integration with motorised control
+Mounting:
+Compatible with Nexxis platforms including Panther, Hellcat, and pole kits.
+SCOPE 4K MODULE (AVAILABLE)
+Description: The next-generation Scope Camera, featuring an upgraded Sony IMX415 8.4MP sensor and improved motorised lens system. Offers full-resolution 4K video streaming with decoupled zoom and focus control, enhanced lighting, and better low-light performance.
+Key Features:
+10× optical zoom with independent focus
+8.4MP Sony IMX415 sensor (3840×2160)
+RTSP and MJPEG video stream options
+Advanced motor control for PTZ integration
+Software-defined lighting control
+Built-in IMU for directional awareness
+ROS2 and SDK-ready
+Mounting:
+Compatible with Nexxis platforms including Panther, Hellcat, and pole kits.
+SCOPE 4K MODULE (FUTURE)
+Description: A miniaturised inspection camera designed for space-constrained robotic applications where full-size PTZ systems are not viable. Scope Micro maintains core directional control and digital video streaming while minimising footprint and weight. Ideal for fixed-mount use on robots or push-in deployments.
+Key Features (Planned):
+Reduced form factor with motorised tilt or digital pan options
+Fixed or limited zoom with software focus
+Compact integrated lighting for short-range inspection
+1080p or higher-resolution digital sensor
+Lightweight housing for tight integration
+Streaming video via MJPEG or RTSP
+Mounting:
+Designed for direct integration onto panther crawler and pole camera.
+SCOPE CAMERA PRODUCT FAMILY (Sales Reference)
+SCOPE CAMERA Workflows & Modes
+ARGUS supports three primary modes of use across its deployments:
+Modular Software Stack
+To maintain flexibility and clarity of scope, ARGUS software is delivered in discrete modules:
+Modular ACCESSORIES
+Capabilities
+USER STORIES
+Mounted to Robotic Platforms
+Scope Cameras are commonly mounted to Nexxis robotic systems to enable live video inspection, remote visibility, and photo tagging in confined or hazardous environments. Compatible platforms include:
+Panther – Tracked crawler for long-range pipe inspections and harsh environments.
+Snowcat – Magnetic crawler for tank and vessel inspections, where directional viewing and lighting are essential.
+Hellcat
+In these configurations, Scope is controlled via the host robot's GUI or automation software (e.g. NRC or ROS2). Operators can adjust PTZ, zoom, lighting, and focus in real time, while recording video or images for documentation.
+Standalone Mapping System
+Scope Cameras can also be deployed without robotic navigation, acting as compact, self-contained video tools for remote visual inspections. Typical use cases include:
+Drop camera scenarios – Deployed by tether or pole into assets where robot entry is not feasible.
+Tripod inspections – Used for static visual checks during construction, commissioning, or access planning.
+Confined space entry assistance – Positioned to give remote observers live visibility while a team performs manual entry.
+In standalone setups, the Scope Camera is powered and streamed through a small controller (e.g. JuiceBox), with video and control accessible via the Nexxis UI or remote interface. IMU feedback and orientation data can support directional awareness even without robotic positioning.
+Integrated into Customer Systems
+The Scope Camera platform is designed to integrate easily into third-party inspection systems or customer-built tools. This is enabled by:
+Nexxis ROS2 API – Allowing access to PTZ control, video stream, and lighting via custom interfaces.
+Direct protocol access (Snowtocol) – For embedded control without higher-level software dependencies.
+Standardised video output (RTSP, MJPEG) – Compatible with NVRs, cloud recorders, or analytics platforms.
+DEVELOPMENT ROAD MAP
+.
+CORE DESIGN CRITERIA
+VETOL CRAWLER ECOSYSTEM
+CONTACTS & REFERENCES
+PROJECT FOLDER: SharePoint: PRO-247 VETOL Crawler
+TECHNICAL LEAD: TBA
+MECHANICAL: Shijin Mathews
+ELECTRONICS: Elijah Gravestock
+FIRMWARE: Marcus Ebner
+PRODUCT VISION & MANDATE
+The VETOL crawler represents Nexxis’ commitment to solving vertical access challenges in confined industrial environments, where conventional crawlers and inspection methods fall short. Purpose-built for vertical pipe inspection, VETOL delivers a reliable, compact, and high-traction robotic platform designed to carry advanced sensors into areas previously considered unreachable.
+By combining fiber-optic digital comms, modular payload support, and high-precision mobility, VETOL enables high-quality inspection data capture and remote operation in harsh, vertically constrained assets.
+The product mandate includes:
+Digital Inspection Enablement: Deliver high-resolution digital video and imagery to replace legacy analogue systems — enabling live viewing, tagging, and post-inspection analysis.
+VETOL – straight 8in, 3D bend. Up to 350mm,
+Xtrax extended on vetol – 450mm
+VETOL-X 450 up to 1.2m
+Panther  200mm
+Hellcat 400mm
+SCOPE CAMERA PRODUCT FAMILY
+VETOL Workflows & Modes
+ARGUS supports three primary modes of use across its deployments:
+Modular Software Stack
+Modular ACCESSORIES
+Capabilities
+USER STORIES
+Mounted to Robotic Platforms
+Scope Cameras are commonly mounted to Nexxis robotic systems to enable live video inspection, remote visibility, and photo tagging in confined or hazardous environments. Compatible platforms include:
+Panther – Tracked crawler for long-range pipe inspections and harsh environments.
+Snowcat – Magnetic crawler for tank and vessel inspections, where directional viewing and lighting are essential.
+Hellcat
+In these configurations, Scope is controlled via the host robot's GUI or automation software (e.g. NRC or ROS2). Operators can adjust PTZ, zoom, lighting, and focus in real time, while recording video or images for documentation.
+DEVELOPMENT ROAD MAP
+.
+CORE DESIGN CRITERIA
+PANTHER CRAWLER ECOSYSTEM
+CONTACTS & REFERENCES
+PROJECT FOLDER: SharePoint: PRO-
+TECHNICAL LEAD: TBA
+MECHANICAL: Shijin Mathews
+ELECTRONICS: Elijah Gravestock
+PRODUCT VISION & MANDATE
+Vision:
+Panther is Nexxis’ advanced modular crawler system, engineered for high-precision inspections in confined spaces. Its design emphasizes adaptability, allowing configurations for various pipe diameters and orientations, including vertical and inverted travel on ferrous surfaces.
+Mandate:
+Panther is designed to:
+Operate in pipes as small as 205 mm (8 inches) in diameter.
+Support a range of inspection tools, including HD pan-tilt-zoom cameras, laser measurement systems, and other Non-Destructive Testing (NDT) sensors.
+Provide modular configurations to suit various inspection scenarios, from inline setups for small diameters to parallel configurations for larger pipes and ductwork.
+Facilitate inspections in challenging environments such as sewers, storm drains, hydroelectric penstocks, petrochemical, and power plant pipelines.
+Enhance safety by reducing the need for human entry into confined or hazardous spaces.
+PANTHER CAMERA PRODUCT FAMILY
+VETOL Workflows & Modes
+ARGUS supports three primary modes of use across its deployments:
+Modular Software Stack
+Modular ACCESSORIES
+Capabilities
+USER STORIES
+DEVELOPMENT ROAD MAP
+.
+CORE DESIGN CRITERIA
+SNOWCAT CRAWLER ECOSYSTEM
+CONTACTS & REFERENCES
+PROJECT FOLDER: SharePoint:
+TECHNICAL LEAD: TBA
+MECHANICAL: Shijin Mathews
+ELECTRONICS: Elijah Gravestock
+PRODUCT VISION & MANDATE
+Snowcat is designed as a versatile, magnetic crawler platform to replace traditional rope access methods for inspecting and interacting with large vertical or inclined steel structures. It aims to be a reliable, modular tool for both basic and advanced inspection workflows in environments such as tanks, vessels, and marine cargo spaces.
+Mandate:
+The Snowcat platform serves as a foundational workhorse for visual inspection and light-duty interaction in industrial environments. Its mission is to:
+Provide a stable, magnetic crawler solution for vertical surfaces.
+Support rapid deployment with minimal setup time.
+Enable safe, remote inspection in confined or hazardous areas.
+Accommodate modular upgrades, including raise/lower mechanisms and custom payloads (e.g. UT probes, cleaning tools, robotic arms).
+Serve both standard inspection (Snowcat) and enhanced workflow (Snowcat-E) scenarios.
+SNOWCAT PRODUCT FAMILY
+SNOWCAT Workflows & Modes
+Modular Software Stack
+Modular ACCESSORIES
+Capabilities
+USER STORIES
+DEVELOPMENT ROAD MAP
+.
+CORE DESIGN CRITERIA
+2D LASER INSPECTION TOOL
+CONTACTS & REFERENCES
+PROJECT FOLDER:
+TECHNICAL LEAD: TBA
+MECHANICAL:
+ELECTRONICS:
+FIRMWARE:
+PRODUCT VISION & MANDATE
+The Laser Inspection Attachment is a compact, high-resolution scanning module designed to deliver accurate, localised surface profiling and dimensional inspection from robotic platforms. Engineered for seamless integration with the VETOL, Snowcat, and Panther systems, the module connects via the standard Ethernet interface and mounts using a universal payload bracket shared across platforms.
+The core capability of the system is localised surface mapping, using a precision laser to collect high-fidelity scan lines (strips) across surfaces. These scan strips are stitched in real time or post-processing to reconstruct topography, enabling detailed assessments of erosion, weld quality, surface pitting, or other structural anomalies.
+Surface Scanner Head (Primary Development Path): A narrow-field laser sweeper that performs surface scans in strips for stitched surface reconstruction. Ideal for corrosion mapping and texture profiling.
+Development will proceed across both hardware and software domains:
+Hardware: Modular, field-swappable head designs that support both the surface scanner and rotating laser heads. Mechanically rugged and suitable for both dry and wet deployment environments.
+Software: A unified processing pipeline capable of interpreting both strip-scan data and rotational measurements. Outputs include stitched surface meshes, dimensional reports, and anomaly visualisation.
+2D LASER Generation Summary (Sales Reference)
+LASER PRODUCT FAMILY
+Laser Scanning System – High-Level Summary (Sales Overview)
+Overview:
+The laser module enables high-resolution internal scanning of pipes and vessels. It supports both linear surface scanning and rotational profile capture, with modular integration across crawler platforms like VETOL or Snowcat.
+Key Specifications:
+Pipe Diameter Range: 200 mm to 1200 mm (typical working range; adaptable via mounting)
+Scanning Resolution: Sub-millimetre (typically 0.25–0.5 mm point spacing)
+Rotation Accuracy: ±0.1°
+Scan Speed: Up to 20 mm/s (surface scanning); 360° in <30 sec (rotational mode)
+Max Scan Length: Limited only by crawler tether/power length
+The Gocator 2430 Blue Laser is a compact, high-speed 2D laser profile scanner selected as the primary sensor for the Laser Inspection Attachment system. It is optimised for precision surface profiling on shiny, highly reflective materials such as CRA (corrosion-resistant alloy) pipe, making it ideal for internal weld and corrosion inspection in 350–550 mm ID pipelines.
+Mounted on a rotating scan head, the Gocator 2430 performs circumferential weld scans inside pipe, collecting continuous profile data around the internal surface. This data is used to detect:
+Weld cap height
+Undercut
+Mismatch (hi-low)
+Surface corrosion and pitting
+Dimensional anomalies
+The blue laser wavelength provides enhanced stability and accuracy when scanning CRA welds, which are prone to glare and reflection issues. Built-in HDR scanning ensures clean, high-contrast profiles even under variable lighting and surface conditions.
+LASER Workflows & Modes
+Modular Software Stack
+Modular ACCESSORIES
+Capabilities (2D LINE LASER)
+USER STORIES
+DEVELOPMENT ROAD MAP
+.
+CORE DESIGN CRITERIA
+CORE TECHNOLOGY MODULES
+ELECTRONICS
+MOTOR CONTROLLER [DRV8412DDW] (<300W MOTORS)
+The DRV8412DDW motor driver is Nexxis' standardised solution for medium-power brushed DC motor applications, and is the default driver used in the XTRAX module.
+FUNCTIONALITY
+Dual full-bridge (H-Bridge) driver with integrated gate drivers and current sensing
+Capable of driving two brushed DC motors or one stepper motor
+Independent PWM control of each H-Bridge with fast switching capability
+ELECTRICAL CAPABILITY
+Voltage Range: 8 V to 52 V
+Continuous Output Current: Up to 6 A per channel (with adequate cooling)
+Peak Current: 12 A
+Integrated protection features: Overcurrent, overtemperature, undervoltage lockout
+USE CASE HISTORY
+Deployed successfully in XTRAX Confluence 079B001
+Fully characterised within our embedded control ecosystem (e.g. firmware libraries, diagnostics, and thermals)
+DESIGN GUIDANCE
+When developing systems requiring up to ~300 W per motor, the DRV8412 should be the default design choice.
+MOTOR CONTROLLER [DRV8876PWPR] (<60W MOTORS)
+The DRV8876PWPR motor driver is Nexxis' standardised solution for low-to-medium power brushed DC motor applications and is the default driver used in the Powertrain, Scope Camera and Qube Camera modules.
+FUNCTIONALITY
+Dual half-bridge (H-Bridge) driver with integrated gate drivers and current sensing
+Capable of driving a single bidirectional brushed DC motor
+ELECTRICAL CAPABILITY
+Voltage Range: 4.5V to 37 V
+Continuous Output Current: Up to 3.5 A (with adequate cooling)
+Peak Current: 3.5 A
+Integrated protection features: Overcurrent, overtemperature, undervoltage lockout
+USE CASE HISTORY
+Deployed successfully in Scope Camera Confluence 213B008, Qube Camera Confluence 219B001
+Fully characterised within our embedded control ecosystem (e.g. firmware libraries, diagnostics, and thermals)
+DESIGN GUIDANCE
+When developing systems requiring up to ~60 W per motor, the DRV8876PWPR should be the default design choice.
+MICROCONTROLLER [ATMEGA328PX]
+The Microchip ATMEGA328Px is Nexxis’ default microcontroller for embedded control modules. It provides a reliable, low-power 8-bit platform with strong compatibility across our systems. The chip is well-supported within our ecosystem, including firmware libraries and diagnostic tools.
+Key Features:
+8-bit AVR RISC microcontroller
+Up to 20 MHz operation with low power consumption
+32 KB Flash, 1 KB SRAM, 1 KB EEPROM
+Integrated 10-bit ADC, PWM outputs, and multiple timers
+SPI, I2C, and UART interfaces
+Wide voltage range (1.8 V to 5.5 V)
+Proven performance in industrial environments (–40 °C to +85 °C)
+Variants:
+ATMEGA328P – default version for most use cases
+ATMEGA328PB – used where dual UART, dual SPI, or extra timers are required
+Use History:
+Deployed successfully in XTRAXST Confluence 079B001, XTRAXLT Confluence 181B001
+Fully characterised within our embedded control ecosystem (e.g. firmware libraries, diagnostics, and thermals)
+Design Guidance:
+Use ATMEGA328Px for all general embedded control applications requiring moderate speed and high reliability. Select the PB variant if multiple serial or timer resources are needed.
+Connectors
+The Molex PicoBlade, Pico-SPOX and MicroFit connectors should be the default choice for low to medium power board-to-cable connector applications.
+FURTHER Recommended COMPONENTS
+The ‘Key Hardware Component vs PCBAs’ matrix lists all the major components used in Nexxis in-house designs to date, with the ‘Grouped’ tab displaying the components by function. When producing a new design, the matrix should be used to determine the most commonly used parts, and by looking at the PCBAs where the parts are used, view in-circuit examples.
+MECHANICAL
+VACUUM PORT
+FUNCTIONALITY
+Nexxis uses standard M6 x 1 tapped holes with at least a 6 mm thread depth to facilitate vacuum testing on components. A stainless steel M6 x 6 socket button head cap sealing screw (SBHCS-SS316) with an O-ring provides reliable sealing under vacuum, aided by the application of Silicon grease for enhanced sealing performance.
+DESIGN GUIDANCE
+The port design must provide a flat sealing surface with a surface finish of 1.6 to 0.8 Ra within a diameter larger than the screw head (≥10 mm) to ensure proper O-ring compression. Also ensuring sufficient clearance around the screw head (recommend ≥12 mm diameter counterbore or recess) to allow proper seating of the cap and O-ring without interference.
+PAYLOAD MOUNTING
+CAMERA MOUNTING
+PROBE MOUNTING
+SME CONTACT DIRECTORY
+Owners or leads for each major area/component
+DOCUMENT HISTORY
+
+--- TABLE ---
+Integration Level | What It Provides | Ideal For
+Nexxis UI
+(Standard 
+Software Use) | Access to Nexxis' Unity-based control software. 
+Provides visual operation of robots, camera control, data viewing, and basic automation tools — no coding required. 
+(Layer 3) | Field teams, operators, routine inspections, non-technical users
+SDK
+(Software Development Kit) | Extends the Unity control software. Enables modification of behaviour trees, custom automation logic, GUI extensions, and integration of new tools. SDK users build on the existing control stack. 
+(Layer 3) | Technical users building demos, pilots, or advanced workflows
+API
+(Application Programming Interface) | Access to ROS 2 topics and services for real-time data, control, and system monitoring. Enables software teams to build custom applications or automation workflows.
+Enables customers to build a custom front-end and analytics pipeline, while still benefiting from Nexxis' ROS abstractions and device support. 
+(Layer 2) | Robotics developers, systems integrators, ROS-experienced clients
+Direct Protocol Access | Low-level device control via RS485 using Snowtocol, Nexxis’ communication protocol.Clients send raw commands and handle their own logic and UI.
+(Layer 1) | OEM partners, embedded engineers, customers building their own control stacks
+--- END TABLE ---
+
+
+--- TABLE ---
+Device / Module | SDK (GUI & Tools) | API (ROS 2) | Protocol Access
+Argus LiDAR | TBA | Position, IMU, map topics | N/A
+XTRAX | Customisable behaviour tree | Drive commands, encoder feedback | RS485 using Snowtocol
+Scope Camera | Customisable behaviour tree | Image stream, control topics | MJPEG stream
+RS485 (Snowtocol)
+Raise/Lower Mechanism | TBA | Position/setpoint service | ETH (Snowtocol)
+Beam Lights | TBA | Light intensity command | RS485 (Snowtocol)
+UT/EMAT Digitiser (Sonobotics) | TBA | Digitised waveform topic | N/A
+Tether Reel Counter | TBA | Tether encoder topic | RS485 (Snowtocol)
+--- END TABLE ---
+
+
+--- TABLE ---
+Mode | Description
+ | Provides a real-time visualisation of the robot’s position within a live point cloud view of its direct surroundings to support live navigation and operator awareness. It uses Wildcat’s front-end SLAM to combine LiDAR and IMU for accurate positioning. If required, the recorded spatial data can be post-processed using Precision Mapping Mode to generate a high-quality 3D map.
+ | Builds a lightweight, rapid 3D map as the robot moves using Wildcat Atlas, giving operators a clear view of where they’ve been and what areas have been covered. This helps guide inspections in real time. The map is saved and can be processed later using Precision Mapping to generate a more accurate and consistent result.
+ | Applies Wildcat loop-closure and graph optimisation to produce high-accuracy, spatially consistent maps. This process is computationally intensive and can only be performed as post-processing. The resulting map provides a detailed environment that can be pulled back into Live View Mode, allowing the operator to work live within a fully mapped space. It also serves as the highest-fidelity output, suitable for downstream workflows such as CAD modelling, digital twin generation, and 3D analysis.
+--- END TABLE ---
+
+
+--- TABLE ---
+ | Description: ARGUS Gen 1 offers live 3D visualisation for operator navigation, plus the ability to produce high-accuracy maps after the job using Precision Mapping. During inspection, it shows the robot’s position in a live point cloud view but does not build a persistent map on screen. However, all data is recorded and can be processed later to create a detailed, relocalisable 3D map for reporting, CAD workflows, or digital twins. | COMPLETE
+ | Use Case: Suited for customers who need live visual context during inspection, with the option for high-quality mapping after. | COMPLETE
+ | Pitch: “You get a live 3D view while you work — and can produce high-fidelity maps later from that same data.” | COMPLETE
+ | Description: ARGUS Gen 2 adds Atlas Mapping and the first phase of navigation features. Operators see a growing visual 3D map as they inspect, making it easier to cover all areas and track where they've been. The system supports manual repeatability using ghost paths and relocalisation. | FUTURE
+ | Use Case: Ideal when teams want to map coverage live and repeat inspections by following previous paths. | FUTURE
+ | Pitch: “You build a map as you go — and can manually retrace your steps later with confidence.” | FUTURE
+ | Description: ARGUS Gen 3 introduces foundational automation features. Operators can define waypoints, visualise ghost paths, and trigger semi-autonomous missions. The system combines full mapping modes with navigation logic to support repeatable, structured inspections with minimal intervention. | FUTURE
+ | Use Case: Ideal for customers starting to explore automation but who still want operator oversight. | FUTURE
+ | Pitch: “Begin automating your inspections — repeatable, reliable, and intelligently guided.” | FUTURE
+ | Description: ARGUS Gen 4 brings advanced autonomy capabilities including obstacle avoidance, loop-optimised planning, time-based map comparisons, and optimised path generation. This generation unlocks fully autonomous workflows across large or complex assets. | FUTURE
+ | Use Case: For teams seeking hands-off operation, long-term inspection analytics, and digital twin-level planning. | FUTURE
+ | Pitch: “Refined autonomy for intelligent, optimised inspections — built for scale and precision.” | FUTURE
+--- END TABLE ---
+
+
+--- TABLE ---
+Module | Purpose
+ARGUS-SLAM | Core localisation and mapping engine. Provides robot pose, fused LiDAR+IMU maps, relocalisation, and visual overlays.
+ARGUS-NAV | Adds intelligent navigation capability — including ghost path visualisation, waypoint replay, and autonomous repeat inspections.
+ARGUS-INSPECT | Tools for image-based tagging, projected camera views, measurement, and spatial annotation.
+ARGUS-CLOUD | Enables remote session upload, 3D map review, and team-based photo/annotation workflows.
+ARGUS-API | ROS2 and OEM integration interface, enabling ARGUS to act as a plug-in SLAM/mapping engine for other systems.
+--- END TABLE ---
+
+
+--- TABLE ---
+Feature / Workflow |  |  |  | 
+ | ✅ | ✅ | ✅ | ✅
+ | ❌ | ✅ | ✅ | ✅
+ | ✅
+(Offline Only) | ✅
+(Streamlined) | ✅
+(Streamlined) | ✅
+ | ❌ | ✅
+(Production) | ✅
+(Production) | ✅
+(Production)
+ | ❌ | ❌ 
+(on Juicebox) | ✅
+(on Argus) | ✅
+(on Argus)
+ | ❌ | ✅ | ✅ | ✅
+(Streamlined)
+ | ❌ | ✅ | ✅ | ✅
+ | ❌ | ✅ | ✅ | ✅
+ | ✅
+Time-based |  |  | 
+ |  | ✅
+Robot-frame transform | ✅
+Camera projection | ✅
+Camera projection
+ | ❌ | ❌ | ✅ | ✅
+ | ❌ | ✅ | ✅ | ✅
+ | ✅
+PLY, TXT | ✅
+PLY, TXT | ✅
+Full export suite (DXF, IFC, LAS, E57, PLY, etc.) | ✅
+Full export suite (DXF, IFC, LAS, E57, PLY, etc.)
+ | ❌ | 🔸
+Manual export workflow | 🔸
+Manual export workflow | ✅
+Automatic pruning of redundant points
+ | ❌ | ❌ | ✅ | ✅
+ | ❌ | ❌ | ✅ | ✅
+ | ✅
+Via PointTerra | ✅
+Via PointTerra | ✅
+Via PointTerra | ✅
+Via PointTerra
+--- END TABLE ---
+
+
+--- TABLE ---
+Feature / Workflow |  |  |  | 
+ | ✅
+Line Tail | ✅
+Ghost path overlay | ✅
+Planned path preview | ✅
+Planned path preview
+ | ❌ | ✅
+Operator follows ghost trail | ✅
+Optional assisted repeat | ✅
+Optional assisted repeat
+ | ❌ | ✅
+Drop at same entry point, follows recorded operations/poses. “Teach and Repeat” | ✅
+Operators supervised autonomous navigation.
+“Pre- Smart but not just repeat” | ✅
+Robot returns to tagged locations autonomously. Smart movement.
+ | ❌ | ❌ | ❌ | ✅
+Future feature — supports smart path correction
+--- END TABLE ---
+
+
+--- TABLE ---
+Design Criteria | Description |  |  |  | 
+Weight & Volume | System must be compact and lightweight enough for crawler and pole-mount use. | 115 mm × 115 mm × 95 mm, ~1 kg | Target weight reduction or modularisation; maintain compact form | Maintain Gen 2 size with optional stack configuration (VX + CAM + PROCESSOR) | 
+Environmental Rating | Must operate reliably in industrial settings: dust, moisture, and heat. | IP67 sealed, –20 °C to 55 °C | Maintain or exceed IP67 for broader deployment scenarios | Maintain or exceed IP67 for broader deployment scenarios | 
+Mounting Standardisation | Must fit Nexxis brackets and allow stackable configurations across product line. | Nexxis standard brackets (Snowcat, Zenith, Magneto) | Retain bracket standard; enable stack-up compatibility (e.g., ARGUS-CAM/PROCESSOR) | Standardised base and top patterns for stacked module attachment | 
+Thermal Management | Passive thermal design required; no fans, suitable for sealed deployment. | Passive conduction through housing; no moving parts | Improve heat path for stacked systems; maintain passive cooling | Maintain | 
+Mechanical Stability | Sensor alignment must remain fixed to preserve SLAM quality. | Maintain | Maintain | Maintain | 
+Wildcat |  |  |  |  | 
+Nexxis ncs2 |  |  |  |  | 
+--- END TABLE ---
+
+
+--- TABLE ---
+ | Description: ARGUS Gen 1 offers live 3D visualisation for operator navigation, plus the ability to produce high-accuracy maps after the job using Precision Mapping. During inspection, it shows the robot’s position in a live point cloud view but does not build a persistent map on screen. However, all data is recorded and can be processed later to create a detailed, relocalisable 3D map for reporting, CAD workflows, or digital twins. | COMPLETE
+ | Use Case: Suited for customers who need live visual context during inspection, with the option for high-quality mapping after. | COMPLETE
+ | Pitch: “You get a live 3D view while you work — and can produce high-fidelity maps later from that same data.” | COMPLETE
+ | Description: ARGUS Gen 2 adds Atlas Mapping and the first phase of navigation features. Operators see a growing 3D map as they inspect, making it easier to cover all areas and track where they've been. The system supports manual repeatability using ghost paths and relocalisation. | FUTURE
+ | Use Case: Ideal when teams want to map coverage live and repeat inspections by following previous paths. | FUTURE
+ | Pitch: “You build a map as you go — and can manually retrace your steps later with confidence.” | FUTURE
+ | Description: ARGUS Gen 3 introduces foundational automation features. Operators can define waypoints, visualise ghost paths, and trigger semi-autonomous missions. The system combines full mapping modes with navigation logic to support repeatable, structured inspections with minimal intervention. | FUTURE
+ | Use Case: Ideal for customers starting to explore automation but who still want operator oversight. | FUTURE
+ | Pitch: “Begin automating your inspections — repeatable, reliable, and intelligently guided.” | FUTURE
+ | Description: ARGUS Gen 4 brings advanced autonomy capabilities including obstacle avoidance, loop-optimised planning, time-based map comparisons, and optimised path generation. This generation unlocks fully autonomous workflows across large or complex assets. | FUTURE
+ | Use Case: For teams seeking hands-off operation, long-term inspection analytics, and digital twin-level planning. | FUTURE
+ | Pitch: “Refined autonomy for intelligent, optimised inspections — built for scale and precision.” | FUTURE
+--- END TABLE ---
+
+
+--- TABLE ---
+Mode | Description
+ | Provides a real-time visualisation of the robot’s position within a live point cloud view of its direct surroundings to support live navigation and operator awareness. It uses Wildcat’s front-end SLAM to combine LiDAR and IMU for accurate positioning. If required, the recorded spatial data can be post-processed using Precision Mapping Mode to generate a high-quality 3D map.
+ | Builds a lightweight, rapid 3D map as the robot moves using Wildcat Atlas, giving operators a clear view of where they’ve been and what areas have been covered. This helps guide inspections in real time. The map is saved and can be processed later using Precision Mapping to generate a more accurate and consistent result.
+ | Applies Wildcat loop-closure and graph optimisation to produce high-accuracy, spatially consistent maps. This process is computationally intensive and can only be performed as post-processing. The resulting map provides a detailed environment that can be pulled back into Live View Mode, allowing the operator to work live within a fully mapped space. It also serves as the highest-fidelity output, suitable for downstream workflows such as CAD modelling, digital twin generation, and 3D analysis.
+--- END TABLE ---
+
+
+--- TABLE ---
+Module | Purpose
+ARGUS-SLAM | Core localisation and mapping engine. Provides robot pose, fused LiDAR+IMU maps, relocalisation, and visual overlays.
+ARGUS-NAV | Adds intelligent navigation capability — including ghost path visualisation, waypoint replay, and autonomous repeat inspections.
+ARGUS-INSPECT | Tools for image-based tagging, projected camera views, measurement, and spatial annotation.
+ARGUS-CLOUD | Enables remote session upload, 3D map review, and team-based photo/annotation workflows.
+ARGUS-API | ROS2 and OEM integration interface, enabling ARGUS to act as a plug-in SLAM/mapping engine for other systems.
+--- END TABLE ---
+
+
+--- TABLE ---
+Feature / Workflow |  |  |  |  | Module
+ | ✅ | ✅ | ✅ | ✅ | Nexxis-UI
+ | ❌ | ✅ | ✅ | ✅ | ARGUS-SLAM
+ | ✅
+(Offline Only) | ✅
+(Streamlined) | ✅
+(Streamlined) | ✅ | ARGUS-SLAM
+ | ❌ | ✅ | ✅ | ✅
+(Streamlined) | ARGUS-SLAM
+ | ❌ | ✅ | ✅ | ✅ | ARGUS-SLAM
+ | ❌ | ✅ | ✅ | ✅ | ARGUS-SLAM
+ | ✅
+Time-based |  |  | ✅ | ARGUS-SLAM
+ |  | ✅
+Robot-frame transform | ✅
+Camera projection | ✅
+Camera projection | ARGUS-INSPECT
+ | ❌ | ❌ | ✅ | ✅ | ARGUS-INSPECT
+ | ❌ | ✅ | ✅ | ✅ | ARGUS-INSPECT
+ | ✅
+LAS/LAZ | ✅
+LAS/LAZ | ✅
+Full export suite (DXF, IFC, LAS, E57, PLY, etc.) | ✅
+Full export suite (DXF, IFC, LAS, E57, PLY, etc.) | NCS2
+ | ❌ | 🔸
+Manual export workflow | 🔸
+Manual export workflow | ✅
+Automatic pruning of redundant points | ARGUS-SLAM
+ | ❌ | ❌ | ✅ | ✅ | ARGUS-SLAM
+ | ❌ | ❌ | ❌ | ✅ | ARGUS-SLAM
+ | ❌ | ❌ | ✅ | ✅ | ARGUS-INSPECT
+ | ✅ | ✅ | ✅ | ✅ | ARGUS-SLAM
+ | ✅
+Via PointTerra | ✅
+Via PointTerra | ✅
+Via PointTerra | ✅
+Via PointTerra | ARGUS-CLOUD
+--- END TABLE ---
+
+
+--- TABLE ---
+Feature / Workflow |  |  |  |  | Module
+ | ❌ | ✅
+Ghost path overlay | ✅
+Planned path preview | ✅
+Planned path preview | ARGUS-NAV
+ | ❌ | ✅
+Operator follows ghost trail | ✅
+Optional assisted repeat | ✅
+Optional assisted repeat | ARGUS-NAV
+ | ❌ | ❌ | ❌ | ✅
+Robot returns to tagged locations autonomously | ARGUS-NAV
+ | ❌ | ❌ | ✅
+Loop sequences can be preloaded and executed autonomously | ✅
+Loop sequences can be preloaded and executed autonomously | ARGUS-NAV
+ | ❌ | ❌ | ✅
+Operators can define replayable points directly on the map | ✅
+Operators can define replayable points directly on the map | ARGUS-NAV
+ | ❌ | ❌ | ❌ | ✅
+Future feature — supports smart path correction | ARGUS-NAV
+ | ❌ | 🔸
+Manual visual repeat | 🔸
+Manual visual repeat | ✅
+One-click path replay with pose-locked image capture | ARGUS-NAV
+--- END TABLE ---
+
+
+--- TABLE ---
+Design Criteria | Description |  |  |  | 
+Weight & Volume | System must be compact and lightweight enough for crawler and pole-mount use. | 115 mm × 115 mm × 95 mm, ~1 kg | Target weight reduction or modularisation; maintain compact form | Maintain Gen 2 size with optional stack configuration (VX + CAM + PROCESSOR) | 
+Environmental Rating | Must operate reliably in industrial settings: dust, moisture, and heat. | IP67 sealed, –20 °C to 55 °C | Maintain or exceed IP67 for broader deployment scenarios | Maintain or exceed IP67 for broader deployment scenarios | 
+Mounting Standardisation | Must fit Nexxis brackets and allow stackable configurations across product line. | Nexxis standard brackets (Snowcat, Zenith, Magneto) | Retain bracket standard; enable stack-up compatibility (e.g., ARGUS-CAM/PROCESSOR) | Standardised base and top patterns for stacked module attachment | 
+Thermal Management | Passive thermal design required; no fans, suitable for sealed deployment. | Passive conduction through housing; no moving parts | Improve heat path for stacked systems; maintain passive cooling | Maintain | 
+Mechanical Stability | Sensor alignment must remain fixed to preserve SLAM quality. | Maintain | Maintain | Maintain | 
+Wildcat |  |  |  |  | 
+Nexxis ncs2 |  |  |  |  | 
+--- END TABLE ---
+
+
+--- TABLE ---
+SCOPE HD | Description: Scope HD is Nexxis default for a compact, ruggedised PTZ camera designed for confined or remote environments. 10× optical zoom, Pan and tilt control. 
+This model provides a quality HD stream with the smallest possible camera head. | COMPLETE
+SCOPE HD | Use Case: Suited for general-purpose inspection tasks where size isn’t a problem and the user it looking for HD level images. | COMPLETE
+SCOPE HD | Pitch: “Reliable with good zoom and lighting capability.” | COMPLETE
+SCOPE 4K | Description: Scope 4K enhances the core HD platform with a high-resolution IMX415 sensor, delivering 4K video. The lighting, pan and tilt capabilities remain the same as the HD version. Zoom and focus had fine adjustment that isn’t possible in the HD version. | FUTURE
+SCOPE 4K | Use Case: ideal for larger crawlers where the camera head size isn’t a constraint. | FUTURE
+SCOPE 4K | Pitch: “Sharper. Smarter. 4K-enabled for detailed inspection.” | FUTURE
+MICRO SCOPE | Description: Scope Micro is the smallest PTZ camera in the Nexxis fleet, designed for inspection of small to medium-sized assets where access is restricted or where robotic platforms are too compact for standard HD or 4K cameras. 
+Optimised for close-quarters viewing, Scope Micro trades off long-range zoom and high-output lighting for minimal footprint. Ideal for small crawlers, or drop-ins where maneuverability is critical. | FUTURE
+MICRO SCOPE | Use Case: Suited for applications requiring directional visual inspection in tight, confined environments | FUTURE
+MICRO SCOPE | Pitch: “Directional imaging in the smallest spaces — designed to go wherever your crawler can.” | FUTURE
+--- END TABLE ---
+
+
+--- TABLE ---
+Mode | Description
+ | Camera is controlled directly by an operator using a Nexxis GUI (e.g. Unity-based UI on the Juicebox). PTZ, zoom, lighting, and focus are manually controlled during inspection. Video can be viewed live, captured, and optionally tagged. This is the most common field workflow for real-time decision-making.
+ | Camera functions (PTZ, zoom, lighting, etc.) are controlled via SDK or ROS2 API as part of a scripted or semi-automated workflow. Can be triggered by sensor conditions (e.g. tracking a weld seam) or integrated into robotic routines. Enables repeatable movements and inspection logic without operator input.
+ | Captured video or image data from Scope is reviewed post-mission for defect tagging, measurement, or documentation. This may involve frame extraction, metadata association, and comparison across jobs.
+--- END TABLE ---
+
+
+--- TABLE ---
+Module | Purpose
+Core Nexxis UI | Primary operator interface for Scope Camera. Enables live video, PTZ control, lighting, and image capture. Designed for ease-of-use in field inspections
+Scope-ROS | ROS2 integration layer. Provides access to video streams, PTZ commands, and sensor topics via standard ROS interfaces — ideal for robotic deployments or automation pipelines.
+Scope-SDK | For clients not using ROS. Offers direct access to the video stream and protocol-level commands for pan, tilt, zoom, lighting, and focus — suitable for embedded or bespoke control stacks.
+--- END TABLE ---
+
+
+--- TABLE ---
+Module | Purpose
+Pole Attachment Kit | Enables rigid mounting of Scope Camera to a pole-deployed systems.
+Drop Tether Kit | Allows Scope Camera to be safely lowered into assets using a tether line.
+--- END TABLE ---
+
+
+--- TABLE ---
+Feature / Workflow | SCOPE HD | SCOPE 4K | MICRO SCOPE
+60M Depth |  |  | 
+150M Depth |  |  | 
+300m Depth |  |  | 
+ |  |  | 
+ |  |  | 
+ |  |  | 
+ |  |  | 
+ |  |  | 
+--- END TABLE ---
+
+
+--- TABLE ---
+Design Criteria | Description |  |  |  | 
+Weight & Volume | System must be compact and lightweight enough for crawler and pole-mount use. |  |  |  | 
+Environmental Rating | Must operate reliably in industrial settings: dust, moisture, and heat. |  |  |  | 
+Mounting Standardisation | Must fit Nexxis brackets and allow stackable configurations across product line. |  |  |  | 
+Thermal Management | Passive thermal design required; no fans, suitable for sealed deployment. |  |  |  | 
+Mechanical Stability | Sensor alignment must remain fixed to preserve SLAM quality. |  |  |  | 
+ |  |  |  |  | 
+ |  |  |  |  | 
+--- END TABLE ---
+
+
+--- TABLE ---
+Mode | Description
+Manual Inspection | The operator takes full control of the crawler’s movement and camera through an intuitive software interface. In vertical pipes, VETOL can automatically hold its position using smart control algorithms — no need for constant manual adjustment.
+Semi-Automated Inspection | VETOL adds intelligent features to make operation easier and more precise. It automatically adjusts grip to match pipe size and uses onboard sensors to steer more smoothly around bends — reducing operator fatigue and improving inspection coverage.
+Automated Inspection | VETOL performs inspections on its own, navigating, recording, and mapping the environment using integrated ARGUS technology. Operators simply define the mission, and VETOL does the rest — delivering faster results with higher consistency.
+--- END TABLE ---
+
+
+--- TABLE ---
+Module | Purpose
+Core Nexxis UI | Primary operator interface for Scope Camera. Enables live video, PTZ control, lighting, and image capture. Designed for ease-of-use in field inspections
+VETOL Configuration | A configuration file that specifies the ROS and UI elements that should be activated to operate VETOL.
+--- END TABLE ---
+
+
+--- TABLE ---
+Module | Purpose
+Rotating Head Module | Adds a motorised rotating mount to the front of the crawler for cameras, sensors, or tools — ideal for panoramic inspection or articulated attachments.
+ | 
+--- END TABLE ---
+
+
+--- TABLE ---
+Feature / Workflow | Gen 1 | Gen 2 | Gen 3
+Expansion Control Feedback | Encoded Leadscrew position | Force Feedback Control | Force Feedback Control
+ |  |  | 
+ |  |  | 
+ |  |  | 
+ |  |  | 
+ |  |  | 
+ |  |  | 
+ |  |  | 
+--- END TABLE ---
+
+
+--- TABLE ---
+Design Criteria | Description |  |  |  | 
+Weight & Volume | System must be compact and lightweight enough for crawler and pole-mount use. |  |  |  | 
+Environmental Rating | Must operate reliably in industrial settings: dust, moisture, and heat. |  |  |  | 
+Mounting Standardisation | Must fit Nexxis brackets and allow stackable configurations across product line. |  |  |  | 
+Thermal Management | Passive thermal design required; no fans, suitable for sealed deployment. |  |  |  | 
+Mechanical Stability | Sensor alignment must remain fixed to preserve SLAM quality. |  |  |  | 
+ |  |  |  |  | 
+ |  |  |  |  | 
+--- END TABLE ---
+
+
+--- TABLE ---
+Mode | Description
+Manual Inspection | The operator has full control of Panther’s movement and camera through an the user interface. Basic roll read out provides user with safety parameter to avoid roll.
+Semi-Automated Inspection | Panther enhances operator input with assistive features such as active anti-roll. A degree of built in routines to take inspection footage incrementally without user intervention.
+Automated Inspection | Panther autonomously navigates pipelines, building a live map of its environment as it progresses. Using onboard sensors and ARGUS integration, it identifies and logs points of interest in real time—such as welds, changes in geometry, or potential defects. Once a mission is underway, Panther requires minimal operator input, enabling consistent, repeatable inspections with efficient data capture.
+--- END TABLE ---
+
+
+--- TABLE ---
+Module | Purpose
+Core Nexxis UI | Primary operator interface for Scope Camera. Enables live video, PTZ control, lighting, and image capture. Designed for ease-of-use in field inspections
+Panther Configuration | A configuration file that specifies the ROS and UI elements that should be activated to operate Panther .
+--- END TABLE ---
+
+
+--- TABLE ---
+Module | Purpose
+ | 
+ | 
+--- END TABLE ---
+
+
+--- TABLE ---
+Feature / Workflow | Gen 1 | Gen 2 | 
+Camera PayLoad | Scope 90 | Microsope 
+(Option: Scope90) | 
+ |  |  | 
+ |  |  | 
+ |  |  | 
+ |  |  | 
+ |  |  | 
+ |  |  | 
+ |  |  | 
+--- END TABLE ---
+
+
+--- TABLE ---
+Design Criteria | Description |  |  |  | 
+Weight & Volume | System must be compact and lightweight enough for crawler and pole-mount use. |  |  |  | 
+Environmental Rating | Must operate reliably in industrial settings: dust, moisture, and heat. |  |  |  | 
+Mounting Standardisation | Must fit Nexxis brackets and allow stackable configurations across product line. |  |  |  | 
+Thermal Management | Passive thermal design required; no fans, suitable for sealed deployment. |  |  |  | 
+Mechanical Stability | Sensor alignment must remain fixed to preserve SLAM quality. |  |  |  | 
+ |  |  |  |  | 
+ |  |  |  |  | 
+--- END TABLE ---
+
+
+--- TABLE ---
+Mode | Description
+Manual Inspection | The operator directly controls Snowcat’s movement and camera via an intuitive interface. Snowcat’s tracked drivetrain provides stability and control in horizontal or inclined pipes. This mode is ideal for exploratory tasks or navigating complex environments where operator judgment is critical.
+Semi-Automated Inspection | Snowcat assists the operator with smart features: it automatically adjusts motor power to maintain traction and uses onboard sensors to support smoother navigation over uneven terrain. These enhancements reduce user workload and improve consistency during repetitive inspection runs.
+Automated Inspection | Snowcat executes inspection missions autonomously using preplanned paths or waypoint commands. It synchronises data capture with movement, logs positional data, and can integrate with systems like ARGUS for mapping and relocalisation. This mode delivers efficient, repeatable inspections with minimal user input.
+--- END TABLE ---
+
+
+--- TABLE ---
+Module | Purpose
+Core Nexxis UI | Primary operator interface for Scope Camera. Enables live video, PTZ control, lighting, and image capture. Designed for ease-of-use in field inspections
+SNOWCAT Configuration | A configuration file that specifies the ROS and UI elements that should be activated to operate Snowcat.
+--- END TABLE ---
+
+
+--- TABLE ---
+Module | Purpose
+ | 
+ | 
+--- END TABLE ---
+
+
+--- TABLE ---
+Feature / Workflow | Gen 1 | Gen 2 | Gen 3
+Expansion Control Feedback | Encoded Leadscrew position | Force Feedback Control | Force Feedback Control
+ |  |  | 
+ |  |  | 
+ |  |  | 
+ |  |  | 
+ |  |  | 
+ |  |  | 
+ |  |  | 
+--- END TABLE ---
+
+
+--- TABLE ---
+Design Criteria | Description |  |  |  | 
+Weight & Volume | System must be compact and lightweight enough for crawler and pole-mount use. |  |  |  | 
+Environmental Rating | Must operate reliably in industrial settings: dust, moisture, and heat. |  |  |  | 
+Mounting Standardisation | Must fit Nexxis brackets and allow stackable configurations across product line. |  |  |  | 
+Thermal Management | Passive thermal design required; no fans, suitable for sealed deployment. |  |  |  | 
+Mechanical Stability | Sensor alignment must remain fixed to preserve SLAM quality. |  |  |  | 
+ |  |  |  |  | 
+ |  |  |  |  | 
+--- END TABLE ---
+
+
+--- TABLE ---
+ | Description: Laser Gen 1 provides live line profiles during inspection and records raw scan data for post-processing. Operators can view real-time surface geometry for welds or features and later stitch scans into full 3D surface maps using offline tools. | FUTURE
+ | Use Case: Ideal for users who need real-time scan feedback and can perform detailed map analysis after the job. | FUTURE
+ | Pitch: “Capture laser-precise weld and surface profiles with a reliable, operator-guided workflow — all without complex automation.” | FUTURE
+ | Description: Gen 2 enhances the system with on-screen scan visualisation, alignment tools, and weld analysis overlays during inspection. Operators can align scans, tag weld IDs, and review profile metrics like hi-lo, excess penetration, and undercut in near real time. | FUTURE
+ | Use Case: For customers seeking in-job validation of welds or geometry and streamlined reporting workflows. | FUTURE
+ | Pitch: "Tag, measure, and analyse as you go — no stitching delays." | FUTURE
+ | Description: Gen 3 introduces full autonomous workflows including scan path planning, automatic alignment, defect detection using AI/ML. Operators receive live pass/fail results and full reports as the scan progresses. | FUTURE
+ | Use Case: Ideal for high-efficiency workflows, repeat inspections, or clients seeking automated QA and digital twin outputs with minimal operator intervention. | FUTURE
+ | Pitch: “Autonomous weld inspection and laser scanning — plan, scan, evaluate, and repeat with built-in intelligence.” | FUTURE
+--- END TABLE ---
+
+
+--- TABLE ---
+Mode | Description
+ | The laser scanner captures high-resolution surface data as the robot moves along the weld path. Each scan line provides a narrow slice of topographic detail, which can be stitched into a complete surface profile. Ideal for corrosion mapping.
+ | In this mode, the laser scanner is mounted on a rotating head and performs a full 360° sweep around the pipe’s internal circumference. It builds a high-resolution ring scan of a circumferential weld, capturing both sides of the bead and parent material. Best suited for CRA weld inspection in pipelines where axial scanning isn't feasible.
+ | This passive contribution mode shares laser point cloud data with the ARGUS SLAM module. Rather than producing standalone results, the laser enhances spatial fidelity in the ARGUS-generated digital twin. Especially useful in reflective or low-texture environments where visual SLAM may drift.
+--- END TABLE ---
+
+
+--- TABLE ---
+Module | Purpose
+Acquisition & Control Module | Manages laser operation, scan triggering, and synchronisation with robot motion. Supports both linear sweep scanning and circumferential weld scanning.
+Processing & Reconstruction Module | Converts raw scan lines into structured outputs. Handles stitching for axial scans, 360° reconstruction for circumferential welds, and mesh generation for surface topography.
+Visualisation & Review Module | Displays scan results for user interpretation, including profile views, stitched weld overlays, and visual + laser data fusion layers (if camera is present).
+Integration & Export Module | Interfaces with ARGUS for digital twin enhancement and prepares reports for external use. Handles formatting, metadata tagging, and storage compatibility.
+--- END TABLE ---
+
+
+--- TABLE ---
+Accessory Module | Purpose
+Rotating Mount Module | Enables circumferential scanning by rotating the laser head around the pipe interior. Includes motorised rotation with encoder feedback for scan consistency.
+Adjustable Offset Bracket | Allows positioning of the laser closer to one side of the pipe to optimise scan density and cable clearance. Manual (Gen 1) or motorised (Gen 2+) control.
+Auxiliary Camera Module | Mounts alongside the laser to capture visual context during scans. Enables visual + laser data fusion for enhanced review and colourised point clouds.
+Environmental Shield Kit | Protects the laser optics from water droplets, dust, or pipe debris. Includes air knife nozzle or replaceable shield cover options.
+Robot Interface Harness | Standardised bracket and cabling set to integrate with VETOL, Snowcat, or Panther. Ensures secure, aligned mounting and Ethernet/auxiliary connections.
+--- END TABLE ---
+
+
+--- TABLE ---
+Feature / Workflow |  |  | 
+ | ❌
+Manual slide adjustment to fixed offset before deployment | ✅
+Motorised linear actuator sets standoff to pre-configured position | ✅
+Auto-sense pipe ID or laser return, then wind out to optimal offset autonomously
+ | 🔸
+Circumferential scan triggered via 3rd party software | ✅
+Integrated scan trigger from robot interface | ✅
+Fully automated scan routine initiated by robot at weld waypoint
+ | 🔸
+Gocator HDR mode manually enabled | ✅
+Pre-defined HDR profile auto-applied based on pipe type | ✅
+Adaptive HDR with per-frame tuning based on laser return intensity
+ | 🔸
+Manual export from web UI | ✅
+Auto-save to robot memory with metadata | ✅
+Fully structured database with weld ID, robot pose, and inspection status
+ | 🔸
+Static 2D profile snapshots and CSV export via web UI | ✅
+Live profile preview during scan; stitched 360° weld view with optional camera overlay | ✅
+Full 2D + 3D visualisation with colourised point cloud, image overlays, and historical comparison tools
+ | 🔸
+Manual measurement using Gocator UI: hi-lo, cap height, excess penetration, undercut | ✅
+Operator-guided tagging in Nexxis UI with measurements displayed in overlay | ✅
+Automatic weld feature detection with pass/fail assessment based on configurable inspection criteria
+ | 🔸
+Manual alignment of exported circumferential scans based on timestamps or visual landmarks | ✅
+UI auto-aligns scans | ✅
+Pose-aware fusion of scans with ARGUS mesh alignment and confidence weighting
+ | 🔸
+Operator saves weld ID into filename when saving | ✅
+Robot pre-fills weld ID based on waypoint/task list | ✅
+Auto weld recognition and ID tagging via ARGUS match or QR/barcode/NFC tagging
+ | ❌
+Manual report creation from exported profiles | ✅
+One-click PDF export with laser + visual overlays and operator notes | ✅
+Fully automated report with colourised scan visuals, embedded defect imagery, and weld metadata
+ | ❌
+None | ✅
+Optional ML model flags common defects (operator confirms) | ✅
+AI engine scores and classifies weld features with automated pass/fail logic
+ | ❌
+Factory-calibrated scanner only | ✅
+UI-guided calibration with fixture/target | ✅
+On-robot auto-calibration using geometric reference passes
+ | ❌
+Operator manually positions robot near weld | ✅
+UI preview shows scanner FOV relative to weld | ✅
+Weld targeting automatically confirmed via closed-loop scan preview and alignment logic
+ | 🔸
+Manual start/stop of scan via Gocator web interface | ✅
+Encoder feedback enables auto-stop on full rotation | ✅
+Closed-loop scan execution with speed modulation for optimal density
+ | ❌
+None | ✅
+Weld scan linked via timestamp and pose | ✅
+Fused into ARGUS digital twin with geotagged defect overlay
+ | ✅
+Controlled via Gocator web UI; manual scan + export | ✅
+Full scan lifecycle inside Nexxis UI; operator confirms results | ✅
+Fully automated scan, evaluate, and log; operator only reviews flagged welds
+ | ✅
+Side-by-side display of live camera view and laser scan profile | ✅
+Overlaid laser profiles on live video feed for visual context | ✅
+Colourised point cloud using visual data; fused scan for enhanced analysis, annotation, and export
+ | ✅
+Operator manually records defects after scan | ✅
+Tagging tools in Nexxis UI let operator highlight and comment directly on profile | ✅
+Smart tagging with auto-suggested defect type, severity rating, and image link from colour overlay
+ | ✅
+No scan memory; operator must match position manually | ✅
+Previous scan metadata shown in UI with guidance for re-scanning | ✅
+Full scan plan replay with scan-to-scan alignment and historical trend overlay
+ | ✅
+Operator monitors only via Gocator web UI | ✅
+Real-time laser return shown in Nexxis interface with basic signal warnings | ✅
+Visual heatmap overlay of scan quality, weld tracking guidance, and missed zone alerts
+ | ❌ | ✅
+Warning shown if scan line does not fully capture weld width | ✅
+Dynamic repositioning or scan line guidance to ensure full weld is captured with buffer margin
+--- END TABLE ---
+
+
+--- TABLE ---
+User | Story
+Field Technician – Weld QA | “I need to verify the quality of a weld inside a CRA pipe. The scanner gives me a clear, profile-level view of the bead, and I can spot excess penetration or hi-lo without manual gauges.”
+Robotics Operator – Live Inspection | “As I drive the robot down the pipe, I can watch the scan lines build up in real time. If the scan looks off, I can re-scan the section immediately. Later, I can replay the job to guide a repair run.”
+NDT Engineer – Surface Mapping | “I’m scanning for corrosion and need fine-detail surface scans. I use the laser in linear mode, stitch the data across multiple runs, and feed it into analysis software to track changes over time.”
+Project Lead – Digital Twin Generation | “We’re building a digital twin of this piping system. The ARGUS unit maps the space, and the laser adds surface resolution. Even if the visuals aren’t great in stainless or CRA, we still get dimensional data into the twin.”
+--- END TABLE ---
+
+
+--- TABLE ---
+Criterion | Description
+Platform Compatibility | Must mount securely to VETOL, Snowcat, and Panther systems using standard interface brackets and cabling.
+Precision Surface Capture | Must deliver sub-millimetre resolution for weld profiling and corrosion mapping, even on reflective CRA surfaces.
+Offset Flexibility | Laser position must be adjustable (manual or motorised) to optimise scan density in various pipe sizes and geometries.
+Compact Form Factor | Physical dimensions must allow operation in constrained pipe diameters (≥350 mm ID for CRA), without interfering with tether or robot movement.
+Robustness in Harsh Environments | Must withstand vibration, dust, and water exposure typical of internal pipe inspections; should include protective optics shield or air knife options.
+Live Feedback and Review | Operator must be able to view scan feedback during operation (Gen 2+), with visual overlay tools and actionable metrics.
+Stitchable Scans | Scans from multiple sweeps or positions must be stitchable in post-processing or automatically aligned (Gen 3).
+Visual + Laser Fusion Ready | System must support integration with visual camera modules to allow visual context overlays and future colourised point cloud generation.
+ARGUS Integration Pathway | Laser data must be exportable in a format compatible with ARGUS SLAM and digital twin pipelines by Gen 3.
+Upgradeable Workflow Path | Hardware must support a growth pathway from vendor software (Gen 1) to Nexxis-integrated and automated workflows (Gen 2–3).
+--- END TABLE ---
+
+
+--- TABLE ---
+Feature | PicoBlade | Pico-SPOX | MicroFit
+Circuits | 2 to 15 | 2 to 15 | 2 to 24
+Wire AWG | 26 to 32 | 24 to 30 | 18 to 30
+Pitch | 1.25 mm | 1.5 mm | 3.0 mm
+Current per Pin | 1 A | 2.5 A | 10.5 A
+--- END TABLE ---
+
+
+--- TABLE ---
+Revision No. | Date | Change By | Amendment
+0 | 06/02/2025 | Nick Trevean | Initial Release
+ |  |  | 
+--- END TABLE ---

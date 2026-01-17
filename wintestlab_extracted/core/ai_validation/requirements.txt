@@ -1,0 +1,21 @@
+# WINTESTLAB AI Validation Module Requirements
+
+# Core dependencies
+opencv-python>=4.5.0
+numpy>=1.19.0
+pytesseract>=0.3.10
+
+# Optional OCR engine (provides better accuracy for some cases)
+# Uncomment to use EasyOCR as an additional engine
+# easyocr>=1.6.0
+
+# Optional fuzzy matching libraries for better text matching
+# Uncomment for enhanced fuzzy matching capabilities
+# fuzzywuzzy>=0.18.0
+# python-Levenshtein>=0.12.0
+
+# Development dependencies
+# pytest>=7.0.0
+# pytest-cov>=3.0.0
+# black>=22.0.0
+# flake8>=4.0.0

@@ -396,6 +396,8 @@ class ResultsStorage:
                     "ports_tested": port_stats["total"] if port_stats else 0,
                     "ports_passed": port_stats["passed"] if port_stats else 0,
                     "ports_failed": port_stats["failed"] if port_stats else 0,
+                    # SOW-062: Include asset_id in list view
+                    "asset_id": row["asset_id"] if "asset_id" in row.keys() else None,
                 })
 
             return summaries, total
@@ -580,9 +582,10 @@ class ResultsStorage:
             config=config,
             port_results=port_results,
             # SOW-062: Asset identification fields
-            asset_id=row.get("asset_id"),
-            device_type=row.get("device_type"),
-            notes=row.get("notes"),
+            # Note: sqlite3.Row doesn't have .get(), use keys() check for optional columns
+            asset_id=row["asset_id"] if "asset_id" in row.keys() else None,
+            device_type=row["device_type"] if "device_type" in row.keys() else None,
+            notes=row["notes"] if "notes" in row.keys() else None,
             metrics_history=metrics_history,
             events=events,
         )

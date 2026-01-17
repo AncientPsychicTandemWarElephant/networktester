@@ -22,8 +22,15 @@ export interface ChannelState {
   isSelected?: boolean;
 }
 
-// Feedback types (SOW-019 simplified from original)
-export type FeedbackType = 'all_good' | 'video_choppy' | 'ctrl_lag' | 'lost_conn';
+// Feedback types - SOW-027: Restored all 7 from SOW-009
+export type FeedbackType =
+  | 'all_good'
+  | 'video_choppy'
+  | 'video_frozen'     // SOW-027: Restored
+  | 'ctrl_lag'
+  | 'ctrl_lost'        // SOW-027: Restored
+  | 'lost_conn'
+  | 'audio_issues';    // SOW-027: Restored
 
 export type FeedbackSeverity = 'info' | 'warning' | 'critical';
 
@@ -50,7 +57,7 @@ export interface TestEvent {
   };
 }
 
-// Feedback button configuration
+// Feedback button configuration - SOW-027: Restored all 7 from SOW-009
 export const FEEDBACK_BUTTONS: Array<{
   type: FeedbackType;
   label: string;
@@ -60,8 +67,11 @@ export const FEEDBACK_BUTTONS: Array<{
 }> = [
   { type: 'all_good', label: 'ALL GOOD', icon: '✓', color: 'green', severity: 'info' },
   { type: 'video_choppy', label: 'VIDEO CHOPPY', icon: '⚠', color: 'yellow', severity: 'warning' },
+  { type: 'video_frozen', label: 'VIDEO FROZEN', icon: '✗', color: 'red', severity: 'critical' },
   { type: 'ctrl_lag', label: 'CTRL LAG', icon: '⚠', color: 'yellow', severity: 'warning' },
+  { type: 'ctrl_lost', label: 'CTRL LOST', icon: '✗', color: 'red', severity: 'critical' },
   { type: 'lost_conn', label: 'LOST CONN', icon: '✗', color: 'red', severity: 'critical' },
+  { type: 'audio_issues', label: 'AUDIO ISSUES', icon: '⚠', color: 'yellow', severity: 'warning' },
 ];
 
 // Mode configuration for display
@@ -168,4 +178,36 @@ export interface InterferenceTestResult {
     firstCriticalLevel: number | null;
     headroomPercent: number | null;
   };
+}
+
+// SOW-075: Extended feedback entry with throughput correlation
+export interface InterferenceFeedbackEntry extends FeedbackEntry {
+  id: string;                    // UUID for keying
+  elapsedSeconds: number;        // Seconds from test start
+  throughputAtTime?: number;     // Total Mbps when feedback logged (optional)
+}
+
+// SOW-075: System under test definition
+export interface SystemUnderTest {
+  id: string;
+  label: string;
+  ip: string;
+  protocol: string;
+}
+
+// SOW-075: Interference test state for page
+export interface InterferenceTestPageState {
+  feedback: InterferenceFeedbackEntry[];
+  systemUnderTest: SystemUnderTest | null;
+}
+
+// SOW-075: Feedback summary for results
+export interface FeedbackSummary {
+  total: number;
+  byType: Record<FeedbackType, {
+    count: number;
+    avgThroughput: number;
+    maxThroughput: number;
+    minThroughput: number;
+  }>;
 }

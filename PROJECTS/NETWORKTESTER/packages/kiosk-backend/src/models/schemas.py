@@ -2,7 +2,21 @@
 
 from enum import Enum
 from typing import Optional, Literal, Any
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
+
+
+def to_camel(string: str) -> str:
+    """Convert snake_case to camelCase."""
+    components = string.split('_')
+    return components[0] + ''.join(x.title() for x in components[1:])
+
+
+class CamelCaseModel(BaseModel):
+    """Base model that serializes to camelCase."""
+    model_config = ConfigDict(
+        alias_generator=to_camel,
+        populate_by_name=True,
+    )
 
 
 # SOW-034: Test Method enum
@@ -26,7 +40,7 @@ class ProductionTestStartRequest(BaseModel):
     throughput_threshold_mbps: int = Field(900, ge=1, le=10000)
 
 
-class PortResult(BaseModel):
+class PortResult(CamelCaseModel):
     """Result for a single port test."""
 
     port: str
@@ -36,7 +50,7 @@ class PortResult(BaseModel):
     speed: Optional[str] = None
 
 
-class ProductionTestStatusResponse(BaseModel):
+class ProductionTestStatusResponse(CamelCaseModel):
     """Production test status response."""
 
     session_id: str
@@ -79,7 +93,7 @@ class LoadTestStartRequest(BaseModel):
     thresholds: Optional[dict[str, Any]] = None  # Threshold configuration
 
 
-class PortMetrics(BaseModel):
+class PortMetrics(CamelCaseModel):
     """Metrics for a single port during load test."""
 
     port: str
@@ -87,7 +101,7 @@ class PortMetrics(BaseModel):
     status: Literal["healthy", "degraded", "failed"]
 
 
-class AggregateMetrics(BaseModel):
+class AggregateMetrics(CamelCaseModel):
     """Aggregate metrics for load test."""
 
     throughput_mbps: float
@@ -123,14 +137,28 @@ class InterferenceLevelRequest(BaseModel):
 
 
 class InterferenceFeedbackRequest(BaseModel):
-    """Request to log operator feedback."""
+    """Request to log operator feedback.
+
+    SOW-049: Updated to match frontend FeedbackType (shared.ts:100-108)
+    """
 
     type: Literal[
+        # Positive feedback
+        "all_good",
+        # Warning-level feedback (degraded but usable)
         "video_choppy",
+        "ctrl_lag",
+        "audio_issues",
+        # Critical-level feedback (unusable)
+        "video_frozen",
+        "ctrl_lost",
+        "lost_conn",
+        # Custom feedback
+        "custom",
+        # Legacy types (kept for backwards compatibility)
         "audio_dropout",
         "complete_loss",
         "latency_spike",
-        "custom",
     ]
     custom_text: Optional[str] = None
 

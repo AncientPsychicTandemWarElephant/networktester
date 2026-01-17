@@ -1,0 +1,114 @@
+{
+  "test_date": "2025-09-15T03:53:16.336008",
+  "total_tests": 15,
+  "passed": 9,
+  "failed": 6,
+  "success_rate": 60.0,
+  "results": [
+    {
+      "component": "Schema",
+      "test": "Table cicd_platforms",
+      "status": "PASS",
+      "details": "Table exists",
+      "timestamp": "2025-09-15T03:53:16.292796"
+    },
+    {
+      "component": "Schema",
+      "test": "Table pipeline_configs",
+      "status": "PASS",
+      "details": "Table exists",
+      "timestamp": "2025-09-15T03:53:16.292959"
+    },
+    {
+      "component": "Schema",
+      "test": "Table job_queue",
+      "status": "PASS",
+      "details": "Table exists",
+      "timestamp": "2025-09-15T03:53:16.293048"
+    },
+    {
+      "component": "Schema",
+      "test": "Table pipeline_executions",
+      "status": "PASS",
+      "details": "Table exists",
+      "timestamp": "2025-09-15T03:53:16.293136"
+    },
+    {
+      "component": "Schema",
+      "test": "Table test_execution_jobs",
+      "status": "PASS",
+      "details": "Table exists",
+      "timestamp": "2025-09-15T03:53:16.293224"
+    },
+    {
+      "component": "Schema",
+      "test": "Table webhook_events",
+      "status": "PASS",
+      "details": "Table exists",
+      "timestamp": "2025-09-15T03:53:16.293342"
+    },
+    {
+      "component": "Schema",
+      "test": "Table build_artifacts",
+      "status": "PASS",
+      "details": "Table exists",
+      "timestamp": "2025-09-15T03:53:16.293433"
+    },
+    {
+      "component": "Schema",
+      "test": "Table cicd_api_keys",
+      "status": "PASS",
+      "details": "Table exists",
+      "timestamp": "2025-09-15T03:53:16.293520"
+    },
+    {
+      "component": "Platform",
+      "test": "Platform Operations",
+      "status": "FAIL",
+      "details": "NOT NULL constraint failed: cicd_platforms.api_endpoint",
+      "timestamp": "2025-09-15T03:53:16.300678"
+    },
+    {
+      "component": "JobQueue",
+      "test": "Job Queue Operations",
+      "status": "FAIL",
+      "details": "table job_queue has no column named scheduled_time",
+      "timestamp": "2025-09-15T03:53:16.307489"
+    },
+    {
+      "component": "Webhook",
+      "test": "Webhook Events",
+      "status": "FAIL",
+      "details": "table webhook_events has no column named platform_id",
+      "timestamp": "2025-09-15T03:53:16.314408"
+    },
+    {
+      "component": "Artifact",
+      "test": "Artifact Storage",
+      "status": "FAIL",
+      "details": "table build_artifacts has no column named size_bytes",
+      "timestamp": "2025-09-15T03:53:16.321220"
+    },
+    {
+      "component": "APIKey",
+      "test": "API Key Management",
+      "status": "FAIL",
+      "details": "table cicd_api_keys has no column named platform_id",
+      "timestamp": "2025-09-15T03:53:16.327895"
+    },
+    {
+      "component": "Stats",
+      "test": "Success Rate",
+      "status": "PASS",
+      "details": "No executions yet",
+      "timestamp": "2025-09-15T03:53:16.334599"
+    },
+    {
+      "component": "Stats",
+      "test": "Statistics Queries",
+      "status": "FAIL",
+      "details": "no such column: duration_seconds",
+      "timestamp": "2025-09-15T03:53:16.334734"
+    }
+  ]
+}

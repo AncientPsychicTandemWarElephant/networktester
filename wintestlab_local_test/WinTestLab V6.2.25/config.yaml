@@ -1,0 +1,40 @@
+# WinTestLab V6.2.25 FULLY FUNCTIONAL Configuration
+# Real browser automation enabled
+
+server:
+  host: "0.0.0.0"
+  port: 8765
+  timeout: 60  # Increased for real browser tests
+
+authentication:
+  enabled: false
+  jwt_secret: "auto-generated-secret"
+
+logging:
+  level: "INFO"
+  file: "wintestlab.log"
+
+# REAL BROWSER TESTING CONFIGURATION
+browser_testing:
+  default_browser: "chromium"  # chromium, firefox, webkit
+  default_headless: false      # false = HEADED (visible), true = headless
+  default_timeout: 30
+  viewport:
+    width: 1280
+    height: 720
+  browsers:
+    chromium:
+      enabled: true
+      args: ["--no-sandbox", "--disable-web-security"]
+    firefox: 
+      enabled: true
+      args: []
+    webkit:
+      enabled: true
+      args: []
+
+# Screenshots and artifacts
+artifacts:
+  screenshots_dir: "screenshots"
+  save_screenshots: true
+  save_har: false

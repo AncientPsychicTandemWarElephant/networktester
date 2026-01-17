@@ -1,0 +1,59 @@
+{
+  "name": "Max Stress All Types",
+  "description": "5-minute maximum stress test cycling through all traffic types",
+  "version": "1.0",
+  "durationSeconds": 300,
+  "eventCount": 6,
+  "events": [
+    {
+      "time": 0,
+      "name": "Bulk TCP Max",
+      "channelConfigs": [
+        {"channel": "CH 1", "trafficType": "bulk-tcp"},
+        {"channel": "CH 3", "trafficType": "bulk-tcp"},
+        {"channel": "CH 4", "trafficType": "bulk-tcp"}
+      ]
+    },
+    {
+      "time": 60,
+      "name": "Video Stress",
+      "channelConfigs": [
+        {"channel": "CH 1", "trafficType": "video-1080p60"},
+        {"channel": "CH 3", "trafficType": "video-4k30"},
+        {"channel": "CH 4", "trafficType": "video-1080p30"}
+      ]
+    },
+    {
+      "time": 120,
+      "name": "Lidar Array",
+      "channelConfigs": [
+        {"channel": "CH 1", "trafficType": "lidar-mid360"},
+        {"channel": "CH 3", "trafficType": "lidar-vlp16"},
+        {"channel": "CH 4", "trafficType": "lidar-vlp32"}
+      ]
+    },
+    {
+      "time": 180,
+      "name": "RS485 Array",
+      "channelConfigs": [
+        {"channel": "CH 1", "trafficType": "rs485-fast"},
+        {"channel": "CH 3", "trafficType": "rs485-standard"},
+        {"channel": "CH 4", "trafficType": "rs485-slow"}
+      ]
+    },
+    {
+      "time": 240,
+      "name": "Mixed Final",
+      "channelConfigs": [
+        {"channel": "CH 1", "trafficType": "video-1080p30"},
+        {"channel": "CH 3", "trafficType": "lidar-mid360"},
+        {"channel": "CH 4", "trafficType": "bulk-tcp"}
+      ]
+    },
+    {
+      "time": 295,
+      "name": "Complete",
+      "channelConfigs": []
+    }
+  ]
+}

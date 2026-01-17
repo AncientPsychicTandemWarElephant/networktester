@@ -1,0 +1,5 @@
+DOM Capture Summary for Test: e2e_browser_chromium
+============================================================
+Total Snapshots: 0
+Storage: Samba Share
+

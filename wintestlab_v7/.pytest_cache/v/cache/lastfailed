@@ -1,0 +1,4 @@
+{
+  "tests/test_browser_pool_launch_args.py": true,
+  "tests/test_gpu_detector_unit.py": true
+}

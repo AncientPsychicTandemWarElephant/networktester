@@ -1,0 +1,23 @@
+{
+  "name": "RS485 Multi-Device",
+  "description": "2-minute multi-device RS485 test (3 channels)",
+  "version": "1.0",
+  "durationSeconds": 120,
+  "eventCount": 2,
+  "events": [
+    {
+      "time": 0,
+      "name": "Start Multi RS485",
+      "channelConfigs": [
+        {"channel": "CH 1", "trafficType": "rs485-standard"},
+        {"channel": "CH 3", "trafficType": "rs485-standard"},
+        {"channel": "CH 4", "trafficType": "rs485-standard"}
+      ]
+    },
+    {
+      "time": 115,
+      "name": "Complete",
+      "channelConfigs": []
+    }
+  ]
+}

@@ -20,6 +20,7 @@ from .base_client import (
     BaseAgentClient,
     AgentClientError,
     get_agent_url,
+    retry_with_backoff,  # SOW-106 R8
 )
 
 # Domain clients
@@ -40,6 +41,7 @@ __all__ = [
     "BaseAgentClient",
     "AgentClientError",
     "get_agent_url",
+    "retry_with_backoff",  # SOW-106 R8
     # Domain clients
     "CoreAgentClient",
     "Iperf3Client",

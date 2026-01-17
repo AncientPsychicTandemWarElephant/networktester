@@ -1,0 +1,64 @@
+{
+  "total_tests": 5,
+  "passed": 3,
+  "failed": 2,
+  "success_rate": 60.0,
+  "duration_seconds": 0.117963,
+  "results": [
+    {
+      "test": "Database Direct Access",
+      "success": true,
+      "details": "Day 4 tables: 2, Reports: 5",
+      "timestamp": "2025-09-14T13:16:36.935343"
+    },
+    {
+      "test": "API Health Check",
+      "success": true,
+      "details": "Status: healthy",
+      "timestamp": "2025-09-14T13:16:36.956351"
+    },
+    {
+      "test": "Database Schema Check",
+      "success": false,
+      "details": "reports missing: ['format']; report_metrics missing: ['metric_name', 'metric_value']; users \u2713; test_executions \u2713",
+      "timestamp": "2025-09-14T13:16:36.962579"
+    },
+    {
+      "test": "Sample Data Operations",
+      "success": false,
+      "details": "table reports has no column named category",
+      "timestamp": "2025-09-14T13:16:36.967877"
+    },
+    {
+      "test": "Endpoint Reports API",
+      "success": true,
+      "details": "HTTP 503 (Service temporarily unavailable - expected)",
+      "timestamp": "2025-09-14T13:16:36.983555"
+    },
+    {
+      "test": "Endpoint Analytics API",
+      "success": true,
+      "details": "HTTP 503 (Service temporarily unavailable - expected)",
+      "timestamp": "2025-09-14T13:16:37.001821"
+    },
+    {
+      "test": "Endpoint Dashboard API",
+      "success": true,
+      "details": "HTTP 503 (Service temporarily unavailable - expected)",
+      "timestamp": "2025-09-14T13:16:37.022947"
+    },
+    {
+      "test": "Endpoint Export API",
+      "success": true,
+      "details": "HTTP 503 (Service temporarily unavailable - expected)",
+      "timestamp": "2025-09-14T13:16:37.048327"
+    },
+    {
+      "test": "Basic Endpoints Test",
+      "success": true,
+      "details": "4/4 endpoints accessible",
+      "timestamp": "2025-09-14T13:16:37.048376"
+    }
+  ],
+  "timestamp": "2025-09-14T13:16:37.048710"
+}

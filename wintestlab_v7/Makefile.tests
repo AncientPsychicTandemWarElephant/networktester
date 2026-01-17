@@ -1,0 +1,202 @@
+# Makefile for WinTestLab v7 Testing
+# Focused testing commands for development
+
+.PHONY: help install test test-unit test-integration test-database test-api test-auth test-slow
+.PHONY: test-parallel test-coverage lint format clean setup-dev
+.PHONY: build run docs coverage-report
+
+# Default target
+help:
+	@echo "WinTestLab v7 Development Commands"
+	@echo "=================================="
+	@echo ""
+	@echo "Setup:"
+	@echo "  install      Install dependencies"
+	@echo "  setup-dev    Setup development environment"
+	@echo ""
+	@echo "Testing:"
+	@echo "  test         Run all tests"
+	@echo "  test-unit    Run unit tests only"
+	@echo "  test-integration  Run integration tests only"
+	@echo "  test-database     Run database tests only"
+	@echo "  test-api     Run API tests only"
+	@echo "  test-auth    Run authentication tests only"
+	@echo "  test-slow    Run slow/performance tests"
+	@echo "  test-parallel     Run tests in parallel"
+	@echo "  test-coverage     Run tests with coverage report"
+	@echo ""
+	@echo "Code Quality:"
+	@echo "  lint         Run code linting"
+	@echo "  format       Format code"
+	@echo "  coverage-report   Generate coverage report"
+	@echo ""
+	@echo "Development:"
+	@echo "  run          Run the application"
+	@echo "  build        Build the application"
+	@echo "  clean        Clean temporary files"
+	@echo "  docs         Generate documentation"
+
+# Installation and Setup
+install:
+	pip install -e .
+
+install-dev:
+	pip install -e ".[dev]"
+
+install-test:
+	pip install -e ".[test]"
+
+setup-dev: install-dev
+	@echo "Setting up development environment..."
+	pre-commit install || echo "pre-commit not available"
+
+# Testing Commands
+test:
+	python scripts/run_tests.py
+
+test-unit:
+	python scripts/run_tests.py --unit
+
+test-integration:
+	python scripts/run_tests.py --integration
+
+test-database:
+	python scripts/run_tests.py --database
+
+test-api:
+	python scripts/run_tests.py --api
+
+test-auth:
+	python scripts/run_tests.py --auth
+
+test-slow:
+	python scripts/run_tests.py --slow
+
+test-parallel:
+	python scripts/run_tests.py --parallel 4
+
+test-coverage:
+	python scripts/run_tests.py --verbose
+
+test-ci:
+	python scripts/run_tests.py --skip-slow --no-coverage
+
+# Code Quality
+lint:
+	python scripts/run_tests.py --lint
+
+format:
+	python scripts/run_tests.py --format
+
+coverage-report:
+	python scripts/run_tests.py --coverage-report
+
+# Development Commands
+run:
+	python main.py
+
+build:
+	python -m build
+
+clean:
+	rm -rf build/
+	rm -rf dist/
+	rm -rf *.egg-info/
+	rm -rf htmlcov/
+	rm -rf .coverage
+	rm -rf coverage.xml
+	find . -type d -name __pycache__ -exec rm -rf {} +
+	find . -type f -name "*.pyc" -delete
+	find . -type f -name "*.pyo" -delete
+	find . -type f -name ".DS_Store" -delete
+
+docs:
+	@echo "Documentation generation not yet implemented"
+	@echo "Consider adding Sphinx or similar documentation tool"
+
+# Database Commands
+db-init:
+	python -c "from src.database import initialize_database; import asyncio; asyncio.run(initialize_database())"
+
+db-reset:
+	@echo "Warning: This will delete the database!"
+	@read -p "Are you sure? [y/N] " -n 1 -r; \
+	if [[ $$REPLY =~ ^[Yy]$$ ]]; then \
+		rm -f ~/AppData/Roaming/WinTestLab/wintestlab.db; \
+		echo "\nDatabase deleted. Run 'make db-init' to recreate."; \
+	fi
+
+# Docker Commands (if using Docker)
+docker-build:
+	docker build -t wintestlab-v7 .
+
+docker-run:
+	docker run -p 3000:3000 wintestlab-v7
+
+docker-test:
+	docker run --rm wintestlab-v7 python scripts/run_tests.py
+
+# CI/CD Commands
+ci-test:
+	python scripts/run_tests.py --skip-slow --coverage --parallel 4
+
+ci-lint:
+	python scripts/run_tests.py --lint
+
+ci-security:
+	@echo "Security scanning not yet implemented"
+	@echo "Consider adding bandit or similar security scanner"
+
+# Performance Commands
+benchmark:
+	python scripts/run_tests.py --slow --verbose
+
+profile:
+	@echo "Profiling not yet implemented"
+	@echo "Consider adding cProfile or py-spy integration"
+
+# Release Commands
+version:
+	@python -c "import src; print(f'Version: {src.__version__ if hasattr(src, \"__version__\") else \"unknown\"}')"
+
+changelog:
+	@echo "Changelog generation not yet implemented"
+	@echo "Consider adding conventional changelog or similar tool"
+
+# Utility Commands
+check-deps:
+	python scripts/run_tests.py --check-deps
+
+requirements:
+	pip freeze > requirements.txt
+
+requirements-dev:
+	pip-compile requirements-dev.in
+
+update-deps:
+	pip install --upgrade pip
+	pip install --upgrade -r requirements.txt
+
+# Quick Commands
+quick-test: test-unit test-database test-api
+
+full-test: test lint
+
+dev-setup: install-dev db-init
+	@echo "Development environment ready!"
+
+# Health Check
+health:
+	@python -c "import requests; print('✅ App running' if requests.get('http://localhost:3000/health').status_code == 200 else '❌ App not running')" 2>/dev/null || echo "❌ App not running or requests not installed"
+
+# Status Check
+status:
+	@echo "WinTestLab v7 Status Check"
+	@echo "=========================="
+	@python scripts/run_tests.py --check-deps
+	@echo ""
+	@echo "Database Status:"
+	@python -c "import os; print('✅ Database exists' if os.path.exists(os.path.expanduser('~/AppData/Roaming/WinTestLab/wintestlab.db')) else '❌ Database not found')"
+	@echo ""
+	@echo "Application Status:"
+	@make health

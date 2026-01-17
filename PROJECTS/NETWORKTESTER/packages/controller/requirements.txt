@@ -1,0 +1,6 @@
+# Controller Node Requirements
+-r ../../requirements.txt
+
+# Controller-specific
+paramiko>=3.0.0
+fabric>=3.0.0

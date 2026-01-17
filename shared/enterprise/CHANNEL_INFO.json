@@ -1,0 +1,13 @@
+{
+  "name": "Enterprise Channel",
+  "description": "Enterprise-grade builds with compliance features",
+  "target_audience": "Enterprise production environments",
+  "update_frequency": "Monthly with extended validation",
+  "stability": "Very High",
+  "features": [
+    "Enhanced security",
+    "Compliance reporting",
+    "Audit logging",
+    "Extended support"
+  ]
+}

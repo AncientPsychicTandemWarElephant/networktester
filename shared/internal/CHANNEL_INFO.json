@@ -1,0 +1,12 @@
+{
+  "name": "Internal Channel",
+  "description": "Development builds for internal testing",
+  "target_audience": "Development team and internal testing",
+  "update_frequency": "Daily or multiple times per day",
+  "stability": "Low",
+  "features": [
+    "Debug tools",
+    "Development utilities",
+    "Verbose logging"
+  ]
+}

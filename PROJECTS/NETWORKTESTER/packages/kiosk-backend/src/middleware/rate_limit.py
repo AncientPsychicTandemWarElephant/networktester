@@ -26,7 +26,7 @@ async def rate_limit_exceeded_handler(
         exc: Rate limit exception
 
     Returns:
-        JSONResponse: Error response with retry info
+        JSONResponse: Error response with retry info and CORS headers
     """
     # Parse retry-after from the exception
     retry_after = 60  # Default fallback
@@ -41,6 +41,7 @@ async def rate_limit_exceeded_handler(
         retry_after,
     )
 
+    # SOW-080 REQ-A3: Include CORS headers in rate limit error response
     return JSONResponse(
         status_code=429,
         content=error.model_dump(),
@@ -49,5 +50,9 @@ async def rate_limit_exceeded_handler(
             "X-RateLimit-Remaining": "0",
             "X-RateLimit-Reset": str(reset_timestamp),
             "Retry-After": str(retry_after),
+            # CORS headers
+            "Access-Control-Allow-Origin": "*",
+            "Access-Control-Allow-Methods": "*",
+            "Access-Control-Allow-Headers": "*",
         },
     )

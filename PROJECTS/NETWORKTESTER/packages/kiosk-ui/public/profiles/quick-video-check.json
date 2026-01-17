@@ -1,0 +1,21 @@
+{
+  "name": "Quick Video Check",
+  "description": "60-second single 1080p30 video stream validation",
+  "version": "1.0",
+  "durationSeconds": 60,
+  "eventCount": 2,
+  "events": [
+    {
+      "time": 0,
+      "name": "Start 1080p30",
+      "channelConfigs": [
+        {"channel": "CH 1", "trafficType": "video-1080p30"}
+      ]
+    },
+    {
+      "time": 55,
+      "name": "Complete",
+      "channelConfigs": []
+    }
+  ]
+}

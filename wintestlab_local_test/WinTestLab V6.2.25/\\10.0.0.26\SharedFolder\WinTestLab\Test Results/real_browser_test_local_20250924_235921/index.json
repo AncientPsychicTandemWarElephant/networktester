@@ -1,0 +1,34 @@
+{
+  "test_id": "real_browser_test_local",
+  "start_time": "2025-09-24T23:59:15.005827",
+  "end_time": "2025-09-24T23:59:21.450762",
+  "duration": 6.444946,
+  "files": {
+    "test_id": "real_browser_test_local",
+    "timestamp": "20250924_235921",
+    "storage": "samba",
+    "base_path": "\\\\10.0.0.26\\SharedFolder\\WinTestLab\\Test Results/real_browser_test_local_20250924_235921",
+    "console": {
+      "console_full": "\\\\10.0.0.26\\SharedFolder\\WinTestLab\\Test Results/real_browser_test_local_20250924_235921/console/console_full.json",
+      "console_summary": "\\\\10.0.0.26\\SharedFolder\\WinTestLab\\Test Results/real_browser_test_local_20250924_235921/console/console_summary.txt"
+    },
+    "dom": {
+      "snapshot_count": 0,
+      "all_snapshots": "\\\\10.0.0.26\\SharedFolder\\WinTestLab\\Test Results/real_browser_test_local_20250924_235921/dom/all_snapshots.json",
+      "summary": "\\\\10.0.0.26\\SharedFolder\\WinTestLab\\Test Results/real_browser_test_local_20250924_235921/dom/dom_summary.txt"
+    },
+    "performance": {
+      "metrics": "\\\\10.0.0.26\\SharedFolder\\WinTestLab\\Test Results/real_browser_test_local_20250924_235921/performance/metrics.json",
+      "analysis": "\\\\10.0.0.26\\SharedFolder\\WinTestLab\\Test Results/real_browser_test_local_20250924_235921/performance/analysis.json",
+      "report": "\\\\10.0.0.26\\SharedFolder\\WinTestLab\\Test Results/real_browser_test_local_20250924_235921/performance/performance_report.txt"
+    }
+  },
+  "summary": {
+    "console_errors": 0,
+    "console_warnings": 0,
+    "network_requests": 1,
+    "network_failures": 0,
+    "dom_snapshots": 0,
+    "performance_metrics": 2
+  }
+}

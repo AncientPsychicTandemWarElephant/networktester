@@ -5,8 +5,8 @@ export interface WarningBannerProps {
 export function WarningBanner({ isInjecting }: WarningBannerProps) {
   return (
     <div
-      className={`h-[50px] flex items-center justify-center gap-2 font-bold ${
-        isInjecting ? 'bg-red-600 animate-pulse' : 'bg-yellow-600'
+      className={`h-[40px] flex items-center justify-center gap-2 font-bold ${
+        isInjecting ? 'bg-orange-600 animate-pulse' : 'bg-yellow-600'
       }`}
       role="alert"
       aria-live="assertive"
@@ -15,7 +15,7 @@ export function WarningBanner({ isInjecting }: WarningBannerProps) {
       <span className="text-xl">⚠</span>
       <span>
         {isInjecting
-          ? 'INJECTION ACTIVE - Press ESCAPE or STOP to halt immediately'
+          ? 'INTERFERENCE INJECTION ACTIVE'
           : 'LIVE SYSTEM MODE - Robot should be operational and under operator control'}
       </span>
     </div>

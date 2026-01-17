@@ -12,8 +12,9 @@ export interface TestActionsContextValue {
   onStopTest: () => void;
   onNewTest: () => void;
   onViewResults: () => void;
-  onAutoDetect: () => void;
-  onSystemReset: () => void;
+  // Optional actions (not all modes need these)
+  onAutoDetect?: () => void;
+  onSystemReset?: () => void;
 }
 
 const TestActionsContext = createContext<TestActionsContextValue | null>(null);
@@ -24,8 +25,9 @@ export interface TestActionsProviderProps {
   onStopTest: () => void;
   onNewTest: () => void;
   onViewResults: () => void;
-  onAutoDetect: () => void;
-  onSystemReset: () => void;
+  // Optional actions (not all modes need these)
+  onAutoDetect?: () => void;
+  onSystemReset?: () => void;
 }
 
 /**

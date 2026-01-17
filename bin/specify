@@ -1,0 +1,79 @@
+#!/bin/bash
+
+# Specify - Define WHAT to build
+# Part of spec-driven development workflow
+
+PROJECT_DIR="${PWD}"
+SPEC_DIR="${PROJECT_DIR}/.specify"
+FEATURES_DIR="${SPEC_DIR}/features"
+TIMESTAMP=$(date +%Y%m%d_%H%M%S)
+
+# Create directories if they don't exist
+mkdir -p "${FEATURES_DIR}"
+
+# Get the specification from user
+if [ $# -eq 0 ]; then
+    echo "Usage: specify [feature description]"
+    echo "Example: specify Build a user authentication system with JWT tokens"
+    exit 1
+fi
+
+SPEC_DESCRIPTION="$*"
+
+# Generate feature name from description
+FEATURE_NAME=$(echo "$SPEC_DESCRIPTION" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]/-/g' | sed 's/--*/-/g' | sed 's/^-//;s/-$//' | cut -c1-50)
+
+# Create feature directory
+FEATURE_PATH="${FEATURES_DIR}/${FEATURE_NAME}"
+mkdir -p "${FEATURE_PATH}"
+
+# Create specification file
+SPEC_FILE="${FEATURE_PATH}/specification.md"
+
+cat > "${SPEC_FILE}" << EOF
+# Feature Specification: ${FEATURE_NAME}
+
+**Created**: $(date '+%Y-%m-%d %H:%M:%S')
+**Status**: Draft
+
+## Overview
+${SPEC_DESCRIPTION}
+
+## User Stories
+- As a user, I want to...
+- As an admin, I want to...
+
+## Acceptance Criteria
+- [ ] Criterion 1
+- [ ] Criterion 2
+- [ ] Criterion 3
+
+## Success Metrics
+- Metric 1: Description
+- Metric 2: Description
+
+## Out of Scope
+- What this feature will NOT include
+
+## Dependencies
+- List any dependencies or prerequisites
+
+## Notes
+Additional context or considerations
+
+---
+*Next step: Run \`plan\` to define the technical approach*
+EOF
+
+echo "✅ Specification created: ${SPEC_FILE}"
+echo ""
+echo "📋 Feature: ${FEATURE_NAME}"
+echo "📝 Description: ${SPEC_DESCRIPTION}"
+echo ""
+echo "Next steps:"
+echo "1. Review and edit the specification if needed"
+echo "2. Run: plan [technical approach]"
+echo "3. Run: tasks"
+
+# Store current feature for plan/tasks commands
+echo "${FEATURE_NAME}" > "${SPEC_DIR}/.current_feature"

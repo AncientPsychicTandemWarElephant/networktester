@@ -1,0 +1,33 @@
+WinTestLab v2.0 - Remote Control Edition
+=========================================
+Release Date: 2025-09-07
+
+MAJOR FIXES:
+- Fixed asyncio NotImplementedError on Windows
+- Uses ProactorEventLoop for subprocess support
+- WebSocket handler signature fixed
+
+NEW FEATURES:
+- Automatic log syncing to Samba share
+- Live configuration updates from Linux
+- Remote control capabilities
+- Real-time log monitoring
+
+IMPROVEMENTS:
+- Browser viewport: 1920x1080
+- Better error tracking with full tracebacks
+- Dual logging (local + Samba)
+- Config watcher for live updates
+
+FILES:
+- wintestlab_v2.py - Main application
+- remote_control.py - Linux-side controller
+- setup_helper.py - Environment validator
+- requirements_simple_improved.txt - Dependencies
+
+REMOTE CONTROL:
+From Linux, use remote_control.py to:
+- Fix issues without redeploying
+- Monitor logs in real-time
+- Update configuration
+- Control test execution

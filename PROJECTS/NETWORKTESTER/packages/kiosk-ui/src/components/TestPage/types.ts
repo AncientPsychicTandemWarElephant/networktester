@@ -9,7 +9,8 @@ export type { ChannelName, TrafficProfile } from '../../types/profiles';
 
 // Test mode configuration
 export type TestMode = 'load' | 'production';
-export type TestState = 'idle' | 'running' | 'paused' | 'completed';
+// SOW-055: Added 'cooldown' state for RX metrics display phase
+export type TestState = 'idle' | 'running' | 'paused' | 'completed' | 'cooldown';
 
 // Configuration for each test mode
 export interface TestPageConfig {
@@ -33,7 +34,7 @@ export const LOAD_TEST_CONFIG: TestPageConfig = {
   reportType: 'load-analysis',
   actionButtonLabel: 'RUN PLAN',
   resultsButtonLabel: 'VIEW RESULTS',
-  resultsPath: '/results',
+  resultsPath: '/test-results', // SOW-062: Updated path (results is now index page)
 };
 
 export const PRODUCTION_TEST_CONFIG: TestPageConfig = {
@@ -54,7 +55,7 @@ export const PRODUCTION_TEST_CONFIG: TestPageConfig = {
 export interface ChannelMetrics {
   channel: string;
   throughputMbps: number;
-  status: 'idle' | 'active' | 'error' | 'testing';
+  status: 'idle' | 'active' | 'error' | 'testing' | 'disconnected';
 }
 
 // Channel result for production test
@@ -69,7 +70,7 @@ export interface UnifiedChannelResult {
   channel: ChannelName;
   trafficType: TrafficType;
   throughputMbps: number;
-  status: 'active' | 'idle' | 'pass' | 'fail' | 'error' | 'pending' | 'testing' | 'skipped';
+  status: 'active' | 'idle' | 'pass' | 'fail' | 'error' | 'pending' | 'testing' | 'skipped' | 'disconnected';
   threshold?: number;
   passed?: boolean;
 }
@@ -125,6 +126,8 @@ export interface TestPageLayoutProps {
   onSetProductionProfile?: (isProduction: boolean) => void;
   // Agent status
   isAgentConnected: boolean;
+  cpuTemp?: number | null;
+  cpuPercent?: number | null;
   // System checks (load test only)
   systemReady?: boolean;
   isCheckingSystem?: boolean;
@@ -134,6 +137,8 @@ export interface TestPageLayoutProps {
 export interface TestPageHeaderProps {
   title: string;
   isAgentConnected: boolean;
+  cpuTemp?: number | null;
+  cpuPercent?: number | null;
   onBack: () => void;
 }
 

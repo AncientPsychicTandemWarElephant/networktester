@@ -1,8 +1,16 @@
 // SOW-023: Channel Card Component
+// SOW-090: Updated with TouchNumberInput for touchscreen accessibility
+// SOW-107 REQ-8: Added bandwidthPercent support for portable profiles
+// SOW-107 REQ-8: Added live bandwidth preview with link speed fetch
 
-import { memo } from 'react';
+import { memo, useState, useEffect } from 'react';
 import type { ChannelConfig, TrafficType, CustomConfig, TrafficMetric } from '../../types/profiles';
 import { getPreset, TRAFFIC_PRESETS } from '../../types/profiles';
+import { TouchNumberInput } from '../common';
+import { getLinkSpeed, formatLinkSpeed, percentToMbps } from '../../utils/bandwidth';
+
+// SOW-107: Bandwidth input mode
+type BandwidthMode = 'mbps' | 'percent';
 
 export interface ChannelCardProps {
   config: ChannelConfig;
@@ -32,6 +40,55 @@ export const ChannelCard = memo(function ChannelCard({
   const isCustom = config.trafficType === 'custom';
   const isBulkTcp = config.trafficType === 'bulk-tcp';
   const isOff = config.trafficType === 'off';
+
+  // SOW-107 REQ-8: Bandwidth mode state
+  const [bandwidthMode, setBandwidthMode] = useState<BandwidthMode>(
+    config.bandwidthPercent !== undefined ? 'percent' : 'mbps'
+  );
+
+  // SOW-107 REQ-8: Link speed for bandwidth preview
+  const [linkSpeed, setLinkSpeed] = useState<number>(1000); // Default to 1 Gbps
+  const [isLoadingLinkSpeed, setIsLoadingLinkSpeed] = useState(false);
+
+  // Fetch link speed when in percent mode
+  useEffect(() => {
+    if (bandwidthMode !== 'percent') return;
+
+    const fetchLinkSpeed = async () => {
+      setIsLoadingLinkSpeed(true);
+      try {
+        const portName = `port${channelIndex + 1}`;
+        const response = await getLinkSpeed(portName);
+        setLinkSpeed(response.linkSpeedMbps);
+      } catch (error) {
+        console.error('Failed to fetch link speed:', error);
+        // Keep default 1 Gbps
+      } finally {
+        setIsLoadingLinkSpeed(false);
+      }
+    };
+
+    fetchLinkSpeed();
+  }, [bandwidthMode, channelIndex]);
+
+  // SOW-107: Handle bandwidth mode change
+  const handleBandwidthModeChange = (mode: BandwidthMode) => {
+    setBandwidthMode(mode);
+    if (mode === 'mbps') {
+      onChange({ ...config, bandwidthPercent: undefined });
+    } else {
+      onChange({ ...config, bandwidthMbps: undefined, bandwidthPercent: config.bandwidthPercent || 80 });
+    }
+  };
+
+  // SOW-107: Handle bandwidth value changes
+  const handleBandwidthMbpsChange = (value: number) => {
+    onChange({ ...config, bandwidthMbps: value, bandwidthPercent: undefined });
+  };
+
+  const handleBandwidthPercentChange = (value: number) => {
+    onChange({ ...config, bandwidthPercent: value, bandwidthMbps: undefined });
+  };
 
   const handleTypeChange = (type: TrafficType) => {
     onChange({
@@ -133,21 +190,101 @@ export const ChannelCard = memo(function ChannelCard({
             </div>
           )}
 
+          {/* SOW-107 REQ-8: Bandwidth Override (for non-custom, non-off types) */}
+          {!isCustom && !isOff && (
+            <div
+              className="mt-3 bg-gray-900 rounded-lg px-4 py-3"
+              data-testid={`bandwidth-override-${channelIndex + 1}`}
+            >
+              <div className="flex items-center justify-between mb-2">
+                <label className="text-sm text-gray-400">
+                  Bandwidth Override
+                  <span
+                    className="ml-1 text-gray-500 cursor-help"
+                    title="Use % for portable profiles that adapt to link speed"
+                  >
+                    (?)
+                  </span>
+                </label>
+                <div className="flex gap-1">
+                  <button
+                    type="button"
+                    onClick={() => handleBandwidthModeChange('mbps')}
+                    className={`px-2 py-1 rounded text-xs font-medium ${
+                      bandwidthMode === 'mbps'
+                        ? 'bg-blue-600 text-white'
+                        : 'bg-gray-700 text-gray-400'
+                    }`}
+                  >
+                    Mbps
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleBandwidthModeChange('percent')}
+                    className={`px-2 py-1 rounded text-xs font-medium ${
+                      bandwidthMode === 'percent'
+                        ? 'bg-blue-600 text-white'
+                        : 'bg-gray-700 text-gray-400'
+                    }`}
+                  >
+                    % Link
+                  </button>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                {bandwidthMode === 'mbps' ? (
+                  <TouchNumberInput
+                    value={config.bandwidthMbps ?? 0}
+                    onChange={handleBandwidthMbpsChange}
+                    min={0}
+                    max={10000}
+                    step={50}
+                    unit="Mbps"
+                    size="sm"
+                  />
+                ) : (
+                  <TouchNumberInput
+                    value={config.bandwidthPercent ?? 80}
+                    onChange={handleBandwidthPercentChange}
+                    min={1}
+                    max={100}
+                    step={5}
+                    unit="%"
+                    size="sm"
+                  />
+                )}
+                {bandwidthMode === 'mbps' && config.bandwidthMbps === 0 && (
+                  <span className="text-xs text-gray-500">(uses preset default)</span>
+                )}
+                {bandwidthMode === 'percent' && (
+                  <span className="text-xs text-gray-500">
+                    {isLoadingLinkSpeed ? (
+                      'detecting...'
+                    ) : (
+                      <>= {Math.round(percentToMbps(config.bandwidthPercent ?? 80, linkSpeed))} Mbps ({formatLinkSpeed(linkSpeed)} link)</>
+                    )}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Bulk TCP Threshold */}
           {isBulkTcp && (
             <div className="bg-gray-900 rounded-lg px-4 py-3">
               <div className="text-sm text-gray-300 mb-2">TCP MAX throughput test</div>
-              <label className="flex items-center gap-2">
+              <div className="flex items-center gap-2">
                 <span className="text-gray-400">Pass threshold:</span>
-                <input
-                  type="number"
+                <TouchNumberInput
                   value={config.bulkTcpConfig?.threshold ?? 900}
-                  onChange={(e) => handleThresholdChange(Number(e.target.value))}
-                  className="w-[100px] bg-gray-700 border border-gray-600 rounded px-3 py-1 focus-ring"
-                  min={1}
+                  onChange={(value) => handleThresholdChange(value)}
+                  min={0}
+                  max={10000}
+                  step={50}
+                  unit="Mbps"
+                  size="sm"
                 />
-                <span className="text-gray-400">Mbps</span>
-              </label>
+              </div>
             </div>
           )}
 
@@ -194,33 +331,28 @@ export const ChannelCard = memo(function ChannelCard({
 
                 <div>
                   <label className="block text-sm text-gray-400 mb-1">Bandwidth</label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="number"
-                      value={customConfig.bandwidthMbps}
-                      onChange={(e) => handleCustomChange({ bandwidthMbps: Number(e.target.value) })}
-                      className="flex-1 bg-gray-700 border border-gray-600 rounded px-3 py-2 focus-ring"
-                      data-testid={`bandwidth-input-${channelIndex + 1}`}
-                      min={0}
-                    />
-                    <span className="text-gray-400">Mbps</span>
-                  </div>
+                  <TouchNumberInput
+                    value={customConfig.bandwidthMbps}
+                    onChange={(value) => handleCustomChange({ bandwidthMbps: value })}
+                    min={1}
+                    max={10000}
+                    step={50}
+                    unit="Mbps"
+                    size="sm"
+                  />
                 </div>
 
                 <div>
                   <label className="block text-sm text-gray-400 mb-1">Packet Size</label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="number"
-                      value={customConfig.packetSize}
-                      onChange={(e) => handleCustomChange({ packetSize: Number(e.target.value) })}
-                      className="flex-1 bg-gray-700 border border-gray-600 rounded px-3 py-2 focus-ring"
-                      data-testid={`packet-size-${channelIndex + 1}`}
-                      min={1}
-                      max={65535}
-                    />
-                    <span className="text-gray-400">bytes</span>
-                  </div>
+                  <TouchNumberInput
+                    value={customConfig.packetSize}
+                    onChange={(value) => handleCustomChange({ packetSize: value })}
+                    min={64}
+                    max={65535}
+                    step={100}
+                    unit="bytes"
+                    size="sm"
+                  />
                 </div>
               </div>
 
@@ -241,25 +373,27 @@ export const ChannelCard = memo(function ChannelCard({
 
                       {/* Burst-Pause Options */}
                       {opt.value === 'burst-pause' && customConfig.pattern === 'burst-pause' && (
-                        <div className="flex items-center gap-2 ml-4">
+                        <div className="flex items-center gap-2 ml-4 flex-wrap">
                           <span className="text-gray-400">On:</span>
-                          <input
-                            type="number"
+                          <TouchNumberInput
                             value={customConfig.burstOnMs ?? 40}
-                            onChange={(e) => handleCustomChange({ burstOnMs: Number(e.target.value) })}
-                            className="w-[80px] bg-gray-700 border border-gray-600 rounded px-2 py-1 focus-ring"
+                            onChange={(value) => handleCustomChange({ burstOnMs: value })}
                             min={1}
+                            max={10000}
+                            step={10}
+                            unit="ms"
+                            size="sm"
                           />
-                          <span className="text-gray-400">ms</span>
                           <span className="text-gray-400 ml-2">Off:</span>
-                          <input
-                            type="number"
+                          <TouchNumberInput
                             value={customConfig.burstOffMs ?? 10}
-                            onChange={(e) => handleCustomChange({ burstOffMs: Number(e.target.value) })}
-                            className="w-[80px] bg-gray-700 border border-gray-600 rounded px-2 py-1 focus-ring"
+                            onChange={(value) => handleCustomChange({ burstOffMs: value })}
                             min={1}
+                            max={10000}
+                            step={10}
+                            unit="ms"
+                            size="sm"
                           />
-                          <span className="text-gray-400">ms</span>
                         </div>
                       )}
 
@@ -267,14 +401,15 @@ export const ChannelCard = memo(function ChannelCard({
                       {opt.value === 'rotation' && customConfig.pattern === 'rotation' && (
                         <div className="flex items-center gap-2 ml-4">
                           <span className="text-gray-400">Rate:</span>
-                          <input
-                            type="number"
+                          <TouchNumberInput
                             value={customConfig.rotationHz ?? 20}
-                            onChange={(e) => handleCustomChange({ rotationHz: Number(e.target.value) })}
-                            className="w-[80px] bg-gray-700 border border-gray-600 rounded px-2 py-1 focus-ring"
+                            onChange={(value) => handleCustomChange({ rotationHz: value })}
                             min={1}
+                            max={100}
+                            step={1}
+                            unit="Hz"
+                            size="sm"
                           />
-                          <span className="text-gray-400">Hz</span>
                         </div>
                       )}
                     </label>

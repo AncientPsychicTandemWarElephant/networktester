@@ -1,0 +1,12 @@
+{
+  "name": "Beta Channel",
+  "description": "Pre-release versions for testing new features",
+  "target_audience": "Test environments and early adopters",
+  "update_frequency": "Weekly",
+  "stability": "Medium",
+  "features": [
+    "Latest features",
+    "Performance monitoring",
+    "Beta testing tools"
+  ]
+}

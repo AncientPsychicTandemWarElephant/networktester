@@ -1,6 +1,7 @@
 // SOW-029: Production Test Page - Using Shared TestPageLayout
+// SOW-100: Uses context providers for prop drilling elimination
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAgentStatus, useProfiles } from '../../hooks';
 import {
@@ -11,6 +12,13 @@ import {
 } from '../../components/TestPage';
 import { CHANNELS } from '../../constants/channels';
 import type { ChannelConfig } from '../../types/profiles';
+// SOW-100: Import context providers
+import {
+  TestConfigProvider,
+  TestPageStateProvider,
+  TestActionsProvider,
+  SystemStatusProvider,
+} from '../../contexts';
 
 // Default production test settings
 const DEFAULT_THRESHOLD = 900;
@@ -82,28 +90,66 @@ export default function ProductionTest() {
     testEngine.resetTest();
   }, [testEngine]);
 
+  // SOW-100: Build context values
+  const configValue = useMemo(() => ({
+    config: PRODUCTION_TEST_CONFIG,
+    profile: productionProfile,
+    profiles: [],
+    channelCount,
+    plan,
+    channelConfigs,
+    threshold,
+    onProfileChange: () => {}, // Locked to production profile
+    onChannelCountChange: setChannelCount,
+    onSelectPreset: undefined,
+    onCreateProfile: undefined,
+    onEditPlan: undefined,
+  }), [productionProfile, channelCount, plan, channelConfigs, threshold]);
+
+  const stateValue = useMemo(() => ({
+    testState: testEngine.testState,
+    elapsed: testEngine.elapsed,
+    channelMetrics: testEngine.channelMetrics,
+    channelResults: testEngine.channelResults,
+    currentChannel: testEngine.currentChannel,
+    currentEventConfigs: null,
+    currentSegmentIndex: 0,
+    videoSegmentResults: [],
+    enrichedEvents: [],
+    logEntries: testEngine.logEntries,
+  }), [testEngine.testState, testEngine.elapsed, testEngine.channelMetrics, testEngine.channelResults, testEngine.currentChannel, testEngine.logEntries]);
+
+  const actionsValue = useMemo(() => ({
+    onStartTest: testEngine.startTest,
+    onStopTest: testEngine.stopTest,
+    onNewTest: handleNewTest,
+    onViewResults: handleViewResults,
+    onAutoDetect: undefined,
+    onSystemReset: undefined,
+  }), [testEngine.startTest, testEngine.stopTest, handleNewTest, handleViewResults]);
+
+  const statusValue = useMemo(() => ({
+    systemReady: true,
+    isCheckingSystem: false,
+    isAgentConnected,
+    isAutoDetecting: false,
+    isResetting: false,
+    resetResult: null,
+    systemChecks: [],
+  }), [isAgentConnected]);
+
   return (
-    <TestPageLayout
-      config={PRODUCTION_TEST_CONFIG}
-      profile={productionProfile}
-      // No onProfileChange - locked to production profile
-      testState={testEngine.testState}
-      onStartTest={testEngine.startTest}
-      onStopTest={testEngine.stopTest}
-      onNewTest={handleNewTest}
-      onViewResults={handleViewResults}
-      channelConfigs={channelConfigs}
-      channelMetrics={testEngine.channelMetrics}
-      channelResults={testEngine.channelResults}
-      currentTestingChannel={testEngine.currentChannel}
-      channelCount={channelCount}
-      onChannelCountChange={setChannelCount}
-      plan={plan}
-      elapsed={testEngine.elapsed}
-      logEntries={testEngine.logEntries}
-      threshold={threshold}
-      // No timeline editing in production mode
-      isAgentConnected={isAgentConnected}
-    />
+    <TestConfigProvider {...configValue}>
+      <TestPageStateProvider {...stateValue}>
+        <TestActionsProvider {...actionsValue}>
+          <SystemStatusProvider {...statusValue}>
+            <TestPageLayout
+              cpuTemp={agentStatus?.cpuTemp}
+              cpuPercent={agentStatus?.cpuPercent}
+            />
+          </SystemStatusProvider>
+        </TestActionsProvider>
+      </TestPageStateProvider>
+    </TestConfigProvider>
   );
 }

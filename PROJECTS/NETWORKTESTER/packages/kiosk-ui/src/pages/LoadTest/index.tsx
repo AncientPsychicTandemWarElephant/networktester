@@ -1,6 +1,8 @@
 // SOW-029: Load Test Page - Using Shared TestPageLayout
+// SOW-100: Uses context providers for prop drilling elimination
+// SOW-107 REQ-15: Added Test Suites tab with CategoryTestPanel
 
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAgentStatus, useProfiles, useDebouncedEffect } from '../../hooks';
 import { DEBOUNCE_CONFIG } from '../../constants/polling';
@@ -26,6 +28,15 @@ import {
   ProfileSettingsPanel,
   CHANNELS,
 } from '../../components/LoadTest';
+// SOW-100: Import context providers
+import {
+  TestConfigProvider,
+  TestPageStateProvider,
+  TestActionsProvider,
+  SystemStatusProvider,
+} from '../../contexts';
+// SOW-107 REQ-15: Category Test Panel
+import { CategoryTestPanel } from '../../components/Category';
 
 // Create default channel configs
 function createDefaultChannelConfigs(): ChannelConfig[] {
@@ -67,6 +78,8 @@ export default function LoadTest() {
   const [isTimelineEditorOpen, setIsTimelineEditorOpen] = useState(false);
   const [isProfileSettingsOpen, setIsProfileSettingsOpen] = useState(false);
   const [isAutoDetecting, setIsAutoDetecting] = useState(false);
+  // SOW-107 REQ-15: Test Suites panel state
+  const [isCategoryPanelOpen, setIsCategoryPanelOpen] = useState(false);
 
   const isAgentConnected = agentStatus?.status === 'connected';
 
@@ -75,12 +88,18 @@ export default function LoadTest() {
   // Track when profile is being loaded to prevent auto-save race condition
   const isLoadingProfileRef = useRef(false);
 
-  // Test engine
+  // SOW-104 REQ-3.2: Auto-detect handler (defined before useTestEngine so it can be passed)
+  // Note: handleAutoDetect is defined later with testEngine.addLogEntry access
+  // We use a ref to break the circular dependency
+  const autoDetectRef = useRef<() => Promise<number>>(async () => 0);
+
+  // Test engine (with onAutoDetect for Bug 3 fix)
   const testEngine = useTestEngine({
     mode: 'load',
     channelConfigs,
     channelCount,
     plan,
+    onAutoDetect: () => autoDetectRef.current(),
   });
 
   // Load profile data into state when profile changes
@@ -115,6 +134,13 @@ export default function LoadTest() {
           ...(c.bandwidthMbps !== undefined && { bandwidthMbps: c.bandwidthMbps }),
         })) as ChannelConfig[],
       }));
+
+      // SOW-104 REQ-4.3: Profile loading validation - warn if no events
+      if (events.length === 0) {
+        console.warn(`Profile "${currentProfile.name}" has no events - add events before running`);
+      } else {
+        console.log(`Profile "${currentProfile.name}" loaded with ${events.length} event(s)`);
+      }
 
       setPlan({
         duration: currentProfile.settings?.duration || 300,
@@ -259,7 +285,8 @@ export default function LoadTest() {
   //   CH 3 = eth1 (TP-Link USB-ETH) @ 10.42.0.53
   //   CH 4 = eth4 (Additional adapter) @ 10.42.0.54 (if present)
   // Note: eth0 (Pi onboard ethernet) is no longer used
-  const handleAutoDetect = useCallback(async () => {
+  // SOW-104 REQ-3.2: handleAutoDetect returns count for use by useTestEngine
+  const handleAutoDetect = useCallback(async (): Promise<number> => {
     setIsAutoDetecting(true);
     testEngine.addLogEntry('Auto-detecting connected channels...', 'info');
 
@@ -295,7 +322,7 @@ export default function LoadTest() {
       if (detectedChannels.length === 0) {
         testEngine.addLogEntry('No connected interfaces detected', 'warning');
         setIsAutoDetecting(false);
-        return;
+        return 0;  // SOW-104: Return count
       }
 
       // Update channel configs - activate detected channels, deactivate others
@@ -317,12 +344,20 @@ export default function LoadTest() {
         `Detected ${detectedChannels.length} channel(s): ${detectedChannels.join(', ')}`,
         'success'
       );
+
+      setIsAutoDetecting(false);
+      return detectedChannels.length;  // SOW-104: Return count
     } catch (error) {
       testEngine.addLogEntry('Failed to auto-detect channels', 'error');
+      setIsAutoDetecting(false);
+      return 0;  // SOW-104: Return 0 on error
     }
-
-    setIsAutoDetecting(false);
   }, [testEngine]);
+
+  // SOW-104 REQ-3.2: Update the autoDetectRef when handleAutoDetect changes
+  useEffect(() => {
+    autoDetectRef.current = handleAutoDetect;
+  }, [handleAutoDetect]);
 
   // Navigation - construct proper TestResultsState
   const handleViewResults = useCallback(() => {
@@ -442,44 +477,71 @@ export default function LoadTest() {
     [channelCount, testEngine]
   );
 
+  // SOW-100: Build context values
+  const configValue = useMemo(() => ({
+    config: LOAD_TEST_CONFIG,
+    profile: currentProfile,
+    profiles,
+    channelCount,
+    plan,
+    channelConfigs,
+    threshold: 900,
+    onProfileChange: handleProfileChange,
+    onChannelCountChange: setChannelCount,
+    onSelectPreset: (preset: unknown) => handleSelectPreset(preset as TestPresetConfig),
+    onCreateProfile: handleCreateProfile,
+    onEditPlan: () => setIsTimelineEditorOpen(true),
+    // SOW-107 REQ-15: Test Suites panel opener
+    onOpenTestSuites: () => setIsCategoryPanelOpen(true),
+  }), [currentProfile, profiles, channelCount, plan, channelConfigs, handleProfileChange, handleSelectPreset, handleCreateProfile]);
+
+  const stateValue = useMemo(() => ({
+    testState: testEngine.testState,
+    elapsed: testEngine.elapsed,
+    channelMetrics: testEngine.channelMetrics,
+    channelResults: [],
+    currentChannel: null,
+    currentEventConfigs: testEngine.currentEventConfigs,
+    currentSegmentIndex: testEngine.currentSegmentIndex,
+    videoSegmentResults: testEngine.videoSegmentResults,
+    enrichedEvents: plan.events,
+    logEntries: testEngine.logEntries,
+  }), [testEngine.testState, testEngine.elapsed, testEngine.channelMetrics, testEngine.currentEventConfigs, testEngine.currentSegmentIndex, testEngine.videoSegmentResults, plan.events, testEngine.logEntries]);
+
+  const actionsValue = useMemo(() => ({
+    onStartTest: testEngine.startTest,
+    onStopTest: testEngine.stopTest,
+    onNewTest: handleNewTest,
+    onViewResults: handleViewResults,
+    onAutoDetect: handleAutoDetect,
+    onSystemReset: testEngine.handleSystemReset,
+  }), [testEngine.startTest, testEngine.stopTest, handleNewTest, handleViewResults, handleAutoDetect, testEngine.handleSystemReset]);
+
+  const statusValue = useMemo(() => ({
+    systemReady: testEngine.systemReady,
+    isCheckingSystem: testEngine.isCheckingSystem,
+    isAgentConnected,
+    isAutoDetecting,
+    isResetting: testEngine.isResetting,
+    resetResult: testEngine.resetResult,
+    systemChecks: [],
+  }), [testEngine.systemReady, testEngine.isCheckingSystem, isAgentConnected, isAutoDetecting, testEngine.isResetting, testEngine.resetResult]);
+
   return (
     <>
-      <TestPageLayout
-        config={LOAD_TEST_CONFIG}
-        profile={currentProfile}
-        onProfileChange={handleProfileChange}
-        profiles={profiles}
-        testState={testEngine.testState}
-        onStartTest={testEngine.startTest}
-        onStopTest={testEngine.stopTest}
-        onNewTest={handleNewTest}
-        onViewResults={handleViewResults}
-        channelConfigs={channelConfigs}
-        channelMetrics={testEngine.channelMetrics}
-        channelCount={channelCount}
-        onChannelCountChange={setChannelCount}
-        plan={plan}
-        elapsed={testEngine.elapsed}
-        logEntries={testEngine.logEntries}
-        onEditPlan={() => setIsTimelineEditorOpen(true)}
-        onCreateProfile={handleCreateProfile}
-        onOpenProfileSettings={() => setIsProfileSettingsOpen(true)}
-        onUpdateProfileName={handleUpdateProfileName}
-        onSetProductionProfile={handleSetProductionProfile}
-        isAgentConnected={isAgentConnected}
-        onSelectPreset={handleSelectPreset}
-        onAutoDetect={handleAutoDetect}
-        isAutoDetecting={isAutoDetecting}
-        systemReady={testEngine.systemReady}
-        isCheckingSystem={testEngine.isCheckingSystem}
-        onSystemReset={testEngine.handleSystemReset}
-        isResetting={testEngine.isResetting}
-        resetResult={testEngine.resetResult}
-        autoRestartCountdown={testEngine.autoRestartCountdown}
-        currentEventConfigs={testEngine.currentEventConfigs}
-        videoSegmentResults={testEngine.videoSegmentResults}
-        currentSegmentIndex={testEngine.currentSegmentIndex}
-      />
+      {/* SOW-100: Wrap with context providers */}
+      <TestConfigProvider {...configValue}>
+        <TestPageStateProvider {...stateValue}>
+          <TestActionsProvider {...actionsValue}>
+            <SystemStatusProvider {...statusValue}>
+              <TestPageLayout
+                cpuTemp={agentStatus?.cpuTemp}
+                cpuPercent={agentStatus?.cpuPercent}
+              />
+            </SystemStatusProvider>
+          </TestActionsProvider>
+        </TestPageStateProvider>
+      </TestConfigProvider>
 
       {/* Timeline Editor Popup */}
       <TimelineEditorPopup
@@ -510,6 +572,17 @@ export default function LoadTest() {
               onUseAsTemplate={handleUseAsTemplate}
               onDelete={handleDeleteProfile}
               onClose={() => setIsProfileSettingsOpen(false)}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* SOW-107 REQ-15: Category Test Suites Panel */}
+      {isCategoryPanelOpen && (
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50">
+          <div className="w-full max-w-5xl mx-4 max-h-[90vh] overflow-auto">
+            <CategoryTestPanel
+              onClose={() => setIsCategoryPanelOpen(false)}
             />
           </div>
         </div>

@@ -1,6 +1,7 @@
 """SOW-045: Lidar traffic validation API endpoints."""
 
-from fastapi import APIRouter, HTTPException, Request
+import asyncio
+from fastapi import APIRouter, HTTPException, Request, BackgroundTasks
 from pydantic import BaseModel, Field
 from typing import Optional
 
@@ -26,8 +27,8 @@ class LidarStartValidatorRequest(BaseModel):
     duration: int = Field(
         10,
         ge=1,
-        le=300,
-        description="Expected duration in seconds"
+        le=7200,
+        description="Expected duration in seconds (1s - 2hr)"
     )
     profile: str = Field(
         "lidar-vlp16",
@@ -46,15 +47,23 @@ class LidarResultsRequest(BaseModel):
 
 @router.post("/lidar/start-validator", status_code=201)
 @limiter.limit("60/minute")
-async def start_lidar_validator(request: Request, body: LidarStartValidatorRequest):
+async def start_lidar_validator(
+    request: Request,
+    body: LidarStartValidatorRequest,
+    background_tasks: BackgroundTasks,
+):
     """Start Lidar validator on specified port.
 
     The validator listens for UDP packets and validates Lidar
     burst-rotation patterns. Call this BEFORE starting the simulator.
 
+    SOW-059: Uses FastAPI BackgroundTasks to ensure HTTP response
+    is sent immediately before the packet receiving task runs.
+
     Args:
         request: HTTP request (for rate limiting)
         body: Validator configuration
+        background_tasks: FastAPI background tasks handler
 
     Returns:
         dict: {validator_id, status, port}
@@ -62,10 +71,19 @@ async def start_lidar_validator(request: Request, body: LidarStartValidatorReque
     validator = get_lidar_validator()
 
     try:
-        validator_id = await validator.start_validator(
+        # SOW-059: Use prepare_validator to set up socket without starting task
+        validator_id = await validator.prepare_validator(
             port=body.port,
             duration=body.duration,
             profile=body.profile,
+        )
+
+        # SOW-059: Schedule packet receiving as FastAPI background task
+        # This ensures HTTP response is sent BEFORE the task runs
+        background_tasks.add_task(
+            validator.run_receive_packets,
+            validator_id,
+            body.duration + 10,
         )
 
         return {

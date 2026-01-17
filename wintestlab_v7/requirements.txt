@@ -1,0 +1,58 @@
+# WinTestLab v7 - Backend Dependencies
+# FastAPI and web framework
+fastapi==0.104.1
+uvicorn==0.24.0
+python-multipart==0.0.6
+
+# Database and ORM
+aiosqlite==0.19.0
+sqlalchemy==2.0.23
+
+# Authentication and security
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+python-decouple==3.8
+
+# Validation and serialization
+pydantic==2.5.0
+email-validator==2.1.0
+
+# Testing and automation (Playwright integration)
+playwright==1.40.0
+pytest==7.4.3
+pytest-asyncio==0.21.1
+
+# System monitoring and performance
+psutil==5.9.6
+asyncio-throttle==1.0.2
+
+# HTTP client for external integrations
+httpx==0.25.2
+aiofiles==23.2.1
+
+# Logging and monitoring
+structlog==23.2.0
+prometheus-client==0.19.0
+
+# WebSocket support for real-time updates
+websockets==12.0
+
+# Desktop integration utilities
+pywin32==306; sys_platform == "win32"
+plyer==2.1.0
+
+# Development and testing
+black==23.11.0
+pylint==3.0.3
+mypy==1.7.1
+
+# JSON schema and OpenAPI
+jsonschema==4.20.0
+orjson==3.9.10
+
+# Background tasks and scheduling
+celery==5.3.4
+redis==5.0.1
+
+# File handling and compression
+zipfile38==0.0.3

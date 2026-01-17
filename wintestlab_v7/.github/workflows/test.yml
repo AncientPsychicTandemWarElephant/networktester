@@ -1,0 +1,399 @@
+name: WinTestLab v7 - Test & Deploy
+
+on:
+  push:
+    branches: [ main, develop, 'feature/*', 'hotfix/*' ]
+  pull_request:
+    branches: [ main, develop ]
+
+env:
+  # Test environment configuration
+  ENVIRONMENT: test
+  SECRET_KEY: test-secret-key-for-ci-only
+  POSTGRES_PASSWORD: test-password
+  REDIS_PASSWORD: test-redis-password
+
+jobs:
+  # =============================================================================
+  # LINTING & CODE QUALITY
+  # =============================================================================
+  lint:
+    name: Code Quality & Linting
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Set up Python 3.11
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+        cache: 'pip'
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install black isort flake8 mypy
+        pip install -r backend/requirements.txt
+
+    - name: Run Black (code formatting)
+      run: |
+        black --check --diff backend/
+      
+    - name: Run isort (import sorting)
+      run: |
+        isort --check-only --diff backend/
+
+    - name: Run Flake8 (linting)
+      run: |
+        flake8 backend/ --max-line-length=88 --extend-ignore=E203,W503
+
+    - name: Run MyPy (type checking)
+      run: |
+        mypy backend/ --ignore-missing-imports
+      continue-on-error: true # Allow type check failures for now
+
+  # =============================================================================
+  # SECURITY SCANNING
+  # =============================================================================
+  security:
+    name: Security Scanning
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Run Bandit Security Linter
+      uses: securecodewarrior/github-action-add-sarif@v1
+      with:
+        sarif-file: 'bandit-report.sarif'
+        tool: 'bandit'
+      continue-on-error: true
+
+    - name: Run Safety (dependency vulnerability check)
+      run: |
+        pip install safety
+        safety check -r backend/requirements.txt
+      continue-on-error: true
+
+    - name: Run Semgrep
+      uses: returntocorp/semgrep-action@v1
+      with:
+        config: >-
+          p/security-audit
+          p/secrets
+          p/python
+        generateSarif: "1"
+
+  # =============================================================================
+  # UNIT & INTEGRATION TESTS
+  # =============================================================================
+  test:
+    name: Unit & Integration Tests
+    runs-on: ubuntu-latest
+    
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_DB: wintestlab_test
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+          
+      redis:
+        image: redis:7-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 3s
+          --health-retries 5
+        ports:
+          - 6379:6379
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Set up Python 3.11
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+        cache: 'pip'
+
+    - name: Install system dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y postgresql-client
+
+    - name: Install Python dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r backend/requirements.txt
+        pip install pytest-cov pytest-xdist
+
+    - name: Install Playwright browsers
+      run: |
+        playwright install chromium firefox
+        playwright install-deps
+
+    - name: Run database migrations
+      env:
+        DATABASE_URL: postgresql+asyncpg://test:test@localhost:5432/wintestlab_test
+      run: |
+        cd backend
+        python -c "
+        import asyncio
+        from core.database import engine, Base
+        async def create_tables():
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
+        asyncio.run(create_tables())
+        "
+
+    - name: Run tests with coverage
+      env:
+        DATABASE_URL: postgresql+asyncpg://test:test@localhost:5432/wintestlab_test
+        REDIS_URL: redis://localhost:6379/15
+        SECRET_KEY: test-secret-key
+        ENVIRONMENT: test
+      run: |
+        cd backend
+        python -m pytest tests/ \
+          --cov=. \
+          --cov-report=xml \
+          --cov-report=term-missing \
+          --cov-fail-under=70 \
+          --junitxml=pytest-report.xml \
+          -v
+
+    - name: Upload test results
+      uses: actions/upload-artifact@v3
+      if: always()
+      with:
+        name: test-results
+        path: |
+          backend/pytest-report.xml
+          backend/coverage.xml
+
+    - name: Upload coverage to Codecov
+      uses: codecov/codecov-action@v3
+      with:
+        file: backend/coverage.xml
+        flags: unittests
+        name: codecov-umbrella
+
+  # =============================================================================
+  # DOCKER BUILD & SCAN
+  # =============================================================================
+  docker:
+    name: Docker Build & Security Scan
+    runs-on: ubuntu-latest
+    needs: [lint, test]
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+
+    - name: Build Docker image
+      uses: docker/build-push-action@v5
+      with:
+        context: ./backend
+        file: ./backend/Dockerfile
+        target: production
+        push: false
+        tags: wintestlab-backend:latest
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+
+    - name: Run Trivy vulnerability scanner
+      uses: aquasecurity/trivy-action@master
+      with:
+        image-ref: 'wintestlab-backend:latest'
+        format: 'sarif'
+        output: 'trivy-results.sarif'
+
+    - name: Upload Trivy scan results to GitHub Security tab
+      uses: github/codeql-action/upload-sarif@v3
+      if: always()
+      with:
+        sarif_file: 'trivy-results.sarif'
+
+  # =============================================================================
+  # END-TO-END TESTS
+  # =============================================================================
+  e2e:
+    name: End-to-End Tests
+    runs-on: ubuntu-latest
+    needs: [docker]
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Create .env for testing
+      run: |
+        cp .env.example .env
+        sed -i 's/development/test/g' .env
+        sed -i 's/secure_postgres_password_change_me/test-password/g' .env
+        sed -i 's/secure_redis_password_change_me/test-redis-password/g' .env
+
+    - name: Start services with Docker Compose
+      run: |
+        docker-compose up -d --build
+        sleep 30  # Wait for services to be ready
+
+    - name: Wait for services to be healthy
+      run: |
+        timeout 60s bash -c 'until curl -f http://localhost:8000/api/v1/health; do sleep 2; done'
+
+    - name: Run API health checks
+      run: |
+        curl -f http://localhost:8000/api/v1/health
+        curl -f http://localhost:8000/docs
+
+    - name: Run basic API functionality tests
+      run: |
+        # Test authentication endpoint
+        curl -X POST http://localhost:8000/api/v1/auth/register \
+          -H "Content-Type: application/json" \
+          -d '{"username":"testuser","email":"test@example.com","password":"testpass123"}'
+        
+        # Test WebSocket connection (if available)
+        echo "WebSocket tests would go here"
+
+    - name: Collect service logs
+      if: failure()
+      run: |
+        docker-compose logs > docker-logs.txt
+
+    - name: Upload logs
+      if: failure()
+      uses: actions/upload-artifact@v3
+      with:
+        name: docker-logs
+        path: docker-logs.txt
+
+    - name: Cleanup
+      if: always()
+      run: |
+        docker-compose down -v
+
+  # =============================================================================
+  # PERFORMANCE TESTS
+  # =============================================================================
+  performance:
+    name: Performance Tests
+    runs-on: ubuntu-latest
+    needs: [e2e]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Start services
+      run: |
+        cp .env.example .env
+        docker-compose up -d --build
+        sleep 30
+
+    - name: Install k6 for load testing
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y curl
+        curl https://github.com/grafana/k6/releases/download/v0.47.0/k6-v0.47.0-linux-amd64.tar.gz -L | tar xvz --strip-components 1
+
+    - name: Run basic load test
+      run: |
+        cat > loadtest.js << 'EOF'
+        import http from 'k6/http';
+        import { check } from 'k6';
+
+        export let options = {
+          stages: [
+            { duration: '30s', target: 20 },
+            { duration: '1m', target: 20 },
+            { duration: '30s', target: 0 },
+          ],
+        };
+
+        export default function() {
+          let response = http.get('http://localhost:8000/api/v1/health');
+          check(response, {
+            'status is 200': (r) => r.status === 200,
+            'response time < 500ms': (r) => r.timings.duration < 500,
+          });
+        }
+        EOF
+        ./k6 run loadtest.js
+
+    - name: Cleanup
+      if: always()
+      run: |
+        docker-compose down -v
+
+  # =============================================================================
+  # DEPLOYMENT (PLACEHOLDER)
+  # =============================================================================
+  deploy-staging:
+    name: Deploy to Staging
+    runs-on: ubuntu-latest
+    needs: [lint, test, docker, e2e]
+    if: github.ref == 'refs/heads/develop' && github.event_name == 'push'
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      
+    - name: Deploy to staging
+      run: |
+        echo "Staging deployment would happen here"
+        echo "Configure your staging deployment process"
+
+  deploy-production:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    needs: [lint, test, docker, e2e, performance]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    environment: production
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      
+    - name: Deploy to production
+      run: |
+        echo "Production deployment would happen here"
+        echo "Configure your production deployment process"
+
+  # =============================================================================
+  # NOTIFICATION
+  # =============================================================================
+  notify:
+    name: Notify Results
+    runs-on: ubuntu-latest
+    needs: [lint, test, docker, e2e]
+    if: always()
+    
+    steps:
+    - name: Notify success
+      if: ${{ needs.lint.result == 'success' && needs.test.result == 'success' && needs.docker.result == 'success' && needs.e2e.result == 'success' }}
+      run: |
+        echo "🎉 All tests passed successfully!"
+        
+    - name: Notify failure
+      if: ${{ needs.lint.result == 'failure' || needs.test.result == 'failure' || needs.docker.result == 'failure' || needs.e2e.result == 'failure' }}
+      run: |
+        echo "❌ Some tests failed. Check the logs for details."

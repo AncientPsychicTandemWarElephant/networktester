@@ -1,9 +1,11 @@
+// SOW-043: Use centralized network configuration for defaults
 import { useQuery } from '@tanstack/react-query';
 import { getConfig, type ConfigResponse } from '../api/kiosk-backend';
+import { NETWORK_CONFIG } from '../constants';
 
 const DEFAULT_CONFIG: ConfigResponse = {
-  kioskIp: '10.42.0.50',
-  agentIp: '10.42.0.51',
+  kioskIp: NETWORK_CONFIG.kiosk.ip,
+  agentIp: NETWORK_CONFIG.agent.ip,
   version: '1.0.0',
 };
 

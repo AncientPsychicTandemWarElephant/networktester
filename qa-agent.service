@@ -1,0 +1,28 @@
+[Unit]
+Description=QA Agent with Auto-Recovery
+After=network.target
+
+[Service]
+Type=simple
+User=nicktrevean
+WorkingDirectory=/home/nicktrevean
+ExecStart=/usr/bin/node /home/nicktrevean/qa_agent_auto_recovery.js
+Restart=always
+RestartSec=10
+StandardOutput=append:/home/nicktrevean/qa-agent.log
+StandardError=append:/home/nicktrevean/qa-agent-error.log
+
+# Restart conditions
+RestartPreventExitStatus=0
+SuccessExitStatus=0
+
+# Resource limits
+LimitNOFILE=4096
+MemoryLimit=1G
+
+# Environment
+Environment="NODE_ENV=production"
+Environment="NODE_OPTIONS=--max-old-space-size=1024"
+
+[Install]
+WantedBy=multi-user.target

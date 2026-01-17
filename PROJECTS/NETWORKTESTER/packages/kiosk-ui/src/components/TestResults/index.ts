@@ -21,3 +21,17 @@ export { LatencyHistogram, type LatencyHistogramProps } from './LatencyHistogram
 export { FailureAnalysisPanel, type FailureAnalysisPanelProps, type PortFailure } from './FailureAnalysisPanel';
 // SOW-063: Print Header
 export { PrintHeader, type PrintHeaderProps } from './PrintHeader';
+// SOW-079 Part F: Segment Results Panel (replaces PortDetailsTable for database results)
+export { SegmentResultsPanel, type SegmentResultsPanelProps, type SegmentResult, type ChannelResult } from './SegmentResultsPanel';
+// SOW-079 Part M: Export Menu with browser download options
+export { ExportMenu, type ExportMenuProps } from './ExportMenu';
+// SOW-081: Event-based Failure Analysis Grid
+export { EventFailureGrid, type EventFailureGridProps } from './EventFailureGrid';
+// SOW-082: Per-Segment Inline Plots
+export { Sparkline, type SparklineProps } from './Sparkline';
+export { VideoPlot } from './VideoPlot';
+export { LidarPlot } from './LidarPlot';
+export { Rs485Plot } from './Rs485Plot';
+export { SegmentPlot, type SegmentPlotProps } from './SegmentPlot';
+// SOW-107 REQ-4: Stress Test Report Card
+export { StressTestReportCard, type StressTestReportCardProps } from './StressTestReportCard';

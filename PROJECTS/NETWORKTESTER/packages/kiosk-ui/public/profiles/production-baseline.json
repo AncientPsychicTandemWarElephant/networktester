@@ -1,0 +1,45 @@
+{
+  "name": "Production Baseline",
+  "description": "10-minute realistic production scenario with phased traffic",
+  "version": "1.0",
+  "durationSeconds": 600,
+  "eventCount": 5,
+  "events": [
+    {
+      "time": 0,
+      "name": "Startup - Camera Only",
+      "channelConfigs": [
+        {"channel": "CH 1", "trafficType": "video-1080p30"}
+      ]
+    },
+    {
+      "time": 60,
+      "name": "Add Lidar",
+      "channelConfigs": [
+        {"channel": "CH 1", "trafficType": "video-1080p30"},
+        {"channel": "CH 3", "trafficType": "lidar-mid360"}
+      ]
+    },
+    {
+      "time": 120,
+      "name": "Full Operation",
+      "channelConfigs": [
+        {"channel": "CH 1", "trafficType": "video-1080p30"},
+        {"channel": "CH 3", "trafficType": "lidar-mid360"},
+        {"channel": "CH 4", "trafficType": "rs485-standard"}
+      ]
+    },
+    {
+      "time": 480,
+      "name": "Shutdown Sequence",
+      "channelConfigs": [
+        {"channel": "CH 1", "trafficType": "video-1080p30"}
+      ]
+    },
+    {
+      "time": 595,
+      "name": "Complete",
+      "channelConfigs": []
+    }
+  ]
+}

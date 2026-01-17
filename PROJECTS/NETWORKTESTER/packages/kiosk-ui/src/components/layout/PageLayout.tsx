@@ -21,7 +21,7 @@ export function PageLayout({ children, title }: PageLayoutProps) {
   }, [navigate]);
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
+    <div className="h-full bg-background flex flex-col overflow-hidden">
       {title && (
         <div className="sr-only" aria-live="polite">
           {title}

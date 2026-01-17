@@ -1,0 +1,231 @@
+================================================================================
+                    BURNDOWN CHART WITH PREDICTIVE FORECAST CONE
+================================================================================
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ Project Alpha - Burndown Chart with AI Forecast             [≡] [⚙] [?] [X] │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                             │
+│  Story   ┌─ Confidence Levels ──────────────────────────────────┐          │
+│  Points  │ ▓▓▓ 95% Confidence  ░░░ 75% Confidence  ··· 50% Conf│          │
+│    100 ┤ └──────────────────────────────────────────────────────┘          │
+│        │ ●                                                                  │
+│     90 ┤  \  ← Actual Burndown                                             │
+│        │   ●                                                                │
+│     80 ┤    \                          ┌─────────────────────┐              │
+│        │     ●                         │ FORECAST CONE       │              │
+│     70 ┤      \                        │ Best Case:    42 pts│              │
+│        │       ●                       │ Most Likely:  28 pts│              │
+│     60 ┤        \                      │ Worst Case:   15 pts│              │
+│        │         ●══════════════●      └─────────────────────┘              │
+│     50 ┤          \             ║\                                          │
+│        │           \            ║ \______ Best Case (95% conf)              │
+│     40 ┤            ●           ║  \▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓●42            │
+│        │             \          ║   \░░░░░░░░░░░░░░░░░░░░░░░░░\             │
+│  ▲  30 ┤ ─ ─ ─ ─ ─ ─ ●═════════╬════\══════════════════════●28 ← Target  │
+│ NOW    │               \        ║     \░░░░░░░░░░░░░░░░░░░░░░░\           │
+│     20 ┤                \       ║      \···················●15             │
+│        │ ═══════════════════════╬═══════\══════════════════════ ← Budget  │
+│     10 ┤                  \     ║        \·················Risk            │
+│        │                   \    ║         \················Zone            │
+│      0 └────┴────┴────┴────┴────┴────┴────┴────┴────┴────┴────┴────┴───→  │
+│         W1   W2   W3   W4   W5  |W6   W7   W8   W9   W10  W11  W12        │
+│         Sprint 1    Sprint 2     |Sprint 3    Sprint 4     Sprint 5         │
+│                                  ↑                                          │
+│                               TODAY                                         │
+│                                                                             │
+│ ┌─ LEGEND ──────────────────────────────────────────────────────────────┐ │
+│ │ ● Actual Progress    ═══ Budget Limit ($450K)    ─ ─ Target (30 pts)  │ │
+│ │ ▓ 95% Confidence     ░░░ 75% Confidence          ··· 50% Confidence   │ │
+│ └────────────────────────────────────────────────────────────────────────┘ │
+│                                                                             │
+│ ┌─ KEY METRICS ─────────────────────────────────────────┐ ┌─ ALERTS ────┐ │
+│ │ Velocity: 12.5 pts/week (↓2.5 from last sprint)      │ │ ⚠ Risk High │ │
+│ │ Completion: Best: W10 | Likely: W11 | Worst: W12+    │ │ ⚠ Budget 85%│ │
+│ │ Confidence: 72% to meet target by deadline            │ │ ✓ On Track  │ │
+│ └────────────────────────────────────────────────────────┘ └─────────────┘ │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+================================================================================
+                         CHART INTERACTION STATES
+================================================================================
+
+1. HOVER STATE - Data Point Details
+   ─────────────────────────────────
+                     ┌─────────────────────────┐
+                     │ Week 5 Progress         │
+                     │ ─────────────────       │
+         ●───────────┤ Completed: 52 points    │
+         │           │ Remaining: 48 points    │
+         │           │ Velocity: 13 pts/week   │
+         │           │ Team Size: 5 developers │
+         │           │ [View Details →]        │
+                     └─────────────────────────┘
+
+2. FORECAST HOVER - Scenario Details
+   ─────────────────────────────────
+                                    ┌─────────────────────────┐
+                                    │ Best Case Scenario      │
+                                    │ ─────────────────       │
+                    ▓▓▓▓▓▓▓▓●───────┤ Complete by: Week 10    │
+                              42    │ Confidence: 95%         │
+                                    │ Assumptions:            │
+                                    │ • No blockers           │
+                                    │ • Full team available   │
+                                    │ • Current velocity +20% │
+                                    └─────────────────────────┘
+
+3. DRILL-DOWN VIEW - Sprint Details
+   ────────────────────────────────
+   
+   ┌─ Sprint 2 Breakdown ────────────────────────────────────────┐
+   │ Total Points: 25 | Completed: 20 | Carry-over: 5           │
+   ├─────────────────────────────────────────────────────────────┤
+   │ Story              Points   Status    Developer   Days      │
+   │ ─────              ──────   ──────    ─────────   ────      │
+   │ User Auth API        8      ✓ Done    John S.      3       │
+   │ Dashboard UI         5      ✓ Done    Sarah M.     2       │
+   │ Database Schema      7      ✓ Done    Mike L.      4       │
+   │ Payment Gateway      5      ⟳ 60%     Lisa K.      3*      │
+   │                                                             │
+   │ [← Back to Chart]  [Export Data ↓]  [View Timeline →]      │
+   └─────────────────────────────────────────────────────────────┘
+
+4. TOOLTIP STATES - Risk Indicators
+   ────────────────────────────────
+   
+   Budget Line Hover:              Deadline Hover:
+   ┌────────────────────┐          ┌────────────────────┐
+   │ Budget Threshold   │          │ Project Deadline   │
+   │ ────────────────   │          │ ────────────────   │
+   │ Limit: $450,000    │          │ Due: Dec 15, 2024  │
+   │ Current: $382,500  │          │ Days Left: 42      │
+   │ Remaining: $67,500 │          │ Risk: Medium       │
+   │ Burn Rate: $45K/wk │          │ Action: Review scope│
+   └────────────────────┘          └────────────────────┘
+
+5. INTERACTIVE LEGEND
+   ─────────────────
+   
+   ┌─ Click to Toggle Visibility ─┐
+   │ [✓] Actual Progress          │ ← Click to hide/show
+   │ [✓] 95% Confidence Band      │
+   │ [✓] 75% Confidence Band      │
+   │ [ ] 50% Confidence Band      │
+   │ [✓] Budget Limit Line        │
+   │ [✓] Target Line              │
+   │ [✓] Sprint Boundaries        │
+   └──────────────────────────────┘
+
+================================================================================
+                       MOBILE/RESPONSIVE CHART VIEW
+================================================================================
+
+MOBILE PORTRAIT (375px width)
+─────────────────────────────
+
+┌─────────────────────────┐
+│ Burndown + Forecast  ≡  │
+├─────────────────────────┤
+│ Story Points           │
+│  100┤●                 │
+│     │ \                │
+│   75┤  ●               │
+│     │   \              │
+│   50┤    ●═════●       │
+│     │     \    ║\▓▓▓●42 │
+│  ▲25┤─ ─ ─ ●══╬═░░●28  │
+│ NOW │       \  ║ ···●15 │
+│    0└───┴───┴───┴───┴─→ │
+│      W1  W3  W5  W7  W9 │
+│         Sprint 1-5       │
+├─────────────────────────┤
+│ ⚠ 72% chance to meet    │
+│   target by deadline    │
+├─────────────────────────┤
+│ [View Full Chart →]     │
+└─────────────────────────┘
+
+Swipe for Details →
+
+┌─────────────────────────┐
+│ Forecast Summary     <  │
+├─────────────────────────┤
+│ Completion Scenarios:   │
+│                         │
+│ BEST CASE (95% conf)    │
+│ Week 10 - 42 pts left   │
+│                         │
+│ MOST LIKELY (75%)       │
+│ Week 11 - 28 pts left   │
+│                         │
+│ WORST CASE (50%)        │
+│ Week 12+ - 15 pts left  │
+├─────────────────────────┤
+│ Current Velocity:       │
+│ 12.5 pts/week ↓         │
+├─────────────────────────┤
+│ [⚙ Settings] [? Help]   │
+└─────────────────────────┘
+
+MOBILE LANDSCAPE (667px width)
+──────────────────────────────
+
+┌─────────────────────────────────────────────────────────┐
+│ Burndown Chart with AI Forecast                    [≡]  │
+├─────────────────────────────────────────────────────────┤
+│  100┤●                                                  │
+│     │ \                    ┌──────────────┐             │
+│   75┤  ●                   │Best:    42pts│             │
+│     │   \                  │Likely:  28pts│             │
+│   50┤    ●═════════●       │Worst:   15pts│             │
+│     │     \        ║\▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓●42               │
+│   25┤─ ─ ─ ●══════╬═░░░░░░░░░░░░░░░░░●28               │
+│     │       \      ║ ···············●15                 │
+│    0└───┴───┴───┴───┴───┴───┴───┴───┴───┴───┴───┴───→ │
+│      W1  W2  W3  W4  W5  W6  W7  W8  W9  W10 W11 W12  │
+│                      ↑TODAY                             │
+├─────────────────────────────────────────────────────────┤
+│ Velocity: 12.5/wk | Confidence: 72% | Budget: 85% used │
+└─────────────────────────────────────────────────────────┘
+
+TABLET VIEW (768px width)
+─────────────────────────
+
+┌───────────────────────────────────────────────────────────────┐
+│ Project Alpha - Burndown Analysis                    [⚙] [?]  │
+├───────────────────────────────────────────────────────────────┤
+│        │                                   ┌─ Key Metrics ─┐  │
+│  100┤  │●                                  │ Velocity: 12.5│  │
+│     │  │ \                                 │ Complete: 52% │  │
+│   80┤  │  ●                                │ At Risk: Yes  │  │
+│     │  │   \        ┌─ Forecast ─┐        └───────────────┘  │
+│   60┤  │    ●       │ Best:   W10│                           │
+│     │  │     \      │ Likely: W11│        ┌─ Alerts ──────┐  │
+│   40┤  │      ●═════│ Worst:  W12│        │ ⚠ Budget 85%  │  │
+│     │  │       \    └────────────┘        │ ⚠ Velocity ↓  │  │
+│   20┤  │─ ─ ─ ─●════════════════●         │ ⚡ Sprint End  │  │
+│     │  │         \               \▓▓▓●     └───────────────┘  │
+│    0┤  └───┴───┴───┴───┴───┴───┴───┴───┴───┴───┴────────→   │
+│        W1   W2   W3   W4   W5   W6   W7   W8   W9   W10      │
+│                           ↑TODAY                               │
+├───────────────────────────────────────────────────────────────┤
+│ [□ Full Screen]  [↓ Export]  [@ Share]  [≡ View Options]     │
+└───────────────────────────────────────────────────────────────┘
+
+RESPONSIVE BREAKPOINTS
+─────────────────────
+
+Desktop (1200px+)    : Full chart with all details, side panels
+Tablet (768-1199px)  : Condensed metrics, simplified forecast
+Mobile L (667-767px) : Horizontal scroll, key metrics only  
+Mobile P (< 667px)   : Stacked view, swipe navigation
+
+TOUCH INTERACTIONS
+─────────────────
+
+• Tap data point     : Show tooltip
+• Pinch to zoom      : Focus on date range
+• Swipe left/right   : Navigate time periods
+• Long press         : Show context menu
+• Double tap         : Zoom to fit

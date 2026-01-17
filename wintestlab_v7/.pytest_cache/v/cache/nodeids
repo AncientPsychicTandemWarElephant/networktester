@@ -1,0 +1,15 @@
+[
+  "test_simple.py::TestAPIModels::test_paginated_response_creation",
+  "test_simple.py::TestAPIModels::test_standard_response_creation",
+  "test_simple.py::TestAuthentication::test_password_hashing",
+  "test_simple.py::TestAuthentication::test_password_strength",
+  "test_simple.py::TestDatabaseModels::test_project_model_creation",
+  "test_simple.py::TestDatabaseModels::test_test_case_model_creation",
+  "test_simple.py::TestDatabaseModels::test_user_model_creation",
+  "test_simple.py::TestQueryBuilder::test_insert_query_building",
+  "test_simple.py::TestQueryBuilder::test_select_query_building",
+  "test_simple.py::TestQueryBuilder::test_update_query_building",
+  "test_simple.py::TestValidationRules::test_element_validation_rule",
+  "test_simple.py::TestValidationRules::test_performance_validation_rule",
+  "test_simple.py::TestValidationRules::test_visual_validation_rule"
+]

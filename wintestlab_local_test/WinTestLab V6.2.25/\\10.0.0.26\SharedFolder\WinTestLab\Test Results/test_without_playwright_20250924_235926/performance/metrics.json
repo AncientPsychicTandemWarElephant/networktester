@@ -1,0 +1,156 @@
+[
+  {
+    "action": "navigate_1",
+    "timestamp": "2025-09-24T23:59:24.724894",
+    "url": "https://example.com/",
+    "web_vitals": {
+      "LCP": 1124,
+      "FID": null,
+      "CLS": null,
+      "FCP": 1124,
+      "TTFB": 440.40000009536743,
+      "INP": null,
+      "thresholds": {
+        "LCP": {
+          "good": 2500,
+          "needsImprovement": 4000
+        },
+        "FID": {
+          "good": 100,
+          "needsImprovement": 300
+        },
+        "CLS": {
+          "good": 0.1,
+          "needsImprovement": 0.25
+        },
+        "FCP": {
+          "good": 1800,
+          "needsImprovement": 3000
+        },
+        "TTFB": {
+          "good": 800,
+          "needsImprovement": 1800
+        }
+      }
+    },
+    "navigation_timing": {
+      "dnsDuration": 8.100000143051147,
+      "connectDuration": 584.3999998569489,
+      "sslDuration": 322,
+      "requestDuration": 440.40000009536743,
+      "responseDuration": 2.3999998569488525,
+      "domInteractive": 25.5,
+      "domContentLoaded": 0.20000004768371582,
+      "domComplete": 1,
+      "loadEventDuration": 0,
+      "totalTime": 1066.7000000476837,
+      "raw": {
+        "fetchStart": 0.40000009536743164,
+        "responseEnd": 1040.5,
+        "domInteractive": 1066,
+        "domContentLoadedEventEnd": 1066.2000000476837,
+        "loadEventEnd": 1067.1000001430511
+      }
+    },
+    "resource_timing": {
+      "summary": {},
+      "totalResources": 0,
+      "slowResources": []
+    },
+    "paint_timing": {
+      "first-paint": 1124,
+      "first-contentful-paint": 1124
+    },
+    "memory": {
+      "usedJSHeapSize": 10,
+      "totalJSHeapSize": 10,
+      "jsHeapSizeLimit": 2222,
+      "heapUsagePercent": "0.43"
+    },
+    "long_tasks": [],
+    "js_heap": null,
+    "frame_rate": {
+      "average": 78,
+      "min": 58,
+      "max": 909,
+      "samples": 60
+    }
+  },
+  {
+    "action": "test_completed",
+    "timestamp": "2025-09-24T23:59:25.831728",
+    "url": "https://example.com/",
+    "web_vitals": {
+      "LCP": null,
+      "FID": null,
+      "CLS": null,
+      "FCP": 1124,
+      "TTFB": 440.40000009536743,
+      "INP": null,
+      "thresholds": {
+        "LCP": {
+          "good": 2500,
+          "needsImprovement": 4000
+        },
+        "FID": {
+          "good": 100,
+          "needsImprovement": 300
+        },
+        "CLS": {
+          "good": 0.1,
+          "needsImprovement": 0.25
+        },
+        "FCP": {
+          "good": 1800,
+          "needsImprovement": 3000
+        },
+        "TTFB": {
+          "good": 800,
+          "needsImprovement": 1800
+        }
+      }
+    },
+    "navigation_timing": {
+      "dnsDuration": 8.100000143051147,
+      "connectDuration": 584.3999998569489,
+      "sslDuration": 322,
+      "requestDuration": 440.40000009536743,
+      "responseDuration": 2.3999998569488525,
+      "domInteractive": 25.5,
+      "domContentLoaded": 0.20000004768371582,
+      "domComplete": 1,
+      "loadEventDuration": 0,
+      "totalTime": 1066.7000000476837,
+      "raw": {
+        "fetchStart": 0.40000009536743164,
+        "responseEnd": 1040.5,
+        "domInteractive": 1066,
+        "domContentLoadedEventEnd": 1066.2000000476837,
+        "loadEventEnd": 1067.1000001430511
+      }
+    },
+    "resource_timing": {
+      "summary": {},
+      "totalResources": 0,
+      "slowResources": []
+    },
+    "paint_timing": {
+      "first-paint": 1124,
+      "first-contentful-paint": 1124
+    },
+    "memory": {
+      "usedJSHeapSize": 10,
+      "totalJSHeapSize": 10,
+      "jsHeapSizeLimit": 2222,
+      "heapUsagePercent": "0.43"
+    },
+    "long_tasks": [],
+    "js_heap": null,
+    "frame_rate": {
+      "average": 78,
+      "min": 57,
+      "max": 1111,
+      "samples": 60
+    }
+  }
+]

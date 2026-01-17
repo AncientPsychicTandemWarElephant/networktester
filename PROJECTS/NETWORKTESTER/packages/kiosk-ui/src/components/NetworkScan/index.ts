@@ -1,14 +1,19 @@
-// SOW-007 + SOW-022: Network Scan components
+// SOW-007 + SOW-022 + SOW-030: Network Scan components
 
 export { DeviceTable, type DeviceTableProps, type DeviceResult, type DeviceStatus } from './DeviceTable';
 export { ProgressBar, type ProgressBarProps } from './ProgressBar';
-export { WatchStatus, type WatchStatusProps } from './WatchStatus';
-export { SummaryBar, type SummaryBarProps } from './SummaryBar';
 
-// SOW-022: Watch Mode components
-export { WatchToggle, type WatchToggleProps } from './WatchToggle';
-export { WatchViewPopup, type WatchViewPopupProps } from './WatchViewPopup';
+// SOW-030: Live Ping Popup (replaces WatchViewPopup)
+export { LivePingPopup, type LivePingPopupProps } from './LivePingPopup';
 export { PingLatencyPlot, type PingLatencyPlotProps } from './PingLatencyPlot';
 export { PingStatsTable, type PingStatsTableProps } from './PingStatsTable';
 export { WarningBanner, type WarningBannerProps } from './WarningBanner';
 export * from './types';
+
+// SOW-110: Camera discovery and preview
+export { TabNavigation, type TabNavigationProps, type NetworkScanTab } from './TabNavigation';
+export { CamerasTab } from './CamerasTab';
+export { CameraPreview, type CameraPreviewProps } from './CameraPreview';
+export { CameraListSidebar, type CameraListSidebarProps } from './CameraListSidebar';
+export { SubnetSelector, type SubnetSelectorProps } from './SubnetSelector';
+export { CameraAuthDialog, type CameraAuthDialogProps } from './CameraAuthDialog';

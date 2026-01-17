@@ -2,6 +2,8 @@
 // Displays test metadata with editable asset identification fields
 
 import { useState, useCallback } from 'react';
+// SOW-080 REQ-B1: Import OnScreenKeyboard for kiosk touchscreen input
+import { OnScreenKeyboard } from '../common';
 
 // SOW-062: Valid device types enum
 const DEVICE_TYPES = [
@@ -45,6 +47,10 @@ export function HeaderInfo({
   const [customDeviceText, setCustomDeviceText] = useState(isCustomType && deviceType !== 'Custom' ? deviceType : '');
   const [showCustomInput, setShowCustomInput] = useState(isCustomType);
 
+  // SOW-080 REQ-B1: On-screen keyboard state for kiosk touchscreen input
+  const [showKeyboard, setShowKeyboard] = useState(false);
+  const [keyboardTarget, setKeyboardTarget] = useState<'asset_id' | 'custom_device' | null>(null);
+
   const formatDate = (isoString: string) => {
     try {
       return new Date(isoString).toLocaleString();
@@ -60,16 +66,7 @@ export function HeaderInfo({
     return `${mins}m ${secs}s`;
   };
 
-  const handleAssetIdBlur = useCallback(async () => {
-    if (onAssetUpdate && editingAssetId !== assetId) {
-      setSaving(true);
-      try {
-        await onAssetUpdate('asset_id', editingAssetId);
-      } finally {
-        setSaving(false);
-      }
-    }
-  }, [onAssetUpdate, editingAssetId, assetId]);
+  // SOW-080: handleAssetIdBlur removed - replaced by keyboard handler
 
   const handleDeviceTypeChange = useCallback(async (value: string) => {
     if (value === 'Custom') {
@@ -89,16 +86,7 @@ export function HeaderInfo({
     }
   }, [onAssetUpdate]);
 
-  const handleCustomDeviceBlur = useCallback(async () => {
-    if (onAssetUpdate && customDeviceText.trim()) {
-      setSaving(true);
-      try {
-        await onAssetUpdate('device_type', customDeviceText.trim());
-      } finally {
-        setSaving(false);
-      }
-    }
-  }, [onAssetUpdate, customDeviceText]);
+  // SOW-080: handleCustomDeviceBlur removed - replaced by keyboard handler
 
   const handleNotesBlur = useCallback(async () => {
     if (onAssetUpdate && editingNotes !== notes) {
@@ -110,6 +98,41 @@ export function HeaderInfo({
       }
     }
   }, [onAssetUpdate, editingNotes, notes]);
+
+  // SOW-080 REQ-B2: Handle keyboard done - save value and close
+  const handleKeyboardDone = useCallback(async (value: string) => {
+    setShowKeyboard(false);
+
+    if (keyboardTarget === 'custom_device') {
+      setCustomDeviceText(value);
+      if (onAssetUpdate && value.trim()) {
+        setSaving(true);
+        try {
+          await onAssetUpdate('device_type', value.trim());
+        } finally {
+          setSaving(false);
+        }
+      }
+    } else if (keyboardTarget === 'asset_id') {
+      setEditingAssetId(value);
+      if (onAssetUpdate && value !== assetId) {
+        setSaving(true);
+        try {
+          await onAssetUpdate('asset_id', value);
+        } finally {
+          setSaving(false);
+        }
+      }
+    }
+
+    setKeyboardTarget(null);
+  }, [keyboardTarget, onAssetUpdate, assetId]);
+
+  // SOW-080 REQ-B2: Handle keyboard cancel - close without saving
+  const handleKeyboardCancel = useCallback(() => {
+    setShowKeyboard(false);
+    setKeyboardTarget(null);
+  }, []);
 
   return (
     <div className="bg-card border border-card-border rounded-lg p-4 space-y-4" data-testid="header-info">
@@ -140,24 +163,23 @@ export function HeaderInfo({
         {/* Asset ID */}
         <div className="flex-1 min-w-[200px]">
           <label className="block text-xs text-gray-400 mb-1">Asset ID</label>
-          {/* SOW-077 REQ-3: On-screen keyboard support with enterKeyHint */}
+          {/* SOW-080 REQ-B5: Asset ID opens on-screen keyboard on tap */}
           {readOnly ? (
             <div className="text-lg font-bold">{assetId || '—'}</div>
           ) : (
-            <input
-              type="text"
-              inputMode="text"
-              enterKeyHint="done"
-              value={editingAssetId}
-              onChange={(e) => setEditingAssetId(e.target.value.slice(0, 64))}
-              onBlur={handleAssetIdBlur}
-              placeholder="Enter Asset ID..."
+            <div
+              onClick={() => {
+                setKeyboardTarget('asset_id');
+                setShowKeyboard(true);
+              }}
               className="w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded-lg
-                       text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              maxLength={64}
-              disabled={saving}
+                       text-white cursor-pointer hover:bg-gray-700 min-h-[42px] flex items-center"
               data-testid="asset-id-input"
-            />
+            >
+              {editingAssetId || (
+                <span className="text-gray-500">Tap to enter Asset ID...</span>
+              )}
+            </div>
           )}
         </div>
 
@@ -183,22 +205,21 @@ export function HeaderInfo({
                   </option>
                 ))}
               </select>
-              {/* SOW-077 REQ-3 & REQ-11: On-screen keyboard + proper onBlur persistence */}
+              {/* SOW-080 REQ-B3: Custom device input opens on-screen keyboard on tap */}
               {showCustomInput && (
-                <input
-                  type="text"
-                  inputMode="text"
-                  enterKeyHint="done"
-                  value={customDeviceText}
-                  onChange={(e) => setCustomDeviceText(e.target.value.slice(0, 64))}
-                  onBlur={handleCustomDeviceBlur}
-                  placeholder="Enter custom type..."
+                <div
+                  onClick={() => {
+                    setKeyboardTarget('custom_device');
+                    setShowKeyboard(true);
+                  }}
                   className="flex-1 px-3 py-2 bg-gray-800 border border-gray-600 rounded-lg
-                           text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  maxLength={64}
-                  disabled={saving}
+                           text-white cursor-pointer hover:bg-gray-700 min-h-[42px] flex items-center"
                   data-testid="custom-device-input"
-                />
+                >
+                  {customDeviceText || (
+                    <span className="text-gray-500">Tap to enter custom type...</span>
+                  )}
+                </div>
               )}
             </div>
           )}
@@ -231,6 +252,25 @@ export function HeaderInfo({
 
       {saving && (
         <div className="text-xs text-blue-400">Saving...</div>
+      )}
+
+      {/* SOW-080 REQ-B4: On-Screen Keyboard Overlay */}
+      {showKeyboard && (
+        <OnScreenKeyboard
+          initialValue={
+            keyboardTarget === 'custom_device' ? customDeviceText :
+            keyboardTarget === 'asset_id' ? editingAssetId :
+            ''
+          }
+          placeholder={
+            keyboardTarget === 'custom_device' ? 'Enter custom device type...' :
+            keyboardTarget === 'asset_id' ? 'Enter Asset ID...' :
+            ''
+          }
+          maxLength={64}
+          onDone={handleKeyboardDone}
+          onCancel={handleKeyboardCancel}
+        />
       )}
     </div>
   );

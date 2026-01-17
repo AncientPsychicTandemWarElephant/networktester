@@ -1,0 +1,4 @@
+#!/bin/bash
+# Global helper - claim next available wave from anywhere
+cd /home/nicktrevean/PROJECTS/FMEASTUDIO
+./.orchestrator/claim-wave.sh

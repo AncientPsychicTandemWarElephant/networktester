@@ -1,0 +1,21 @@
+{
+  "name": "Quick Lidar Check",
+  "description": "60-second single MID-360 lidar validation test",
+  "version": "1.0",
+  "durationSeconds": 60,
+  "eventCount": 2,
+  "events": [
+    {
+      "time": 0,
+      "name": "Start MID-360",
+      "channelConfigs": [
+        {"channel": "CH 1", "trafficType": "lidar-mid360"}
+      ]
+    },
+    {
+      "time": 55,
+      "name": "Complete",
+      "channelConfigs": []
+    }
+  ]
+}

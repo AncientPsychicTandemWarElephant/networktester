@@ -1,11 +1,12 @@
 """iperf3 server management endpoints."""
 
+import asyncio
 from typing import List
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from ..services import get_iperf3_service
-from ..services.iperf3_service import Iperf3ExecutionError
+from ..services.iperf3_service import Iperf3ExecutionError, Iperf3ParseError
 from ..models.errors import create_error_response, PORT_IN_USE, IPERF3_NOT_INSTALLED
 from ..middleware import limiter
 
@@ -25,6 +26,13 @@ class Iperf3StopRequest(BaseModel):
 class Iperf3StartMultiRequest(BaseModel):
     """Request to start multiple iperf3 servers."""
     ports: List[int] = Field(..., min_length=1, max_length=10)
+
+
+# SOW-055: One-shot server request
+class Iperf3OneshotRequest(BaseModel):
+    """Request to start a one-shot iperf3 server for RX metrics capture."""
+    port: int = Field(5201, ge=5201, le=5210)
+    duration: int = Field(10, ge=1, le=7200, description="Expected test duration in seconds (1s - 2hr)")
 
 
 @router.post("/iperf3/start", status_code=201)
@@ -172,3 +180,121 @@ async def get_iperf3_status(request: Request):
     """
     iperf3_service = get_iperf3_service()
     return iperf3_service.get_server_status()
+
+
+# =============================================================================
+# SOW-055: One-Shot Server Endpoints for RX Metrics Capture
+# =============================================================================
+
+@router.post("/iperf3/start-oneshot", status_code=201)
+@limiter.limit("120/minute")
+async def start_oneshot_server(request: Request, body: Iperf3OneshotRequest):
+    """Start a one-shot iperf3 server that captures metrics.
+
+    Unlike daemon mode, one-shot mode:
+    - Accepts exactly one connection then exits
+    - Captures JSON output to stdout for RX metrics
+    - Returns server_id to retrieve results later
+
+    Args:
+        request: HTTP request (for rate limiting)
+        body: Port and duration configuration
+
+    Returns:
+        {"server_id": str, "port": int}
+    """
+    iperf3_service = get_iperf3_service()
+
+    if not iperf3_service.is_iperf3_installed():
+        error = create_error_response(
+            IPERF3_NOT_INSTALLED,
+            "iperf3 is not installed on this system",
+        )
+        raise HTTPException(status_code=503, detail=error.model_dump())
+
+    try:
+        success, server_id = await iperf3_service.start_server_oneshot(body.port, body.duration)
+        if success:
+            return {
+                "server_id": server_id,
+                "port": body.port,
+                "status": "listening",
+            }
+        else:
+            raise HTTPException(status_code=500, detail="Failed to start one-shot server")
+
+    except Iperf3ExecutionError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.get("/iperf3/oneshot-results/{server_id}")
+@limiter.limit("100/minute")
+async def get_oneshot_results(request: Request, server_id: str, timeout: float = 30.0):
+    """Get results from completed one-shot server.
+
+    Blocks until server completes (or timeout).
+
+    Args:
+        request: HTTP request (for rate limiting)
+        server_id: Server ID from start-oneshot response
+        timeout: Max seconds to wait for results (default 30s)
+
+    Returns:
+        {
+            "intervals": [...],
+            "total_bytes": N,
+            "avg_throughput_mbps": N,
+            "duration_seconds": N
+        }
+    """
+    iperf3_service = get_iperf3_service()
+
+    try:
+        results = await iperf3_service.get_server_results(server_id, timeout=timeout)
+        return results
+
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"One-shot server {server_id} not found")
+    except asyncio.TimeoutError:
+        raise HTTPException(status_code=408, detail=f"Timeout waiting for one-shot server results")
+    except Iperf3ParseError as e:
+        raise HTTPException(status_code=500, detail=f"Failed to parse server results: {e}")
+
+
+@router.get("/iperf3/oneshot-status/{server_id}")
+@limiter.limit("100/minute")
+async def get_oneshot_status(request: Request, server_id: str):
+    """Get status of a running one-shot server.
+
+    Args:
+        request: HTTP request (for rate limiting)
+        server_id: Server ID from start-oneshot response
+
+    Returns:
+        Server info or 404 if not found
+    """
+    iperf3_service = get_iperf3_service()
+
+    info = iperf3_service.get_oneshot_server_info(server_id)
+    if info is None:
+        raise HTTPException(status_code=404, detail=f"One-shot server {server_id} not found")
+
+    return info
+
+
+@router.post("/iperf3/cleanup-oneshot")
+@limiter.limit("60/minute")
+async def cleanup_oneshot_servers(request: Request):
+    """Cleanup orphaned one-shot servers that exceeded timeout.
+
+    Args:
+        request: HTTP request (for rate limiting)
+
+    Returns:
+        {"cleaned": int}
+    """
+    iperf3_service = get_iperf3_service()
+    cleaned = await iperf3_service.cleanup_oneshot_servers()
+    return {"cleaned": cleaned}

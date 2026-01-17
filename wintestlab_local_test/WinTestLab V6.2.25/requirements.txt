@@ -1,0 +1,15 @@
+# WinTestLab V6.2.25 FULLY FUNCTIONAL Requirements
+# Real browser automation with Playwright
+
+# Core WebSocket and async
+websockets>=12.0
+PyYAML>=6.0.1
+
+# REAL Browser Automation - FULLY FUNCTIONAL
+playwright>=1.40.0
+
+# Optional PyQt6 for GUI mode (can be installed separately)
+# PyQt6>=6.5.0
+
+# Utilities
+python-dateutil>=2.8.2

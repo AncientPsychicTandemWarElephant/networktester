@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+
+    <testsuite name="integration" tests="0"
+               failures="0" skipped="0"
+               time="32.792">
+        
+            <testcase name="./integration-test-plan.js" time="0">
+                
+                
+            </testcase>
+        
+            <testcase name="./cross-module-integration-tests.js" time="0">
+                
+                
+            </testcase>
+        
+    </testsuite>
+
+    <testsuite name="e2e" tests="0"
+               failures="0" skipped="0"
+               time="2.888">
+        
+            <testcase name="./e2e-user-workflows-tests.js" time="0">
+                
+                
+            </testcase>
+        
+    </testsuite>
+
+    <testsuite name="performance" tests="0"
+               failures="0" skipped="0"
+               time="3.057">
+        
+            <testcase name="./performance-integration-tests.js" time="0">
+                
+                
+            </testcase>
+        
+    </testsuite>
+
+</testsuites>

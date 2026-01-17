@@ -1,0 +1,5 @@
+DOM Capture Summary for Test: test_without_playwright
+============================================================
+Total Snapshots: 0
+Storage: Samba Share
+

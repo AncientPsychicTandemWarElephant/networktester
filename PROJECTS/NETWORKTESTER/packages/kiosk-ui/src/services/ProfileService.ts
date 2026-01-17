@@ -3,14 +3,55 @@
 import type { TrafficProfile, ProfileStorage } from '../types/profiles';
 import { createNewProfile } from '../types/profiles';
 
-const STORAGE_KEY = 'network-tester-profiles';
+import { STORAGE_KEYS } from '../constants/storage';
+
+// Use centralized storage key - must match useProfiles.ts
+const STORAGE_KEY = STORAGE_KEYS.PROFILES;
+const LEGACY_STORAGE_KEY = 'network-tester-profiles';
 
 export class ProfileService {
+  // Migrate profiles from legacy storage key to current key
+  private static migrateLegacyStorage(): ProfileStorage | null {
+    try {
+      const legacyStored = localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (legacyStored) {
+        const legacyData = JSON.parse(legacyStored) as ProfileStorage;
+        // Remove legacy key after reading
+        localStorage.removeItem(LEGACY_STORAGE_KEY);
+        console.log(`Migrated ${legacyData.profiles?.length || 0} profiles from legacy storage`);
+        return legacyData;
+      }
+    } catch {
+      // ignore
+    }
+    return null;
+  }
+
   private static getStorage(): ProfileStorage {
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
       if (stored) {
-        return JSON.parse(stored);
+        const data = JSON.parse(stored) as ProfileStorage;
+        // Check for legacy profiles to merge
+        const legacyData = this.migrateLegacyStorage();
+        if (legacyData?.profiles?.length) {
+          // Merge legacy profiles that don't exist in current storage
+          const existingIds = new Set(data.profiles.map(p => p.id));
+          const newProfiles = legacyData.profiles.filter(p => !existingIds.has(p.id));
+          if (newProfiles.length > 0) {
+            data.profiles = [...data.profiles, ...newProfiles];
+            data.lastModified = new Date().toISOString();
+            this.setStorage(data);
+            console.log(`Merged ${newProfiles.length} profiles from legacy storage`);
+          }
+        }
+        return data;
+      }
+      // No current storage - check for legacy storage to migrate
+      const legacyData = this.migrateLegacyStorage();
+      if (legacyData) {
+        this.setStorage(legacyData);
+        return legacyData;
       }
     } catch {
       // ignore

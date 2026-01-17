@@ -1,0 +1,22 @@
+{
+  "name": "HD + 4K Mixed",
+  "description": "5-minute mixed resolution camera test (1080p30 + 4K30)",
+  "version": "1.0",
+  "durationSeconds": 300,
+  "eventCount": 2,
+  "events": [
+    {
+      "time": 0,
+      "name": "Start Mixed",
+      "channelConfigs": [
+        {"channel": "CH 1", "trafficType": "video-1080p30"},
+        {"channel": "CH 3", "trafficType": "video-4k30"}
+      ]
+    },
+    {
+      "time": 295,
+      "name": "Complete",
+      "channelConfigs": []
+    }
+  ]
+}

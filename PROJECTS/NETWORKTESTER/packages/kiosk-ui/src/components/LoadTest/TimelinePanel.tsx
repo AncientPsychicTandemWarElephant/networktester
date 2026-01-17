@@ -106,6 +106,8 @@ export interface TimelinePanelProps {
   onSelectProfile?: (id: string) => void;
   onSelectPreset?: (preset: TestPreset) => void;
   onCreateProfile?: () => void;
+  // SOW-107 REQ-15: Test Suites panel opener
+  onOpenTestSuites?: () => void;
   // SOW-032: Action button props (integrated footer)
   testState: TestState;
   canStartTest: boolean;
@@ -466,6 +468,7 @@ export const TimelinePanel = memo(function TimelinePanel({
   onSelectProfile,
   onSelectPreset,
   onCreateProfile,
+  onOpenTestSuites,
   // SOW-032: Action button props
   testState,
   canStartTest,
@@ -523,6 +526,93 @@ export const TimelinePanel = memo(function TimelinePanel({
     position: duration > 0 ? (event.time / duration) * 100 : 0,
   }));
 
+  // SOW-104 REQ-2.1: Calculate stretch factor for many events
+  // If minimum spacing between adjacent events < 24px at 100% width, stretch canvas
+  const containerRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const [containerWidth, setContainerWidth] = useState(800); // Default width
+
+  // Measure container width on mount and resize
+  useEffect(() => {
+    const updateWidth = () => {
+      if (containerRef.current) {
+        setContainerWidth(containerRef.current.clientWidth);
+      }
+    };
+    updateWidth();
+    window.addEventListener('resize', updateWidth);
+    return () => window.removeEventListener('resize', updateWidth);
+  }, []);
+
+  // Calculate stretch factor based on minimum event spacing
+  const stretchFactor = useMemo(() => {
+    if (events.length < 2) return 1;
+
+    const sortedEvents = [...events].sort((a, b) => a.time - b.time);
+    let minSpacingPx = Infinity;
+
+    for (let i = 1; i < sortedEvents.length; i++) {
+      const timeDelta = sortedEvents[i].time - sortedEvents[i - 1].time;
+      const percentDelta = (timeDelta / duration) * 100;
+      const pxSpacing = (percentDelta / 100) * containerWidth;
+      minSpacingPx = Math.min(minSpacingPx, pxSpacing);
+    }
+
+    // If minimum spacing < 24px, stretch to achieve 24px spacing
+    const MIN_SPACING_PX = 24;
+    if (minSpacingPx < MIN_SPACING_PX) {
+      return MIN_SPACING_PX / minSpacingPx;
+    }
+    return 1;
+  }, [events, duration, containerWidth]);
+
+  const canvasWidth = containerWidth * stretchFactor;
+  const needsScroll = stretchFactor > 1;
+
+  // SOW-104 REQ-2.3: Auto-scroll to active event during test execution
+  const lastAutoScrollTime = useRef<number>(0);
+  const userScrolledRef = useRef(false);
+
+  // Detect user scroll to temporarily disable auto-scroll
+  useEffect(() => {
+    const scrollContainer = scrollContainerRef.current;
+    if (!scrollContainer) return;
+
+    const handleScroll = () => {
+      userScrolledRef.current = true;
+      // Re-enable auto-scroll after 3 seconds of no user interaction
+      setTimeout(() => {
+        userScrolledRef.current = false;
+      }, 3000);
+    };
+
+    scrollContainer.addEventListener('scroll', handleScroll);
+    return () => scrollContainer.removeEventListener('scroll', handleScroll);
+  }, []);
+
+  // Auto-scroll to current playhead position during test
+  useEffect(() => {
+    if (!needsScroll || !isRunning || userScrolledRef.current) return;
+
+    const scrollContainer = scrollContainerRef.current;
+    if (!scrollContainer) return;
+
+    // Only auto-scroll every second max to avoid jittering
+    const now = Date.now();
+    if (now - lastAutoScrollTime.current < 1000) return;
+    lastAutoScrollTime.current = now;
+
+    // Calculate scroll position to center playhead
+    const playheadPx = (playheadPosition / 100) * canvasWidth;
+    const viewportWidth = scrollContainer.clientWidth;
+    const targetScroll = playheadPx - viewportWidth / 2;
+
+    scrollContainer.scrollTo({
+      left: Math.max(0, targetScroll),
+      behavior: 'smooth',
+    });
+  }, [needsScroll, isRunning, playheadPosition, canvasWidth]);
+
   // SOW-032: Determine button states
   const isIdle = testState === 'idle';
   const isTestRunning = testState === 'running';
@@ -534,13 +624,24 @@ export const TimelinePanel = memo(function TimelinePanel({
 
   return (
     <div
+      ref={containerRef}
       className="bg-card border border-card-border rounded-lg px-3 py-2 h-full flex flex-col relative z-10"
       data-testid="timeline-panel"
     >
-      {/* SOW-032: Timeline Bar FIRST - with horizontal padding to prevent marker overflow */}
-      <div className="relative h-[28px] flex-shrink-0 mx-4">
-        {/* Background track */}
-        <div className="absolute top-1/2 left-0 right-0 h-1 bg-gray-700 rounded -translate-y-1/2" />
+      {/* SOW-104 REQ-2.2: Scrollable container for timeline with many events */}
+      <div
+        ref={scrollContainerRef}
+        className="relative h-[28px] flex-shrink-0 mx-4 overflow-x-auto overflow-y-hidden"
+        style={{ touchAction: 'pan-x' }}
+        data-testid="timeline-scroll-container"
+      >
+        {/* Inner canvas that stretches when many events */}
+        <div
+          className="relative h-full"
+          style={{ width: needsScroll ? `${canvasWidth}px` : '100%' }}
+        >
+          {/* Background track */}
+          <div className="absolute top-1/2 left-0 right-0 h-1 bg-gray-700 rounded -translate-y-1/2" />
 
         {/* SOW-069: Empty events placeholder */}
         {events.length === 0 && (
@@ -752,7 +853,15 @@ export const TimelinePanel = memo(function TimelinePanel({
           <div className="w-0 h-0 border-l-[4px] border-r-[4px] border-t-[5px] border-l-transparent border-r-transparent border-t-blue-500" />
           <div className="w-0.5 h-[22px] bg-blue-500" />
         </div>
-      </div>
+        </div>{/* End inner canvas */}
+      </div>{/* End scroll container */}
+
+      {/* SOW-104: Scroll indicator when timeline is scrollable */}
+      {needsScroll && (
+        <div className="flex justify-center mt-1">
+          <span className="text-xs text-gray-500">← Scroll to see all {events.length} events →</span>
+        </div>
+      )}
 
       {/* SOW-032: Controls Row SECOND - Dropdown | Edit | Presets | Spacer | Time | Action Buttons */}
       <div className="flex items-center gap-2 mt-2 flex-shrink-0">
@@ -784,6 +893,27 @@ export const TimelinePanel = memo(function TimelinePanel({
         >
           ✏️
         </button>
+
+        {/* SOW-107 REQ-15: Test Suites Button */}
+        {onOpenTestSuites && (
+          <button
+            type="button"
+            onClick={onOpenTestSuites}
+            disabled={isTestActive}
+            className={`h-[64px] px-3 rounded-lg text-base font-medium transition-all focus-ring
+              flex items-center justify-center gap-2
+              ${isTestActive
+                ? 'bg-gray-700 text-gray-500 cursor-not-allowed'
+                : 'bg-gray-700 hover:bg-gray-600 text-white'
+              }
+            `}
+            aria-label="Open test suites"
+            data-testid="test-suites-button"
+          >
+            <span>📋</span>
+            <span>Suites</span>
+          </button>
+        )}
 
         {/* Wide Preset Buttons */}
         <WidePresetButtons

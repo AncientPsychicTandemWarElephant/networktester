@@ -1,19 +1,27 @@
-// SOW-022: Ping Watcher Hook
+// SOW-022 + SOW-030: Ping Watcher Hook with configurable rate, window, and Y-axis
 
 import { useState, useCallback, useRef, useEffect } from 'react';
-import type { WatchedDevice, PingDataPoint } from '../components/NetworkScan/types';
+import type {
+  WatchedDevice,
+  PingDataPoint,
+  PingRate,
+  WindowSize,
+  YAxisState,
+} from '../components/NetworkScan/types';
 import { calculateStats, WATCH_COLORS } from '../components/NetworkScan/types';
-import { api } from '../api/kiosk-backend';
+// SOW-101: Use query hook instead of direct API call
+import { useScanDevice } from '../api/queries/devices';
 
 interface DeviceInfo {
   ip: string;
   name: string;
 }
 
-const PING_INTERVAL = 1000; // 1 second
-const HISTORY_WINDOW = 60; // 60 seconds
+// SOW-030: Buffer 5 minutes to support all window sizes
+const HISTORY_BUFFER = 300; // 5 minutes in seconds
 
 export interface UsePingWatcherReturn {
+  // Existing
   watchedDevices: WatchedDevice[];
   watchedIds: Set<string>;
   isWatchViewOpen: boolean;
@@ -21,6 +29,13 @@ export interface UsePingWatcherReturn {
   openWatchView: () => void;
   closeWatchView: () => void;
   clearHistory: () => void;
+  // SOW-030: New controls
+  pingRate: PingRate;
+  setPingRate: (rate: PingRate) => void;
+  windowSize: WindowSize;
+  setWindowSize: (size: WindowSize) => void;
+  yAxisState: YAxisState;
+  setYAxisState: (state: YAxisState) => void;
 }
 
 export function usePingWatcher(): UsePingWatcherReturn {
@@ -29,26 +44,35 @@ export function usePingWatcher(): UsePingWatcherReturn {
   const [deviceInfo, setDeviceInfo] = useState<Map<string, DeviceInfo>>(new Map());
   const [isWatchViewOpen, setIsWatchViewOpen] = useState(false);
 
+  // SOW-030: Configurable ping rate, window size, and Y-axis
+  const [pingRate, setPingRate] = useState<PingRate>(2000);
+  const [windowSize, setWindowSize] = useState<WindowSize>(60);
+  const [yAxisState, setYAxisState] = useState<YAxisState>({
+    mode: 'auto',
+    fixedMax: 50,
+  });
+
   const intervalRef = useRef<number | null>(null);
 
-  // Ping a single device
+  // SOW-101: Use query hook for device scanning
+  const scanDevice = useScanDevice();
+
+  // Ping a single device using the query hook mutation
   const pingDevice = useCallback(async (ip: string): Promise<number | null> => {
     try {
-      const response = await api.get(`/devices/scan/${ip}`, {
-        timeout: 2000,
-      });
-      return response.data.ping_ms ?? response.data.pingMs ?? null;
+      const result = await scanDevice.mutateAsync(ip);
+      return result.latency ?? null;
     } catch {
       return null;
     }
-  }, []);
+  }, [scanDevice]);
 
   // Add a ping data point
   const addPingDataPoint = useCallback((ip: string, point: PingDataPoint) => {
     setPingHistory((prev) => {
       const newMap = new Map(prev);
       const history = newMap.get(ip) || [];
-      const cutoff = Date.now() - HISTORY_WINDOW * 1000;
+      const cutoff = Date.now() - HISTORY_BUFFER * 1000;
 
       // Add new point and trim old data
       const updated = [...history.filter((p) => p.timestamp >= cutoff), point];
@@ -57,7 +81,8 @@ export function usePingWatcher(): UsePingWatcherReturn {
     });
   }, []);
 
-  // Start/stop ping interval based on watched devices
+  // Start/stop ping interval based on watched devices and ping rate
+  // SOW-030: Restart interval when pingRate changes
   useEffect(() => {
     if (watchedIds.size === 0) {
       if (intervalRef.current) {
@@ -80,11 +105,16 @@ export function usePingWatcher(): UsePingWatcherReturn {
       );
     };
 
+    // Clear existing interval before starting new one
+    if (intervalRef.current) {
+      clearInterval(intervalRef.current);
+    }
+
     // Initial ping
     doPing();
 
-    // Set up interval
-    intervalRef.current = window.setInterval(doPing, PING_INTERVAL);
+    // Set up interval with current pingRate
+    intervalRef.current = window.setInterval(doPing, pingRate);
 
     return () => {
       if (intervalRef.current) {
@@ -92,7 +122,7 @@ export function usePingWatcher(): UsePingWatcherReturn {
         intervalRef.current = null;
       }
     };
-  }, [watchedIds, pingDevice, addPingDataPoint]);
+  }, [watchedIds, pingRate, pingDevice, addPingDataPoint]);
 
   // Toggle watch for a device
   const toggleWatch = useCallback((device: DeviceInfo) => {
@@ -152,5 +182,12 @@ export function usePingWatcher(): UsePingWatcherReturn {
     openWatchView,
     closeWatchView,
     clearHistory,
+    // SOW-030: New controls
+    pingRate,
+    setPingRate,
+    windowSize,
+    setWindowSize,
+    yAxisState,
+    setYAxisState,
   };
 }

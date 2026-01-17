@@ -1,0 +1,84 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "NetworkTester Configuration",
+  "description": "Configuration file for NetworkTester deployment settings",
+  "type": "object",
+  "required": ["network"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": { "type": "string" },
+    "configVersion": { "type": "string" },
+    "network": {
+      "type": "object",
+      "required": ["agent", "channels"],
+      "properties": {
+        "agent": {
+          "type": "object",
+          "required": ["ip", "port"],
+          "properties": {
+            "ip": { "type": "string", "format": "ipv4" },
+            "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+            "iperf3Port": { "type": "integer", "minimum": 1, "maximum": 65535, "default": 5201 }
+          }
+        },
+        "controller": {
+          "type": "object",
+          "properties": {
+            "ip": { "type": "string", "format": "ipv4" }
+          }
+        },
+        "channels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["ip"],
+            "properties": {
+              "interface": { "type": "string" },
+              "ip": { "type": "string", "format": "ipv4" },
+              "mac": { "type": "string", "pattern": "^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$" },
+              "role": { "type": "string", "enum": ["tether", "test", "diagnostics"] },
+              "description": { "type": "string", "description": "Human-readable description of channel" },
+              "namespace": { "type": ["string", "null"], "description": "Network namespace, null for default" }
+            }
+          }
+        },
+        "autoConfigureOnBoot": { "type": "boolean" }
+      }
+    },
+    "knownDevices": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "ip"],
+        "properties": {
+          "name": { "type": "string" },
+          "ip": { "type": "string", "format": "ipv4" },
+          "type": { "type": "string" },
+          "protocol": { "type": "string" },
+          "ports": { "type": "string", "description": "Comma-separated list of ports, e.g. '554, 1000'" }
+        }
+      }
+    },
+    "systemsUnderTest": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "ip"],
+        "properties": {
+          "id": { "type": "string" },
+          "label": { "type": "string" },
+          "ip": { "type": "string", "format": "ipv4" },
+          "protocol": { "type": "string" }
+        }
+      }
+    },
+    "defaults": {
+      "type": "object",
+      "properties": {
+        "linkSpeedMbps": { "type": "integer", "minimum": 10, "maximum": 100000 },
+        "testDurationSeconds": { "type": "integer", "minimum": 1 },
+        "throughputThresholdMbps": { "type": "integer", "minimum": 1 }
+      }
+    }
+  }
+}

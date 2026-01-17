@@ -1,0 +1,78 @@
+{
+  "ai_validation": {
+    "enabled": false,
+    "features": {
+      "visual_validation": {
+        "enabled": true,
+        "threshold": 0.95,
+        "auto_create_baselines": false,
+        "diff_highlight": true
+      },
+      "ocr_validation": {
+        "enabled": true,
+        "confidence_threshold": 0.8,
+        "fuzzy_matching": true,
+        "fuzzy_threshold": 0.85
+      },
+      "layout_validation": {
+        "enabled": true,
+        "shift_threshold": 10.0,
+        "ignore_minor_shifts": true,
+        "track_element_changes": true
+      },
+      "failure_analysis": {
+        "enabled": true,
+        "categorize_failures": true,
+        "suggest_fixes": true,
+        "learn_from_history": true
+      }
+    },
+    "storage": {
+      "baselines_directory": "ai_validation/baselines",
+      "diffs_directory": "ai_validation/diffs",
+      "history_file": "ai_validation/validation_history.json",
+      "failure_history_file": "ai_validation/failure_history.json",
+      "reports_directory": "ai_validation/reports"
+    },
+    "api_config": {
+      "timeout": 30,
+      "retry_count": 3,
+      "fallback_to_basic_validation": true
+    },
+    "performance": {
+      "parallel_validation": true,
+      "max_concurrent_validations": 3,
+      "cache_results": true,
+      "cache_ttl_seconds": 3600
+    },
+    "reporting": {
+      "generate_detailed_reports": true,
+      "include_screenshots": true,
+      "export_format": "json",
+      "auto_export": false
+    }
+  },
+  "integration": {
+    "test_execution": {
+      "run_ai_validation_on_failure": true,
+      "run_ai_validation_on_success": false,
+      "ai_validation_timeout": 60,
+      "continue_on_ai_failure": true
+    },
+    "websocket": {
+      "include_ai_data": true,
+      "compress_ai_data": false,
+      "ai_progress_updates": true
+    },
+    "ui": {
+      "show_ai_results": true,
+      "ai_recommendations_panel": true,
+      "visual_diff_viewer": true
+    }
+  },
+  "compatibility": {
+    "fallback_mode": true,
+    "legacy_support": true,
+    "graceful_degradation": true
+  }
+}

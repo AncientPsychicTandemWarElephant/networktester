@@ -1,0 +1,21 @@
+{
+  "name": "RS485 Standard",
+  "description": "2-minute single RS485-standard (115200 baud) test",
+  "version": "1.0",
+  "durationSeconds": 120,
+  "eventCount": 2,
+  "events": [
+    {
+      "time": 0,
+      "name": "Start RS485",
+      "channelConfigs": [
+        {"channel": "CH 1", "trafficType": "rs485-standard"}
+      ]
+    },
+    {
+      "time": 115,
+      "name": "Complete",
+      "channelConfigs": []
+    }
+  ]
+}

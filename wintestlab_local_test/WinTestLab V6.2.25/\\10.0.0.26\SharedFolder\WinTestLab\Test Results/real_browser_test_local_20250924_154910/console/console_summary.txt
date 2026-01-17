@@ -1,0 +1,17 @@
+Console Capture Summary for Test: real_browser_test_local
+============================================================
+Timestamp: 20250924_154910
+Total Messages: 1
+Errors: 1
+Warnings: 0
+Info: 0
+Debug: 0
+
+Storage: Samba Share
+
+First Error:
+----------------------------------------
+Type: error
+Message: Failed to load resource: the server responded with a status of 503 ()
+Location: https://httpbin.org/html
+Line: 0

@@ -1,0 +1,9 @@
+WARNING: This is NOT the correct share folder!
+
+The actual Samba share is located at:
+/srv/sambashare/
+
+Please use /srv/sambashare/ for all shared files and projects.
+
+This folder (/home/nicktrevean/shared/) appears to be for a different purpose
+(possibly WinTestLab specific) and is not the main network share.

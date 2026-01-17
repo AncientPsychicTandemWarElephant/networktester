@@ -1,3 +1,7 @@
+// TODO: Move WarningBanner to footer area instead of below header.
+// Currently on MainMenu the banner overlaps behind the right-side buttons (NETWORK SCAN, SETTINGS)
+// because the buttons grid extends up into the banner area. Moving to footer would fix z-index layering.
+
 export interface WarningBannerProps {
   message: string;
   visible?: boolean;

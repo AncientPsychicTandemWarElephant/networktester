@@ -1,0 +1,156 @@
+[
+  {
+    "action": "navigate_1",
+    "timestamp": "2025-09-25T08:03:27.036161",
+    "url": "data:text/html,<html><head><title>E2E Test Page</title></head><body><h1>Test Content</h1><button id='testBtn'>Click Me</button></body></html>",
+    "web_vitals": {
+      "LCP": null,
+      "FID": null,
+      "CLS": null,
+      "FCP": 76,
+      "TTFB": null,
+      "INP": null,
+      "thresholds": {
+        "LCP": {
+          "good": 2500,
+          "needsImprovement": 4000
+        },
+        "FID": {
+          "good": 100,
+          "needsImprovement": 300
+        },
+        "CLS": {
+          "good": 0.1,
+          "needsImprovement": 0.25
+        },
+        "FCP": {
+          "good": 1800,
+          "needsImprovement": 3000
+        },
+        "TTFB": {
+          "good": 800,
+          "needsImprovement": 1800
+        }
+      }
+    },
+    "navigation_timing": {
+      "dnsDuration": 0,
+      "connectDuration": 0,
+      "sslDuration": 0.40000009536743164,
+      "requestDuration": 0,
+      "responseDuration": 3.5999999046325684,
+      "domInteractive": 32.40000009536743,
+      "domContentLoaded": 0.39999985694885254,
+      "domComplete": 7.400000095367432,
+      "loadEventDuration": 0,
+      "totalTime": 43.40000009536743,
+      "raw": {
+        "fetchStart": 0.40000009536743164,
+        "responseEnd": 4,
+        "domInteractive": 36.40000009536743,
+        "domContentLoadedEventEnd": 37,
+        "loadEventEnd": 43.80000019073486
+      }
+    },
+    "resource_timing": {
+      "summary": {},
+      "totalResources": 0,
+      "slowResources": []
+    },
+    "paint_timing": {
+      "first-paint": 76,
+      "first-contentful-paint": 76
+    },
+    "memory": {
+      "usedJSHeapSize": 10,
+      "totalJSHeapSize": 10,
+      "jsHeapSizeLimit": 2222,
+      "heapUsagePercent": "0.43"
+    },
+    "long_tasks": [],
+    "js_heap": null,
+    "frame_rate": {
+      "average": 72,
+      "min": 53,
+      "max": 769,
+      "samples": 60
+    }
+  },
+  {
+    "action": "test_completed",
+    "timestamp": "2025-09-25T08:03:29.353382",
+    "url": "data:text/html,<html><head><title>E2E Test Page</title></head><body><h1>Test Content</h1><button id='testBtn'>Click Me</button></body></html>",
+    "web_vitals": {
+      "LCP": null,
+      "FID": null,
+      "CLS": null,
+      "FCP": 76,
+      "TTFB": null,
+      "INP": null,
+      "thresholds": {
+        "LCP": {
+          "good": 2500,
+          "needsImprovement": 4000
+        },
+        "FID": {
+          "good": 100,
+          "needsImprovement": 300
+        },
+        "CLS": {
+          "good": 0.1,
+          "needsImprovement": 0.25
+        },
+        "FCP": {
+          "good": 1800,
+          "needsImprovement": 3000
+        },
+        "TTFB": {
+          "good": 800,
+          "needsImprovement": 1800
+        }
+      }
+    },
+    "navigation_timing": {
+      "dnsDuration": 0,
+      "connectDuration": 0,
+      "sslDuration": 0.40000009536743164,
+      "requestDuration": 0,
+      "responseDuration": 3.5999999046325684,
+      "domInteractive": 32.40000009536743,
+      "domContentLoaded": 0.39999985694885254,
+      "domComplete": 7.400000095367432,
+      "loadEventDuration": 0,
+      "totalTime": 43.40000009536743,
+      "raw": {
+        "fetchStart": 0.40000009536743164,
+        "responseEnd": 4,
+        "domInteractive": 36.40000009536743,
+        "domContentLoadedEventEnd": 37,
+        "loadEventEnd": 43.80000019073486
+      }
+    },
+    "resource_timing": {
+      "summary": {},
+      "totalResources": 0,
+      "slowResources": []
+    },
+    "paint_timing": {
+      "first-paint": 76,
+      "first-contentful-paint": 76
+    },
+    "memory": {
+      "usedJSHeapSize": 10,
+      "totalJSHeapSize": 10,
+      "jsHeapSizeLimit": 2222,
+      "heapUsagePercent": "0.43"
+    },
+    "long_tasks": [],
+    "js_heap": null,
+    "frame_rate": {
+      "average": 74,
+      "min": 57,
+      "max": 714,
+      "samples": 60
+    }
+  }
+]

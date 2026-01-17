@@ -10,7 +10,7 @@ from slowapi.errors import RateLimitExceeded
 
 from .api import create_api_router
 from .middleware import limiter, rate_limit_exceeded_handler, global_exception_handler, BodySizeLimitMiddleware
-from .services import get_agent_client, get_iperf3_runner, get_route_manager
+from .services import get_agent_client, get_iperf3_runner, get_route_manager, check_udp_buffers
 from .services.metrics_stream import get_metrics_manager
 from .services.interface_manager import InterfaceManager, MAPPING_FILE
 
@@ -67,6 +67,18 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.error(f"Failed to ensure agent route: {e}")
 
+    # SOW-106 R3: Check UDP buffers on startup
+    try:
+        udp_check = check_udp_buffers()
+        if not udp_check["passed"]:
+            logger.warning(f"UDP buffer issue: {udp_check['message']}")
+            if udp_check.get("remediation"):
+                logger.warning(f"To fix: {udp_check['remediation']}")
+        else:
+            logger.info(f"UDP buffers: {udp_check['message']}")
+    except Exception as e:
+        logger.error(f"Failed to check UDP buffers: {e}")
+
     # Startup: Initialize services
     yield
 
@@ -101,10 +113,8 @@ app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)
 # Add global exception handler
 app.add_exception_handler(Exception, global_exception_handler)
 
-# SOW-038 § 1.1: Add body size limit middleware (64KB)
-app.add_middleware(BodySizeLimitMiddleware)
-
-# Add CORS middleware - allow all origins for kiosk use
+# SOW-080 REQ-A1: Add CORS middleware FIRST so it wraps all responses (including errors)
+# This ensures CORS headers are added to ALL responses
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -112,6 +122,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# SOW-038 § 1.1: Add body size limit middleware (64KB)
+app.add_middleware(BodySizeLimitMiddleware)
 
 # Include API routes
 app.include_router(create_api_router())

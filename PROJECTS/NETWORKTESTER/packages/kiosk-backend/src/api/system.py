@@ -10,6 +10,8 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from ..models.schemas import CamelCaseModel
+
 from ..services.interface_manager import get_interface_manager
 from ..services.route_manager import get_route_manager
 
@@ -64,7 +66,7 @@ class ScanResultItem(BaseModel):
     error: Optional[str] = None
 
 
-class AgentRoutingInfo(BaseModel):
+class AgentRoutingInfo(CamelCaseModel):
     """SOW-070: Agent routing information."""
     success: bool
     interface: Optional[str] = None
@@ -73,7 +75,7 @@ class AgentRoutingInfo(BaseModel):
     error: Optional[str] = None
 
 
-class ScanResponse(BaseModel):
+class ScanResponse(CamelCaseModel):
     """Response for POST /system/interfaces/scan."""
     success: bool
     results: list[ScanResultItem]
@@ -81,7 +83,7 @@ class ScanResponse(BaseModel):
     agent_routing: Optional[AgentRoutingInfo] = None  # SOW-070
 
 
-class MappingResponse(BaseModel):
+class MappingResponse(CamelCaseModel):
     """Response for GET /system/interfaces/mapping."""
     version: int = 1
     channels: dict[str, ChannelConfigModel]
@@ -166,7 +168,7 @@ async def scan_and_apply():
                 "success": route_result.success,
                 "interface": route_result.interface,
                 "method": route_result.method,
-                "latency_ms": round(route_result.latency_ms, 2) if route_result.latency_ms else None,
+                "latencyMs": round(route_result.latency_ms, 2) if route_result.latency_ms else None,
                 "error": route_result.error,
             },
         }
@@ -351,7 +353,7 @@ async def relearn_and_apply():
                 "success": route_result.success,
                 "interface": route_result.interface,
                 "method": route_result.method,
-                "latency_ms": round(route_result.latency_ms, 2) if route_result.latency_ms else None,
+                "latencyMs": round(route_result.latency_ms, 2) if route_result.latency_ms else None,
                 "error": route_result.error,
             },
         }
@@ -364,7 +366,7 @@ async def relearn_and_apply():
 # SOW-070: Agent Routing Endpoints
 # =============================================================================
 
-class RouteResultResponse(BaseModel):
+class RouteResultResponse(CamelCaseModel):
     """Response for fix-agent-route endpoint."""
     success: bool
     interface: Optional[str] = None
@@ -400,7 +402,7 @@ async def fix_agent_route():
             "success": result.success,
             "interface": result.interface,
             "method": result.method,
-            "latency_ms": round(result.latency_ms, 2) if result.latency_ms else None,
+            "latencyMs": round(result.latency_ms, 2) if result.latency_ms else None,
             "error": result.error,
             "attempts": result.attempts,
         }
@@ -426,4 +428,134 @@ async def get_agent_route():
         return status
     except Exception as e:
         logger.error(f"Failed to get agent route status: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# =============================================================================
+# SOW-107 REQ-6: Link Speed Detection
+# =============================================================================
+
+class LinkSpeedResponse(CamelCaseModel):
+    """Response for link speed detection."""
+    detected: bool
+    link_speed_mbps: int
+    threshold_mbps: int
+    source: str  # "ethtool", "psutil", or "default"
+
+
+@router.get(
+    "/link-speed",
+    response_model=LinkSpeedResponse,
+    responses={500: {"model": ErrorResponse}},
+    summary="Detect link speed",
+    description="SOW-107 REQ-6: Detect link speed for bandwidth percentage calculation."
+)
+async def get_link_speed(port: Optional[str] = None):
+    """Detect link speed for a port.
+
+    SOW-107 REQ-6: Returns detected link speed in Mbps (100, 1000, 2500, 10000).
+    Used for bandwidth percentage auto-calculation.
+
+    Args:
+        port: Optional port name (port1, port2, etc.). Defaults to tether/port1.
+
+    Returns:
+        Link speed information including source (ethtool, psutil, or default).
+    """
+    from ..services import get_interface_link_speed, calculate_threshold
+
+    try:
+        manager = get_interface_manager()
+
+        # Get interface name for the port
+        target_port = port or "port1"
+        interface = manager.get_interface_for_port(target_port)
+
+        if not interface:
+            # Fallback to default
+            return {
+                "detected": False,
+                "linkSpeedMbps": 1000,
+                "thresholdMbps": 940,  # 94% of 1000
+                "source": "default",
+            }
+
+        # Try to get link speed
+        link_speed = get_interface_link_speed(interface)
+
+        if link_speed > 0:
+            return {
+                "detected": True,
+                "linkSpeedMbps": link_speed,
+                "thresholdMbps": calculate_threshold(link_speed),
+                "source": "ethtool",
+            }
+        else:
+            # Fallback to default
+            return {
+                "detected": False,
+                "linkSpeedMbps": 1000,
+                "thresholdMbps": 940,
+                "source": "default",
+            }
+    except Exception as e:
+        logger.error(f"Failed to get link speed: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get(
+    "/link-speed/all",
+    responses={500: {"model": ErrorResponse}},
+    summary="Get all port link speeds",
+    description="SOW-107 REQ-6: Get link speeds for all configured ports."
+)
+async def get_all_link_speeds():
+    """Get link speeds for all configured ports.
+
+    Returns link speed detection results for all ports.
+    """
+    from ..services import get_interface_link_speed, calculate_threshold
+
+    try:
+        manager = get_interface_manager()
+
+        results = {}
+        for port in ["port1", "port2", "port3", "port4"]:
+            interface = manager.get_interface_for_port(port)
+
+            if not interface:
+                results[port] = {
+                    "detected": False,
+                    "linkSpeedMbps": 1000,
+                    "thresholdMbps": 940,
+                    "source": "not_configured",
+                    "interface": None,
+                }
+                continue
+
+            link_speed = get_interface_link_speed(interface)
+
+            if link_speed > 0:
+                results[port] = {
+                    "detected": True,
+                    "linkSpeedMbps": link_speed,
+                    "thresholdMbps": calculate_threshold(link_speed),
+                    "source": "ethtool",
+                    "interface": interface,
+                }
+            else:
+                results[port] = {
+                    "detected": False,
+                    "linkSpeedMbps": 1000,
+                    "thresholdMbps": 940,
+                    "source": "default",
+                    "interface": interface,
+                }
+
+        return {
+            "ports": results,
+            "detectedCount": sum(1 for r in results.values() if r["detected"]),
+        }
+    except Exception as e:
+        logger.error(f"Failed to get all link speeds: {e}")
         raise HTTPException(status_code=500, detail=str(e))

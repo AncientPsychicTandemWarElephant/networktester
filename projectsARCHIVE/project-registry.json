@@ -1,0 +1,15 @@
+{
+  "version": "1.0.0",
+  "projects": {
+    "roadmap-app": {
+      "id": "roadmap-app",
+      "name": "Roadmap App",
+      "type": "web-app",
+      "workspace_path": "/home/nicktrevean/roadmap-app",
+      "created_at": "2025-01-26T00:00:00Z",
+      "status": "active",
+      "description": "DevOps command center and project planning interface"
+    }
+  },
+  "last_updated": "2025-01-26T12:00:00Z"
+}

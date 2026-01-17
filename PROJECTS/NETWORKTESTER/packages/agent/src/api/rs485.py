@@ -26,8 +26,8 @@ class RS485StartResponderRequest(BaseModel):
     duration: int = Field(
         10,
         ge=1,
-        le=300,
-        description="Expected duration in seconds"
+        le=7200,
+        description="Expected duration in seconds (1s - 2hr)"
     )
     profile: str = Field(
         "rs485-standard",

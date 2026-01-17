@@ -1,0 +1,34 @@
+{
+  "test_id": "test_without_playwright",
+  "start_time": "2025-09-24T15:49:10.715077",
+  "end_time": "2025-09-24T15:49:15.955066",
+  "duration": 5.239999,
+  "files": {
+    "test_id": "test_without_playwright",
+    "timestamp": "20250924_154915",
+    "storage": "samba",
+    "base_path": "\\\\10.0.0.26\\SharedFolder\\WinTestLab\\Test Results/test_without_playwright_20250924_154915",
+    "console": {
+      "console_full": "\\\\10.0.0.26\\SharedFolder\\WinTestLab\\Test Results/test_without_playwright_20250924_154915/console/console_full.json",
+      "console_summary": "\\\\10.0.0.26\\SharedFolder\\WinTestLab\\Test Results/test_without_playwright_20250924_154915/console/console_summary.txt"
+    },
+    "dom": {
+      "snapshot_count": 0,
+      "all_snapshots": "\\\\10.0.0.26\\SharedFolder\\WinTestLab\\Test Results/test_without_playwright_20250924_154915/dom/all_snapshots.json",
+      "summary": "\\\\10.0.0.26\\SharedFolder\\WinTestLab\\Test Results/test_without_playwright_20250924_154915/dom/dom_summary.txt"
+    },
+    "performance": {
+      "metrics": "\\\\10.0.0.26\\SharedFolder\\WinTestLab\\Test Results/test_without_playwright_20250924_154915/performance/metrics.json",
+      "analysis": "\\\\10.0.0.26\\SharedFolder\\WinTestLab\\Test Results/test_without_playwright_20250924_154915/performance/analysis.json",
+      "report": "\\\\10.0.0.26\\SharedFolder\\WinTestLab\\Test Results/test_without_playwright_20250924_154915/performance/performance_report.txt"
+    }
+  },
+  "summary": {
+    "console_errors": 0,
+    "console_warnings": 0,
+    "network_requests": 1,
+    "network_failures": 0,
+    "dom_snapshots": 0,
+    "performance_metrics": 2
+  }
+}

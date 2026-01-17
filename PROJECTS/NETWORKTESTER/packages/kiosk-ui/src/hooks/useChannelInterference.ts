@@ -1,14 +1,15 @@
 // SOW-019: Per-channel interference test hook
+// SOW-027: Added auto-stop on critical, headroom calculation, configurable stopOnCritical
 import { useState, useCallback, useRef, useEffect } from 'react';
 import type {
   ChannelState,
   ChannelMode,
   LogEntry,
   FeedbackType,
-  FeedbackSeverity,
   FeedbackEntry,
 } from '../components/InterferenceTest/types';
 import { createInitialChannels, FEEDBACK_BUTTONS } from '../components/InterferenceTest/types';
+import type { InterferenceTestSummary } from '../types/shared';
 
 type TestState = 'idle' | 'active' | 'completed';
 
@@ -19,17 +20,45 @@ function formatTime(date: Date): string {
   return date.toTimeString().slice(0, 8);
 }
 
+// SOW-027: Configuration options
+export interface InterferenceTestConfig {
+  stopOnCritical: boolean;
+  autoRamp: {
+    startPercent: number;
+    endPercent: number;
+    stepPercent: number;
+    intervalSeconds: number;
+  };
+}
+
+const DEFAULT_CONFIG: InterferenceTestConfig = {
+  stopOnCritical: true,
+  autoRamp: {
+    startPercent: 0,
+    endPercent: 100,
+    stepPercent: 10,
+    intervalSeconds: 30,
+  },
+};
+
 export interface UseChannelInterferenceReturn {
   testState: TestState;
   channels: ChannelState[];
   logEntries: LogEntry[];
   feedbackLog: FeedbackEntry[];
   testDuration: number;
+  summary: InterferenceTestSummary | null;  // SOW-027: Test summary with headroom
+  config: InterferenceTestConfig;           // SOW-027: Current config
+  isAutoRamping: boolean;                   // SOW-027: Auto ramp active
   startTest: () => void;
   stopTest: () => void;
   applyMode: (channelNames: string[], mode: ChannelMode, level?: number) => void;
-  recordFeedback: (type: FeedbackType, severity: FeedbackSeverity) => void;
+  recordFeedback: (type: FeedbackType) => void;
   resetTest: () => void;
+  setConfig: (config: Partial<InterferenceTestConfig>) => void;  // SOW-027: Update config
+  setMasterLevel: (level: number) => void;  // SOW-027: Set level on all active channels
+  startAutoRamp: (channelNames: string[]) => void;  // SOW-027: Start auto ramp
+  stopAutoRamp: () => void;                 // SOW-027: Stop auto ramp
 }
 
 export function useChannelInterference(): UseChannelInterferenceReturn {
@@ -38,10 +67,26 @@ export function useChannelInterference(): UseChannelInterferenceReturn {
   const [logEntries, setLogEntries] = useState<LogEntry[]>([]);
   const [feedbackLog, setFeedbackLog] = useState<FeedbackEntry[]>([]);
   const [testDuration, setTestDuration] = useState(0);
+  const [config, setConfigState] = useState<InterferenceTestConfig>(DEFAULT_CONFIG);
+  const [summary, setSummary] = useState<InterferenceTestSummary | null>(null);
+  const [isAutoRamping, setIsAutoRamping] = useState(false);
+
+  // SOW-027: Track max level and first warning/critical levels for headroom
+  const maxLevelRef = useRef<number>(0);
+  const firstWarningLevelRef = useRef<number | null>(null);
+  const firstCriticalLevelRef = useRef<number | null>(null);
 
   const intervalsRef = useRef<Map<string, number>>(new Map());
   const startTimeRef = useRef<number>(0);
   const durationIntervalRef = useRef<number | null>(null);
+  const autoRampIntervalRef = useRef<number | null>(null);
+  const autoRampChannelsRef = useRef<string[]>([]);
+  const autoRampLevelRef = useRef<number>(0);
+
+  // SOW-027: Update config
+  const setConfig = useCallback((updates: Partial<InterferenceTestConfig>) => {
+    setConfigState((prev) => ({ ...prev, ...updates }));
+  }, []);
 
   const addLog = useCallback((message: string, level: LogEntry['level'] = 'info') => {
     const timestamp = formatTime(new Date());
@@ -76,7 +121,13 @@ export function useChannelInterference(): UseChannelInterferenceReturn {
     setLogEntries([]);
     setFeedbackLog([]);
     setTestDuration(0);
+    setSummary(null);
     startTimeRef.current = Date.now();
+
+    // SOW-027: Reset headroom tracking refs
+    maxLevelRef.current = 0;
+    firstWarningLevelRef.current = null;
+    firstCriticalLevelRef.current = null;
 
     addLog('Test started', 'success');
 
@@ -86,8 +137,41 @@ export function useChannelInterference(): UseChannelInterferenceReturn {
     }, 1000);
   }, [addLog]);
 
+  // SOW-027: Compute summary with headroom calculation
+  const computeSummary = useCallback((): InterferenceTestSummary => {
+    const duration = Math.floor((Date.now() - startTimeRef.current) / 1000);
+    const activeChannels = channels.filter((c) => c.mode !== 'idle').length;
+
+    // Calculate headroom: level before first warning, or maxLevel if no warnings
+    const headroomPercent =
+      firstWarningLevelRef.current !== null
+        ? Math.max(0, firstWarningLevelRef.current - 1)
+        : maxLevelRef.current;
+
+    // Count feedback by severity
+    const feedbackCounts = {
+      good: feedbackLog.filter((f) => f.severity === 'info').length,
+      warning: feedbackLog.filter((f) => f.severity === 'warning').length,
+      critical: feedbackLog.filter((f) => f.severity === 'critical').length,
+    };
+
+    return {
+      duration,
+      activeChannels,
+      maxLevelReached: maxLevelRef.current,
+      firstWarningLevel: firstWarningLevelRef.current,
+      firstCriticalLevel: firstCriticalLevelRef.current,
+      headroomPercent,
+      feedbackCounts,
+    };
+  }, [channels, feedbackLog]);
+
   const stopTest = useCallback(() => {
     clearAllIntervals();
+
+    // SOW-027: Compute and set summary before stopping
+    const testSummary = computeSummary();
+    setSummary(testSummary);
 
     // Set all channels to idle
     setChannels((prev) =>
@@ -100,7 +184,7 @@ export function useChannelInterference(): UseChannelInterferenceReturn {
 
     addLog('Test stopped', 'warning');
     setTestState('completed');
-  }, [addLog, clearAllIntervals]);
+  }, [addLog, clearAllIntervals, computeSummary]);
 
   const applyMode = useCallback(
     (channelNames: string[], mode: ChannelMode, level?: number) => {
@@ -210,41 +294,172 @@ export function useChannelInterference(): UseChannelInterferenceReturn {
   );
 
   const recordFeedback = useCallback(
-    (type: FeedbackType, severity: FeedbackSeverity) => {
+    (type: FeedbackType) => {
       const timestamp = formatTime(new Date());
-      const avgLevel = Math.round(
-        channels.reduce((sum, ch) => sum + ch.level, 0) / channels.length
-      );
+
+      // SOW-027: Track max level across active channels
+      const activeChannels = channels.filter((c) => c.mode !== 'idle');
+      const maxLevel = activeChannels.length > 0
+        ? Math.max(...activeChannels.map((c) => c.level))
+        : 0;
+
+      // Update max level ref
+      if (maxLevel > maxLevelRef.current) {
+        maxLevelRef.current = maxLevel;
+      }
+
+      // Get button config to derive severity
+      const btn = FEEDBACK_BUTTONS.find((b) => b.type === type);
+      const severity = btn?.severity || 'info';
+
+      // SOW-027: Track first warning and critical levels
+      if (severity === 'warning' && firstWarningLevelRef.current === null) {
+        firstWarningLevelRef.current = maxLevel;
+      }
+      if (severity === 'critical' && firstCriticalLevelRef.current === null) {
+        firstCriticalLevelRef.current = maxLevel;
+      }
 
       const entry: FeedbackEntry = {
         type,
         severity,
-        levelAtTime: avgLevel,
+        levelAtTime: maxLevel,
         timestamp,
       };
 
       setFeedbackLog((prev) => [...prev, entry]);
 
       // Get icon for log display
-      const btn = FEEDBACK_BUTTONS.find((b) => b.type === type);
       const icon = btn?.icon || '';
       const label = btn?.label || type;
 
       const logLevel: LogEntry['level'] =
         severity === 'critical' ? 'error' : severity === 'warning' ? 'warning' : 'success';
 
-      addLog(`${icon} ${label}`, logLevel);
+      addLog(`${icon} ${label} @ ${maxLevel}%`, logLevel);
+
+      // SOW-027: Auto-stop on critical if configured
+      if (severity === 'critical' && config.stopOnCritical) {
+        addLog('Auto-stopping due to critical feedback', 'error');
+        // Use setTimeout to allow state update before stopping
+        setTimeout(() => stopTest(), 100);
+      }
     },
-    [channels, addLog]
+    [channels, addLog, config.stopOnCritical, stopTest]
+  );
+
+  // SOW-027: Set level on all active channels (for master slider)
+  const setMasterLevel = useCallback(
+    (level: number) => {
+      if (testState !== 'active') return;
+
+      const clampedLevel = Math.max(0, Math.min(100, level));
+
+      setChannels((prev) =>
+        prev.map((ch) =>
+          ch.mode !== 'idle' ? { ...ch, level: clampedLevel } : ch
+        )
+      );
+
+      // Update max level tracking
+      if (clampedLevel > maxLevelRef.current) {
+        maxLevelRef.current = clampedLevel;
+      }
+
+      addLog(`Master level set to ${clampedLevel}%`);
+    },
+    [testState, addLog]
+  );
+
+  // SOW-027: Stop auto ramp
+  const stopAutoRamp = useCallback(() => {
+    if (autoRampIntervalRef.current) {
+      clearInterval(autoRampIntervalRef.current);
+      autoRampIntervalRef.current = null;
+    }
+    setIsAutoRamping(false);
+    autoRampChannelsRef.current = [];
+    addLog('Auto ramp stopped');
+  }, [addLog]);
+
+  // SOW-027: Start auto ramp on specified channels
+  const startAutoRamp = useCallback(
+    (channelNames: string[]) => {
+      if (testState !== 'active' || channelNames.length === 0) return;
+
+      // Stop any existing auto ramp
+      if (autoRampIntervalRef.current) {
+        clearInterval(autoRampIntervalRef.current);
+      }
+
+      // Set channels to const mode at start level
+      const { startPercent, endPercent, stepPercent, intervalSeconds } = config.autoRamp;
+      autoRampLevelRef.current = startPercent;
+      autoRampChannelsRef.current = channelNames;
+
+      // Set initial level on channels
+      setChannels((prev) =>
+        prev.map((ch) =>
+          channelNames.includes(ch.channel)
+            ? { ...ch, mode: 'const' as ChannelMode, level: startPercent }
+            : ch
+        )
+      );
+
+      setIsAutoRamping(true);
+      addLog(`Auto ramp started: ${startPercent}% → ${endPercent}% (${stepPercent}% every ${intervalSeconds}s)`);
+
+      // Set up interval to increase level
+      autoRampIntervalRef.current = window.setInterval(() => {
+        autoRampLevelRef.current += stepPercent;
+
+        if (autoRampLevelRef.current > endPercent) {
+          autoRampLevelRef.current = endPercent;
+          stopAutoRamp();
+          addLog('Auto ramp complete');
+          return;
+        }
+
+        // Update max level tracking
+        if (autoRampLevelRef.current > maxLevelRef.current) {
+          maxLevelRef.current = autoRampLevelRef.current;
+        }
+
+        setChannels((prev) =>
+          prev.map((ch) =>
+            autoRampChannelsRef.current.includes(ch.channel)
+              ? { ...ch, level: autoRampLevelRef.current }
+              : ch
+          )
+        );
+
+        addLog(`Auto ramp: ${autoRampLevelRef.current}%`);
+      }, intervalSeconds * 1000);
+    },
+    [testState, config.autoRamp, addLog, stopAutoRamp]
   );
 
   const resetTest = useCallback(() => {
     clearAllIntervals();
+    // SOW-027: Stop auto ramp if running
+    if (autoRampIntervalRef.current) {
+      clearInterval(autoRampIntervalRef.current);
+      autoRampIntervalRef.current = null;
+    }
+    setIsAutoRamping(false);
+    autoRampChannelsRef.current = [];
+    autoRampLevelRef.current = 0;
+
     setTestState('idle');
     setChannels(createInitialChannels());
     setLogEntries([]);
     setFeedbackLog([]);
     setTestDuration(0);
+    setSummary(null);
+    // SOW-027: Reset tracking refs
+    maxLevelRef.current = 0;
+    firstWarningLevelRef.current = null;
+    firstCriticalLevelRef.current = null;
   }, [clearAllIntervals]);
 
   // Cleanup on unmount
@@ -254,16 +469,17 @@ export function useChannelInterference(): UseChannelInterferenceReturn {
     };
   }, [clearAllIntervals]);
 
-  // Emergency stop on Escape
+  // SOW-027 § 3.10: Emergency stop on Escape key
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && testState === 'active') {
+        addLog('EMERGENCY STOP (Escape key)', 'warning');
         stopTest();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [testState, stopTest]);
+  }, [testState, stopTest, addLog]);
 
   return {
     testState,
@@ -271,10 +487,17 @@ export function useChannelInterference(): UseChannelInterferenceReturn {
     logEntries,
     feedbackLog,
     testDuration,
+    summary,        // SOW-027: Test summary with headroom
+    config,         // SOW-027: Current config
+    isAutoRamping,  // SOW-027: Auto ramp active
     startTest,
     stopTest,
     applyMode,
     recordFeedback,
     resetTest,
+    setConfig,      // SOW-027: Update config
+    setMasterLevel, // SOW-027: Set level on all active channels
+    startAutoRamp,  // SOW-027: Start auto ramp
+    stopAutoRamp,   // SOW-027: Stop auto ramp
   };
 }

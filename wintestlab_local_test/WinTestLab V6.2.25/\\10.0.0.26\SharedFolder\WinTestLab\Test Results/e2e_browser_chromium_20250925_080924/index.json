@@ -1,0 +1,38 @@
+{
+  "test_id": "e2e_browser_chromium",
+  "start_time": "2025-09-25T08:09:19.454190",
+  "end_time": "2025-09-25T08:09:24.738675",
+  "duration": 5.284496,
+  "files": {
+    "test_id": "e2e_browser_chromium",
+    "timestamp": "20250925_080924",
+    "storage": "samba",
+    "base_path": "\\\\10.0.0.26\\SharedFolder\\WinTestLab\\Test Results/e2e_browser_chromium_20250925_080924",
+    "console": {
+      "console_full": "\\\\10.0.0.26\\SharedFolder\\WinTestLab\\Test Results/e2e_browser_chromium_20250925_080924/console/console_full.json",
+      "console_summary": "\\\\10.0.0.26\\SharedFolder\\WinTestLab\\Test Results/e2e_browser_chromium_20250925_080924/console/console_summary.txt"
+    },
+    "network": {
+      "har": "\\\\10.0.0.26\\SharedFolder\\WinTestLab\\Test Results/e2e_browser_chromium_20250925_080924/network/capture.har",
+      "summary": "\\\\10.0.0.26\\SharedFolder\\WinTestLab\\Test Results/e2e_browser_chromium_20250925_080924/network/network_summary.txt"
+    },
+    "dom": {
+      "snapshot_count": 0,
+      "all_snapshots": "\\\\10.0.0.26\\SharedFolder\\WinTestLab\\Test Results/e2e_browser_chromium_20250925_080924/dom/all_snapshots.json",
+      "summary": "\\\\10.0.0.26\\SharedFolder\\WinTestLab\\Test Results/e2e_browser_chromium_20250925_080924/dom/dom_summary.txt"
+    },
+    "performance": {
+      "metrics": "\\\\10.0.0.26\\SharedFolder\\WinTestLab\\Test Results/e2e_browser_chromium_20250925_080924/performance/metrics.json",
+      "analysis": "\\\\10.0.0.26\\SharedFolder\\WinTestLab\\Test Results/e2e_browser_chromium_20250925_080924/performance/analysis.json",
+      "report": "\\\\10.0.0.26\\SharedFolder\\WinTestLab\\Test Results/e2e_browser_chromium_20250925_080924/performance/performance_report.txt"
+    }
+  },
+  "summary": {
+    "console_errors": 0,
+    "console_warnings": 0,
+    "network_requests": 0,
+    "network_failures": 0,
+    "dom_snapshots": 0,
+    "performance_metrics": 2
+  }
+}

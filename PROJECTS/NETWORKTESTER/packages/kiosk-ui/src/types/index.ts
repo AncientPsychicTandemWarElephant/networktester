@@ -48,3 +48,37 @@ export {
   extractQualityMetrics,
   extractLatencyMetrics,
 } from './plotMetrics';
+
+// SOW-107: Reporting types
+export type {
+  TestVerdict,
+  AnomalyType,
+  ChannelStatus,
+  SegmentStatus,
+  ChannelResult,
+  SegmentResult,
+  ReportConfig,
+  ReportSummary,
+  Anomaly,
+  ReportMetrics,
+  StressTestReport,
+  BandwidthConfig,
+  ThresholdConfig,
+  TrafficType,
+  TrafficThresholds,
+  TestCategory,
+  CategoryStatus,
+  CategoryResult,
+  ProfileResult,
+  SuiteProgress,
+  PreFlightStatus,
+  PreFlightCheck,
+  PreFlightCheckId,
+  ExportFormat,
+  ExportOptions,
+} from './reporting';
+
+export {
+  DEFAULT_TRAFFIC_THRESHOLDS,
+  PRE_FLIGHT_CHECK_IDS,
+} from './reporting';
