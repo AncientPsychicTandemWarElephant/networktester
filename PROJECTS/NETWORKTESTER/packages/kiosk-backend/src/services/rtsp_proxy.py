@@ -94,41 +94,62 @@ streams: {}
         Returns:
             WebRTC stream URL for frontend
         """
-        await self.start()  # Ensure running
-
-        if not HAS_HTTPX:
-            raise RuntimeError("httpx not installed - cannot add stream")
-
-        async with httpx.AsyncClient() as client:
-            # Add stream via API
-            response = await client.put(
-                f"{self.GO2RTC_API}/streams",
-                params={"name": camera_id, "src": rtsp_url}
-            )
-            response.raise_for_status()
-
+        # Store in our tracking dict
         self._streams[camera_id] = rtsp_url
+
+        # Rebuild config with all streams and restart go2rtc
+        await self._rebuild_config_and_restart()
+
         logger.info(f"Added stream {camera_id} from {rtsp_url}")
 
-        # Return WebRTC URL
-        return f"http://127.0.0.1:{self.GO2RTC_PORT}/stream/{camera_id}"
+        # Return go2rtc stream page URL (for iframe embed)
+        return f"http://127.0.0.1:{self.GO2RTC_PORT}/stream.html?src={camera_id}&mode=webrtc,mse,hls,mjpeg"
+
+    async def _rebuild_config_and_restart(self):
+        """Rebuild go2rtc config with current streams and restart."""
+        import yaml
+
+        config = {
+            "api": {"listen": ":1984"},
+            "webrtc": {"candidates": ["stun:stun.l.google.com:19302"]},
+            "streams": self._streams.copy() if self._streams else {},
+        }
+
+        self.CONFIG_PATH.write_text(yaml.dump(config, default_flow_style=False))
+
+        # Restart go2rtc to pick up new config
+        if self._process and self._process.poll() is None:
+            self._process.terminate()
+            try:
+                self._process.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                self._process.kill()
+            self._process = None
+
+        # Start fresh
+        await asyncio.sleep(0.5)
+        try:
+            self._process = subprocess.Popen(
+                ["go2rtc", "-config", str(self.CONFIG_PATH)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            await asyncio.sleep(1)
+            logger.info("go2rtc restarted with updated config")
+        except FileNotFoundError:
+            logger.error("go2rtc not found")
+            raise RuntimeError("go2rtc not installed")
 
     async def remove_stream(self, camera_id: str):
         """Remove a stream from go2rtc."""
         if camera_id not in self._streams:
             return
 
-        if HAS_HTTPX:
-            try:
-                async with httpx.AsyncClient() as client:
-                    await client.delete(
-                        f"{self.GO2RTC_API}/streams",
-                        params={"name": camera_id}
-                    )
-            except Exception as e:
-                logger.warning(f"Failed to remove stream from go2rtc: {e}")
-
         del self._streams[camera_id]
+
+        # Rebuild config without this stream
+        await self._rebuild_config_and_restart()
+
         logger.info(f"Removed stream {camera_id}")
 
     async def get_webrtc_offer(self, camera_id: str) -> dict:
