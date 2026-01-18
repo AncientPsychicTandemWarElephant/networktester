@@ -11,6 +11,7 @@ import logging
 
 from ..services.camera_discovery import camera_discovery, DiscoveredCamera
 from ..services.onvif_discovery import onvif_discovery
+from ..services.camera_autodiscovery import auto_discover_camera, AutoDiscoveryResult
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/cameras", tags=["cameras"])
@@ -29,7 +30,12 @@ class CameraResponse(BaseModel):
     rtsp_path: Optional[str]
     name: Optional[str]
     is_reachable: bool
-    protocol: Optional[str] = None  # "rtsp" or "onvif"
+    protocol: Optional[str] = None       # "rtsp" or "onvif"
+    is_verified: bool = False            # True if confirmed via API probe
+    manufacturer: Optional[str] = None   # e.g., "Parantek"
+    sensor_name: Optional[str] = None    # e.g., "IMX327"
+    firmware: Optional[str] = None       # Firmware version
+    resolution: Optional[str] = None     # e.g., "1920x1080"
 
 
 class ScanProgressResponse(BaseModel):
@@ -143,6 +149,11 @@ async def get_discovered_cameras() -> list[CameraResponse]:
             rtsp_path=c.rtsp_path,
             name=c.name,
             is_reachable=c.is_reachable,
+            is_verified=c.is_verified,
+            manufacturer=c.manufacturer,
+            sensor_name=c.sensor_name,
+            firmware=c.firmware,
+            resolution=c.resolution,
         )
         for c in unique_cameras
     ]
@@ -186,3 +197,80 @@ async def get_available_subnets():
     except Exception as e:
         logger.error(f"Failed to get subnets: {e}")
         return {"subnets": [], "error": str(e)}
+
+
+# SOW-113: Auto-Discovery Endpoints
+
+class AutoDiscoveryResponse(BaseModel):
+    success: bool
+    camera_ip: Optional[str]
+    camera_subnet: Optional[str]
+    interface: str
+    camera_info: Optional[dict]
+    steps_log: list[str]
+
+
+@router.post("/auto-discover")
+async def start_auto_discovery() -> AutoDiscoveryResponse:
+    """
+    Automatically discover a camera on any subnet.
+
+    This will:
+    1. Detect interfaces with physical link
+    2. Probe common camera subnets (192.168.1.x, 192.168.0.x, etc.)
+    3. Return camera info if found
+
+    Note: Requires sudo access for temporary IP assignment.
+    """
+    result = await auto_discover_camera()
+
+    return AutoDiscoveryResponse(
+        success=result.success,
+        camera_ip=result.camera_ip,
+        camera_subnet=result.camera_subnet,
+        interface=result.interface,
+        camera_info=result.camera_info,
+        steps_log=result.steps_log,
+    )
+
+
+class ConfigureSubnetRequest(BaseModel):
+    interface: str
+    subnet: str
+    ip_suffix: int = 1  # e.g., 1 for 192.168.1.1
+
+
+class ConfigureSubnetResponse(BaseModel):
+    success: bool
+    assigned_ip: str
+    message: str
+
+
+@router.post("/configure-subnet")
+async def configure_subnet_for_camera(request: ConfigureSubnetRequest) -> ConfigureSubnetResponse:
+    """
+    Permanently configure an interface for a camera subnet.
+
+    Use this after auto-discovery finds a camera to make the
+    configuration persistent.
+    """
+    ip = f"{request.subnet}.{request.ip_suffix}/24"
+
+    try:
+        # Add IP address
+        subprocess.run(
+            ['sudo', 'ip', 'addr', 'add', ip, 'dev', request.interface],
+            check=True, capture_output=True
+        )
+
+        return ConfigureSubnetResponse(
+            success=True,
+            assigned_ip=ip,
+            message=f"Assigned {ip} to {request.interface}",
+        )
+    except subprocess.CalledProcessError as e:
+        return ConfigureSubnetResponse(
+            success=False,
+            assigned_ip="",
+            message=f"Failed to assign IP: {e.stderr.decode() if e.stderr else str(e)}",
+        )

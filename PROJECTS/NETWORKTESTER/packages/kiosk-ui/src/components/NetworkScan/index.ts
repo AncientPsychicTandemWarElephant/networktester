@@ -14,6 +14,10 @@ export * from './types';
 export { TabNavigation, type TabNavigationProps, type NetworkScanTab } from './TabNavigation';
 export { CamerasTab } from './CamerasTab';
 export { CameraPreview, type CameraPreviewProps } from './CameraPreview';
-export { CameraListSidebar, type CameraListSidebarProps } from './CameraListSidebar';
+export { CameraListSidebar, type CameraListSidebarProps, type SidebarView } from './CameraListSidebar';
 export { SubnetSelector, type SubnetSelectorProps } from './SubnetSelector';
 export { CameraAuthDialog, type CameraAuthDialogProps } from './CameraAuthDialog';
+
+// SOW-112: Camera settings panel
+export { CameraDetailsView, type CameraDetailsViewProps, type SettingsTab } from './CameraDetailsView';
+export * from './tabs';

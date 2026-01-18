@@ -14,6 +14,13 @@ export interface DiscoveredCamera {
   rtspPath: string | null;
   name: string | null;
   isReachable: boolean;
+  // SOW-112: Additional camera properties from API
+  isVerified?: boolean;
+  manufacturer?: string;
+  sensorName?: string;
+  firmware?: string;
+  resolution?: string;
+  streamUrls?: string[];
 }
 
 export interface Subnet {

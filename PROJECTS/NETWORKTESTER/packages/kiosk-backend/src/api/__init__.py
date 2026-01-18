@@ -12,6 +12,7 @@ from .system import router as system_router  # SOW-064: Interface mapping
 from .usb import router as usb_router  # SOW-109: USB status
 from .export import router as new_export_router  # SOW-109: New export API
 from .cameras import router as cameras_router  # SOW-110: Camera discovery
+from .camera_settings import router as camera_settings_router  # SOW-112: Camera settings
 from .streams import router as streams_router  # SOW-110: Stream management
 from .reports import router as reports_router  # SOW-107: Test reports
 from .categories import router as categories_router  # SOW-107: Category testing
@@ -38,6 +39,7 @@ def create_api_router() -> APIRouter:
     api_router.include_router(usb_router, tags=["usb"])  # SOW-109: USB status
     api_router.include_router(new_export_router, tags=["export-new"])  # SOW-109: New export API
     api_router.include_router(cameras_router, tags=["cameras"])  # SOW-110: Camera discovery
+    api_router.include_router(camera_settings_router, tags=["camera-settings"])  # SOW-112: Camera settings
     api_router.include_router(streams_router, tags=["streams"])  # SOW-110: Stream management
     api_router.include_router(reports_router, tags=["reports"])  # SOW-107: Test reports
     api_router.include_router(categories_router, tags=["categories"])  # SOW-107: Category testing
@@ -60,6 +62,7 @@ __all__ = [
     "usb_router",  # SOW-109: USB status
     "new_export_router",  # SOW-109: New export API
     "cameras_router",  # SOW-110: Camera discovery
+    "camera_settings_router",  # SOW-112: Camera settings
     "streams_router",  # SOW-110: Stream management
     "reports_router",  # SOW-107: Test reports
     "categories_router",  # SOW-107: Category testing
