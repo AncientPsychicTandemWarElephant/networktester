@@ -30,6 +30,7 @@ export function CamerasTab({ cameraDiscovery: externalDiscovery, cameraStream: e
     result: autoDiscoveryResult,
     error: autoDiscoveryError,
     startAutoDiscovery,
+    configureSubnet,
     clearResult: clearAutoDiscoveryResult,
   } = useCameraAutoDiscovery();
 
@@ -42,6 +43,7 @@ export function CamerasTab({ cameraDiscovery: externalDiscovery, cameraStream: e
     fetchSubnets,
     startScan,
     cancelScan,
+    addCamera,
   } = externalDiscovery || localDiscovery;
 
   const {
@@ -73,22 +75,42 @@ export function CamerasTab({ cameraDiscovery: externalDiscovery, cameraStream: e
     }
   }, [subnets, selectedSubnet]);
 
-  // When auto-discovery finds a camera, update the subnet selector
+  // When auto-discovery finds a camera, configure subnet and add to list
   useEffect(() => {
-    if (autoDiscoveryResult?.success && autoDiscoveryResult.cameraSubnet) {
-      // Check if this subnet is in our list
+    if (autoDiscoveryResult?.success && autoDiscoveryResult.cameraSubnet && autoDiscoveryResult.cameraIp) {
+      // Configure permanent IP on the interface so we can communicate
+      if (autoDiscoveryResult.interface) {
+        configureSubnet(autoDiscoveryResult.interface, autoDiscoveryResult.cameraSubnet, 1);
+      }
+
+      // Add discovered camera to the list
+      addCamera({
+        ip: autoDiscoveryResult.cameraIp,
+        rtspPort: 554,
+        httpPort: 80,
+        rtspPath: '/stream1',
+        name: autoDiscoveryResult.cameraInfo?.sensorName || 'Discovered Camera',
+        isReachable: true,
+        isVerified: true,
+        manufacturer: 'Parantek',
+        sensorName: autoDiscoveryResult.cameraInfo?.sensorName,
+        firmware: autoDiscoveryResult.cameraInfo?.firmware,
+        resolution: autoDiscoveryResult.cameraInfo?.resolution,
+      });
+
+      // Update subnet selector
       const existingSubnet = subnets.find(s => s.subnet === autoDiscoveryResult.cameraSubnet);
       if (existingSubnet) {
         setSelectedSubnet(existingSubnet.subnet);
       } else {
-        // Set as custom subnet
         setCustomSubnet(autoDiscoveryResult.cameraSubnet);
         setSelectedSubnet('custom');
       }
-      // Refresh subnets in case interface was configured
+
+      // Refresh subnets to show the newly configured interface
       fetchSubnets();
     }
-  }, [autoDiscoveryResult, subnets, fetchSubnets]);
+  }, [autoDiscoveryResult, subnets, fetchSubnets, addCamera, configureSubnet]);
 
   const effectiveSubnet = useMemo(() => {
     return selectedSubnet === 'custom' ? customSubnet : selectedSubnet;

@@ -45,6 +45,7 @@ export interface UseCameraDiscoveryReturn {
   fetchSubnets: () => Promise<void>;
   startScan: (subnet: string, start?: number, end?: number) => Promise<void>;
   cancelScan: () => Promise<void>;
+  addCamera: (camera: DiscoveredCamera) => void;
 }
 
 export function useCameraDiscovery(): UseCameraDiscoveryReturn {
@@ -121,6 +122,16 @@ export function useCameraDiscovery(): UseCameraDiscoveryReturn {
     }
   }, []);
 
+  const addCamera = useCallback((camera: DiscoveredCamera) => {
+    setCameras(prev => {
+      // Don't add duplicates
+      if (prev.some(c => c.ip === camera.ip)) {
+        return prev;
+      }
+      return [...prev, camera];
+    });
+  }, []);
+
   return {
     cameras,
     subnets,
@@ -130,5 +141,6 @@ export function useCameraDiscovery(): UseCameraDiscoveryReturn {
     fetchSubnets,
     startScan,
     cancelScan,
+    addCamera,
   };
 }
