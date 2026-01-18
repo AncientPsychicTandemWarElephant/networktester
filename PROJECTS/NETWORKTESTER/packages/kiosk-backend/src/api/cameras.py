@@ -168,7 +168,7 @@ async def discover_onvif_cameras(timeout: float = 3.0):
 
 @router.get("/subnets")
 async def get_available_subnets():
-    """Get available network subnets from Pi's interfaces."""
+    """Get available network subnets from Pi's interfaces plus common camera subnets."""
     try:
         result = subprocess.run(
             ["ip", "-4", "-o", "addr", "show"],
@@ -177,6 +177,8 @@ async def get_available_subnets():
         )
 
         subnets = []
+        seen_subnets = set()
+
         for line in result.stdout.strip().split('\n'):
             parts = line.split()
             if len(parts) >= 4:
@@ -187,11 +189,26 @@ async def get_available_subnets():
                 octets = ip.split('.')
                 if len(octets) == 4:
                     subnet = '.'.join(octets[:3])
-                    subnets.append({
-                        "interface": iface,
-                        "subnet": subnet,
-                        "ip": ip,
-                    })
+                    if subnet not in seen_subnets:
+                        seen_subnets.add(subnet)
+                        subnets.append({
+                            "interface": iface,
+                            "subnet": subnet,
+                            "ip": ip,
+                        })
+
+        # Add common camera subnets if not already present
+        common_camera_subnets = [
+            ("192.168.1", "Camera default"),
+            ("192.168.0", "Camera alt"),
+        ]
+        for subnet, label in common_camera_subnets:
+            if subnet not in seen_subnets:
+                subnets.append({
+                    "interface": label,
+                    "subnet": subnet,
+                    "ip": f"{subnet}.x",
+                })
 
         return {"subnets": subnets}
     except Exception as e:
