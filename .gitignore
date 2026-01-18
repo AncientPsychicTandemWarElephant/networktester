@@ -101,3 +101,5 @@ SharedFolder/
 # spec-kit/
 # wintestlab_*/
 
+# Files with secrets - never commit
+PROJECTS/multi-ai.py
